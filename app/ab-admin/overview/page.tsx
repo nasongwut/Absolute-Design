@@ -1,12 +1,13 @@
 import Link from "next/link";
+import { connection } from "next/server";
 import { IBM_Plex_Sans_Thai } from "next/font/google";
+import { prisma } from "@/lib/prisma";
+import { STATUS, type OrderStatus } from "@/lib/orders";
 
 const plex = IBM_Plex_Sans_Thai({
   subsets: ["thai", "latin"],
   weight: ["400", "500", "600"],
 });
-
-type OrderStatus = "pending" | "shipping" | "done" | "cancelled";
 
 type Overview = {
   stats: { label: string; value: string; change: number; note: string }[];
@@ -21,53 +22,104 @@ type Overview = {
   }[];
 };
 
-// TODO: เปลี่ยนเป็นดึงข้อมูลจริงจากฐานข้อมูล (ข้อมูลด้านล่างเป็นตัวอย่าง)
+const DAY = 86_400_000;
+const TZ_OFFSET = 7 * 3_600_000; // Asia/Bangkok (UTC+7 ไม่มีเวลาออมแสง)
+// เวลาเริ่มต้นของวัน (เที่ยงคืนตามเวลาไทย) ย้อนหลัง n วัน
+const startOfDay = (now: number, daysAgo = 0) =>
+  new Date(Math.floor((now + TZ_OFFSET) / DAY) * DAY - TZ_OFFSET - daysAgo * DAY);
+
+const pct = (today: number, yesterday: number) =>
+  yesterday === 0 ? 0 : Math.round(((today - yesterday) / yesterday) * 1000) / 10;
+
+const ago = new Intl.RelativeTimeFormat("th-TH", { numeric: "auto" });
+function timeAgo(d: Date, now: number) {
+  const min = Math.round((now - d.getTime()) / 60000);
+  if (min < 60) return ago.format(-Math.max(min, 0), "minute");
+  if (min < 60 * 24) return ago.format(-Math.round(min / 60), "hour");
+  return ago.format(-Math.round(min / 1440), "day");
+}
+
 async function getOverview(): Promise<Overview> {
-  const day = new Intl.DateTimeFormat("th-TH", {
-    weekday: "short",
-    timeZone: "Asia/Bangkok",
+  const now = Date.now();
+  const today = startOfDay(now);
+  const yesterday = startOfDay(now, 1);
+  const weekStart = startOfDay(now, 6);
+
+  const [recent, latest, customersToday, customersYesterday, pending, paid, lowStock] =
+    await Promise.all([
+      prisma.order.findMany({
+        where: { createdAt: { gte: yesterday < weekStart ? yesterday : weekStart } },
+        select: { createdAt: true, status: true, shippingFee: true, items: { select: { price: true, qty: true } } },
+      }),
+      prisma.order.findMany({
+        orderBy: { createdAt: "desc" },
+        take: 5,
+        include: { items: { select: { price: true, qty: true } } },
+      }),
+      prisma.customer.count({ where: { createdAt: { gte: today } } }),
+      prisma.customer.count({ where: { createdAt: { gte: yesterday, lt: today } } }),
+      prisma.order.count({ where: { status: "pending" } }),
+      prisma.order.count({ where: { status: "paid" } }),
+      prisma.product.count({
+        where: { isActive: true, stock: { gt: 0 }, AND: { stock: { lte: prisma.product.fields.lowStockAt } } },
+      }),
+    ]);
+
+  const total = (o: { shippingFee: unknown; items: { price: unknown; qty: number }[] }) =>
+    o.items.reduce((a, i) => a + Number(i.price) * i.qty, 0) + Number(o.shippingFee);
+
+  // ยอดขาย 7 วันล่าสุด (ไม่นับคำสั่งซื้อที่ยกเลิก)
+  const sold = recent.filter((o) => o.status !== "cancelled");
+  const dayLabel = new Intl.DateTimeFormat("th-TH", { weekday: "short", timeZone: "Asia/Bangkok" });
+  const sales = Array.from({ length: 7 }, (_, i) => {
+    const from = startOfDay(now, 6 - i).getTime();
+    const value = sold
+      .filter((o) => o.createdAt.getTime() >= from && o.createdAt.getTime() < from + DAY)
+      .reduce((a, o) => a + total(o), 0);
+    return { label: dayLabel.format(new Date(from + DAY / 2)), value };
   });
-  const values = [41200, 38900, 52600, 47300, 61800, 73500, 58400];
-  const sales = values.map((value, i) => {
-    const d = new Date(Date.now() - (6 - i) * 86400000);
-    return { label: day.format(d), value };
-  });
+
+  const inDay = (o: { createdAt: Date }, from: Date, to?: Date) =>
+    o.createdAt >= from && (!to || o.createdAt < to);
+  const salesToday = sold.filter((o) => inDay(o, today)).reduce((a, o) => a + total(o), 0);
+  const salesYesterday = sold.filter((o) => inDay(o, yesterday, today)).reduce((a, o) => a + total(o), 0);
+  const ordersToday = recent.filter((o) => inDay(o, today)).length;
+  const ordersYesterday = recent.filter((o) => inDay(o, yesterday, today)).length;
 
   return {
     stats: [
-      { label: "ยอดขายวันนี้", value: "฿58,400", change: -20.5, note: "เทียบกับเมื่อวาน" },
-      { label: "คำสั่งซื้อใหม่", value: "37", change: 12, note: "เทียบกับเมื่อวาน" },
-      { label: "ลูกค้าใหม่", value: "9", change: 28.6, note: "เทียบกับเมื่อวาน" },
-      { label: "สินค้าใกล้หมด", value: "6", change: 0, note: "ต่ำกว่าจุดสั่งซื้อ" },
+      { label: "ยอดขายวันนี้", value: baht(salesToday), change: pct(salesToday, salesYesterday), note: "เทียบกับเมื่อวาน" },
+      { label: "คำสั่งซื้อใหม่", value: ordersToday.toLocaleString("th-TH"), change: pct(ordersToday, ordersYesterday), note: "เทียบกับเมื่อวาน" },
+      { label: "ลูกค้าใหม่", value: customersToday.toLocaleString("th-TH"), change: pct(customersToday, customersYesterday), note: "เทียบกับเมื่อวาน" },
+      { label: "สินค้าใกล้หมด", value: lowStock.toLocaleString("th-TH"), change: 0, note: "ถึงจุดแจ้งเตือนสต็อก" },
     ],
     sales,
     todo: [
-      { label: "คำสั่งซื้อรอตรวจสอบการชำระเงิน", count: 8, href: "/ab-admin/orders" },
-      { label: "คำสั่งซื้อรอจัดส่ง", count: 14, href: "/ab-admin/orders" },
-      { label: "สินค้าใกล้หมดสต็อก", count: 6, href: "/ab-admin/products" },
+      { label: "คำสั่งซื้อรอตรวจสอบการชำระเงิน", count: pending, href: "/ab-admin/orders" },
+      { label: "คำสั่งซื้อรอจัดส่ง", count: paid, href: "/ab-admin/orders" },
+      { label: "สินค้าใกล้หมดสต็อก", count: lowStock, href: "/ab-admin/products?stock=low" },
     ],
-    orders: [
-      { id: "#10482", customer: "สมชาย ใจดี", amount: 2490, status: "pending", time: "10 นาทีที่แล้ว" },
-      { id: "#10481", customer: "บริษัท ภูผา จำกัด", amount: 18900, status: "shipping", time: "42 นาทีที่แล้ว" },
-      { id: "#10480", customer: "วริศรา แก้วมณี", amount: 1290, status: "done", time: "1 ชั่วโมงที่แล้ว" },
-      { id: "#10479", customer: "ธนกฤต พงษ์ไทย", amount: 5600, status: "pending", time: "2 ชั่วโมงที่แล้ว" },
-      { id: "#10478", customer: "ปิยะนุช ศรีสุข", amount: 840, status: "cancelled", time: "3 ชั่วโมงที่แล้ว" },
-    ],
+    orders: latest.map((o) => ({
+      id: `#${o.id}`,
+      customer: o.customerName,
+      amount: total(o),
+      status: o.status,
+      time: timeAgo(o.createdAt, now),
+    })),
   };
 }
 
-const statusMap: Record<OrderStatus, { label: string; cls: string }> = {
-  pending: { label: "รอชำระเงิน", cls: "bg-[#fff4d6] text-[#7a5300]" },
-  shipping: { label: "กำลังจัดส่ง", cls: "bg-[#dfeafb] text-[#174d9c]" },
-  done: { label: "สำเร็จ", cls: "bg-[#ddf3e5] text-[#1b6e3c]" },
-  cancelled: { label: "ยกเลิก", cls: "bg-[#eceff1] text-[#5b6b78]" },
-};
+const statusMap = STATUS;
 
-const baht = (n: number) => "฿" + n.toLocaleString("th-TH");
+function baht(n: number) {
+  return "฿" + n.toLocaleString("th-TH");
+}
 
 export default async function AdminOverviewPage() {
+  // ข้อมูลและวันที่ต้องคำนวณตอนมี request จริง (ไม่ prerender ตอน build)
+  await connection();
   const data = await getOverview();
-  const max = Math.max(...data.sales.map((s) => s.value));
+  const max = Math.max(1, ...data.sales.map((s) => s.value));
   const total = data.sales.reduce((a, s) => a + s.value, 0);
   const today = new Intl.DateTimeFormat("th-TH", {
     dateStyle: "full",

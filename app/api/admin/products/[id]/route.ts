@@ -1,0 +1,41 @@
+import { NextResponse } from "next/server";
+import { isAdmin } from "@/lib/admin-auth";
+import { prisma } from "@/lib/prisma";
+import { parseProductInput } from "@/lib/products";
+import { toProduct } from "@/lib/repo/catalog";
+
+const bad = (message: string, status = 400) =>
+  NextResponse.json({ message }, { status });
+
+type Ctx = { params: Promise<{ id: string }> };
+
+export async function PATCH(req: Request, { params }: Ctx) {
+  if (!(await isAdmin())) return bad("Unauthorized", 401);
+  const { id } = await params;
+  const product = await prisma.product.findUnique({ where: { id } });
+  if (!product) return bad("ไม่พบสินค้า", 404);
+
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== "object") return bad("ข้อมูลไม่ถูกต้อง");
+
+  // ส่งมาเฉพาะบางฟิลด์ได้ (เช่น { isActive: false }) ที่เหลือใช้ค่าเดิม
+  const parsed = parseProductInput({ ...toProduct(product), ...body });
+  if (!parsed.ok) return bad(parsed.message);
+  const input = parsed.data;
+  if (await prisma.product.findFirst({ where: { sku: input.sku, id: { not: id } } }))
+    return bad("รหัสสินค้า (SKU) นี้ถูกใช้แล้ว");
+  if (input.categoryId && !(await prisma.category.findUnique({ where: { id: input.categoryId } })))
+    return bad("ไม่พบกลุ่มสินค้าที่เลือก");
+
+  const updated = await prisma.product.update({ where: { id }, data: input });
+  return NextResponse.json(toProduct(updated));
+}
+
+// คำสั่งซื้อเดิมที่มีสินค้านี้ยังอยู่ครบ (เก็บชื่อและราคาไว้ในรายการสั่งซื้อแล้ว)
+export async function DELETE(_req: Request, { params }: Ctx) {
+  if (!(await isAdmin())) return bad("Unauthorized", 401);
+  const { id } = await params;
+  const r = await prisma.product.deleteMany({ where: { id } });
+  if (r.count === 0) return bad("ไม่พบสินค้า", 404);
+  return NextResponse.json({ ok: true });
+}

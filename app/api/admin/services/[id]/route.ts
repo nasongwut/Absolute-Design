@@ -1,0 +1,40 @@
+import { NextResponse } from "next/server";
+import { isAdmin } from "@/lib/admin-auth";
+import { prisma } from "@/lib/prisma";
+import { parseServiceInput } from "@/lib/services";
+import { toService } from "@/lib/repo/catalog";
+
+const bad = (message: string, status = 400) =>
+  NextResponse.json({ message }, { status });
+
+type Ctx = { params: Promise<{ id: string }> };
+
+export async function PATCH(req: Request, { params }: Ctx) {
+  if (!(await isAdmin())) return bad("Unauthorized", 401);
+  const { id } = await params;
+  const service = await prisma.service.findUnique({ where: { id } });
+  if (!service) return bad("ไม่พบบริการ", 404);
+
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== "object") return bad("ข้อมูลไม่ถูกต้อง");
+
+  // ส่งมาเฉพาะบางฟิลด์ได้ (เช่น { isActive: false }) ที่เหลือใช้ค่าเดิม
+  const parsed = parseServiceInput({ ...toService(service), ...body });
+  if (!parsed.ok) return bad(parsed.message);
+  const input = parsed.data;
+  if (await prisma.service.findFirst({ where: { code: input.code, id: { not: id } } }))
+    return bad("รหัสบริการนี้ถูกใช้แล้ว");
+  if (input.groupId && !(await prisma.serviceGroup.findUnique({ where: { id: input.groupId } })))
+    return bad("ไม่พบกลุ่มการให้บริการที่เลือก");
+
+  const updated = await prisma.service.update({ where: { id }, data: input });
+  return NextResponse.json(toService(updated));
+}
+
+export async function DELETE(_req: Request, { params }: Ctx) {
+  if (!(await isAdmin())) return bad("Unauthorized", 401);
+  const { id } = await params;
+  const r = await prisma.service.deleteMany({ where: { id } });
+  if (r.count === 0) return bad("ไม่พบบริการ", 404);
+  return NextResponse.json({ ok: true });
+}

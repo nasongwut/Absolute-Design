@@ -1,79 +1,94 @@
 import { NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import { defaultHours, sanitizeHours, validateHours } from "@/lib/business-hours";
+import { isAdmin } from "@/lib/admin-auth";
+import { prisma } from "@/lib/prisma";
+import { sanitizeHours, validateHours } from "@/lib/business-hours";
+import type { CompanySetting } from "@/generated/prisma/client";
 
-// ตัวอย่างเบื้องต้น: เก็บในหน่วยความจำ (รีสตาร์ทเซิร์ฟเวอร์แล้วข้อมูลหาย)
-// ของจริงให้เปลี่ยนไปอ่าน/เขียนฐานข้อมูล และเก็บโลโก้ใน storage (S3, Cloudinary ฯลฯ)
-// แล้วบันทึกเฉพาะ URL แทนการเก็บ data URL
-let company = {
-  nameTh: "",
-  nameEn: "",
-  taxId: "",
-  branch: "สำนักงานใหญ่",
-  phone: "",
-  email: "",
-  website: "",
-  lineId: "",
-  whatsapp: "",
-  wechat: "",
-  address: "",
-  province: "",
-  postalCode: "",
-  latitude: "", // พิกัดหมุด Google Maps (เก็บเป็นข้อความ ว่าง = ยังไม่ปักหมุด)
-  longitude: "",
-  // hours: defaultHours(), // เวลาทำการ จันทร์ → อาทิตย์
-  hoursNote: "",
-  logo: "",
-};
+// ตั้งค่าบริษัทมีแถวเดียว (id = 1) ในตาราง company_settings
+const ID = 1;
 
-async function isAdmin() {
-  const store = await cookies();
-  // TODO: ตรวจ session/JWT จริง
-  return Boolean(store.get("admin_session")?.value);
+const TEXT_FIELDS = [
+  "nameTh",
+  "nameEn",
+  "taxId",
+  "branch",
+  "phone",
+  "email",
+  "website",
+  "lineId",
+  "whatsapp",
+  "wechat",
+  "address",
+  "province",
+  "postalCode",
+  "hoursNote",
+] as const;
+
+// รูปแบบที่หน้าเว็บใช้: พิกัดเป็นข้อความ ("" = ยังไม่ปักหมุด) และโลโก้ชื่อ logo
+function toApi(c: CompanySetting) {
+  return {
+    ...Object.fromEntries(TEXT_FIELDS.map((k) => [k, c[k]])),
+    latitude: c.latitude === null ? "" : String(c.latitude),
+    longitude: c.longitude === null ? "" : String(c.longitude),
+    hours: sanitizeHours(c.hours),
+    logo: c.logoUrl,
+  };
 }
+
+const getCompany = () =>
+  prisma.companySetting.upsert({ where: { id: ID }, update: {}, create: { id: ID } });
 
 export async function GET() {
   if (!(await isAdmin()))
     return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
-  return NextResponse.json(company);
+  return NextResponse.json(toApi(await getCompany()));
 }
 
 export async function PUT(req: Request) {
   if (!(await isAdmin()))
     return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+  const bad = (message: string) => NextResponse.json({ message }, { status: 400 });
 
   const body = await req.json().catch(() => null);
   if (!body || typeof body.nameTh !== "string" || !body.nameTh.trim())
-    return NextResponse.json({ message: "กรุณากรอกชื่อบริษัท" }, { status: 400 });
-  if (body.taxId && !/^\d{13}$/.test(body.taxId))
-    return NextResponse.json({ message: "เลขภาษีไม่ถูกต้อง" }, { status: 400 });
+    return bad("กรุณากรอกชื่อบริษัท");
+  if (body.taxId && !/^\d{13}$/.test(body.taxId)) return bad("เลขภาษีไม่ถูกต้อง");
 
   const lat = String(body.latitude ?? "");
   const lng = String(body.longitude ?? "");
-  if ((lat === "") !== (lng === ""))
-    return NextResponse.json({ message: "กรุณากรอกพิกัดให้ครบทั้งละติจูดและลองจิจูด" }, { status: 400 });
+  if ((lat === "") !== (lng === "")) return bad("กรุณากรอกพิกัดให้ครบทั้งละติจูดและลองจิจูด");
   if (lat !== "" && (!(Math.abs(Number(lat)) <= 90) || !(Math.abs(Number(lng)) <= 180)))
-    return NextResponse.json({ message: "พิกัดไม่ถูกต้อง" }, { status: 400 });
+    return bad("พิกัดไม่ถูกต้อง");
   const compact = String(body.whatsapp ?? "").replace(/[\s-]/g, "");
-  if (compact && !/^\+?\d{8,15}$/.test(compact))
-    return NextResponse.json({ message: "เบอร์ WhatsApp ไม่ถูกต้อง" }, { status: 400 });
+  if (compact && !/^\+?\d{8,15}$/.test(compact)) return bad("เบอร์ WhatsApp ไม่ถูกต้อง");
   if (body.wechat && !/^[A-Za-z][\w-]{5,19}$/.test(String(body.wechat)))
-    return NextResponse.json({ message: "WeChat ID ไม่ถูกต้อง" }, { status: 400 });
+    return bad("WeChat ID ไม่ถูกต้อง");
 
-  const rawHours = body.hours === undefined ? company.hours : body.hours;
+  const current = await getCompany();
+  // หน้าตั้งค่าแบบย่อไม่ได้ส่ง hours มา ให้ใช้ค่าเดิม
+  const rawHours = body.hours === undefined ? sanitizeHours(current.hours) : body.hours;
   const hoursError = validateHours(rawHours);
-  if (hoursError) return NextResponse.json({ message: hoursError }, { status: 400 });
+  if (hoursError) return bad(hoursError);
   if (String(body.hoursNote ?? "").length > 200)
-    return NextResponse.json({ message: "หมายเหตุเวลาทำการยาวเกิน 200 ตัวอักษร" }, { status: 400 });
+    return bad("หมายเหตุเวลาทำการยาวเกิน 200 ตัวอักษร");
+  const logo = String(body.logo ?? "");
+  if (logo.length > 1.5 * 1024 * 1024) return bad("ไฟล์โลโก้ใหญ่เกินไป");
 
-  company = {
-    ...company,
-    ...Object.fromEntries(
-      Object.keys(company)
-        .filter((k) => k !== "hours")
-        .map((k) => [k, String(body[k] ?? "")])
-    ),
-    // hours: sanitizeHours(rawHours),
-  };
-  return NextResponse.json(company);
+  // ฟิลด์ที่ไม่ได้ส่งมาใช้ค่าเดิม
+  const text = Object.fromEntries(
+    TEXT_FIELDS.map((k) => [k, body[k] === undefined ? current[k] : String(body[k])])
+  ) as Record<(typeof TEXT_FIELDS)[number], string>;
+
+  const saved = await prisma.companySetting.update({
+    where: { id: ID },
+    data: {
+      ...text,
+      ...(body.latitude === undefined && body.longitude === undefined
+        ? {}
+        : { latitude: lat === "" ? null : Number(lat), longitude: lng === "" ? null : Number(lng) }),
+      hours: sanitizeHours(rawHours),
+      logoUrl: body.logo === undefined ? current.logoUrl : logo,
+    },
+  });
+  return NextResponse.json(toApi(saved));
 }

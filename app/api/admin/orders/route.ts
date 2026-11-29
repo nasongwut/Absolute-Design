@@ -1,11 +1,16 @@
 import { NextResponse } from "next/server";
 import { isAdmin } from "@/lib/admin-auth";
-import { orders } from "@/lib/orders-store";
+import { prisma } from "@/lib/prisma";
+import { orderInclude, toOrder } from "@/lib/repo/orders";
 
 export async function GET() {
   if (!(await isAdmin()))
     return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
   // ใหม่สุดก่อน
-  const sorted = [...orders].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  return NextResponse.json(sorted);
+  const orders = await prisma.order.findMany({
+    orderBy: { createdAt: "desc" },
+    include: orderInclude,
+    take: 500,
+  });
+  return NextResponse.json(orders.map(toOrder));
 }

@@ -33,7 +33,9 @@ export default function AdminLoginPage() {
         setError(data.message ?? "เข้าสู่ระบบไม่สำเร็จ กรุณาลองอีกครั้ง");
         return;
       }
-      router.push(params.get("next") ?? "/admin");
+      // ไปได้เฉพาะหน้าในเว็บนี้ (กันลิงก์ ?next= พาไปเว็บอื่น)
+      const next = params.get("next") ?? "";
+      router.push(next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/ab-admin");
       router.refresh();
     } catch {
       setError("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่");

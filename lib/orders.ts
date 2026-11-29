@@ -41,3 +41,12 @@ export const TRANSITIONS: Record<OrderAction, { from: OrderStatus[]; to: OrderSt
 export const itemsTotal = (o: Order) => o.items.reduce((s, i) => s + i.price * i.qty, 0);
 export const orderTotal = (o: Order) => itemsTotal(o) + o.shippingFee;
 export const baht = (n: number) => "฿" + n.toLocaleString("th-TH");
+
+// ค่าตรงกับ enum PaymentMethod ใน prisma/schema.prisma
+export type PaymentMethod = "bank_transfer" | "promptpay" | "credit_card" | "cod";
+export const PAYMENT_LABEL: Record<PaymentMethod, string> = {
+  bank_transfer: "โอนผ่านธนาคาร",
+  promptpay: "พร้อมเพย์",
+  credit_card: "บัตรเครดิต",
+  cod: "เก็บเงินปลายทาง",
+};

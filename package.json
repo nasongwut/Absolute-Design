@@ -3,11 +3,19 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "dotenv run -q -f .env.dev -- next dev",
+    "build": "prisma generate && next build",
     "start": "next start",
+    "build:prod": "prisma generate && dotenv run -q -f .env.prod -- next build",
+    "start:prod": "dotenv run -q -f .env.prod -- next start",
     "lint": "eslint",
-    "postinstall": "prisma skills sync || exit 0"
+    "db:migrate": "dotenv run -q -f .env.dev -- prisma migrate dev",
+    "db:seed": "prisma generate && dotenv run -q -f .env.dev -- prisma db seed",
+    "db:studio": "dotenv run -q -f .env.dev -- prisma studio",
+    "db:generate": "prisma generate",
+    "db:deploy:prod": "dotenv run -q -f .env.prod -- prisma migrate deploy",
+    "db:seed:prod": "prisma generate && dotenv run -q -f .env.prod -- prisma db seed",
+    "postinstall": "prisma generate && (prisma skills sync || exit 0)"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
@@ -28,7 +36,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
-    "prisma": "^8.0.0-rc.36",
+    "prisma": "^7.10.1",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
     "typescript": "^5"

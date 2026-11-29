@@ -1,0 +1,31 @@
+import { NextResponse } from "next/server";
+import { isAdmin } from "@/lib/admin-auth";
+import { prisma } from "@/lib/prisma";
+import { parseProductInput } from "@/lib/products";
+import { toProduct } from "@/lib/repo/catalog";
+
+const bad = (message: string, status = 400) =>
+  NextResponse.json({ message }, { status });
+
+export async function GET() {
+  if (!(await isAdmin())) return bad("Unauthorized", 401);
+  const products = await prisma.product.findMany({ orderBy: { createdAt: "desc" } });
+  return NextResponse.json(products.map(toProduct));
+}
+
+export async function POST(req: Request) {
+  if (!(await isAdmin())) return bad("Unauthorized", 401);
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== "object") return bad("ข้อมูลไม่ถูกต้อง");
+
+  const parsed = parseProductInput(body);
+  if (!parsed.ok) return bad(parsed.message);
+  const input = parsed.data;
+  if (await prisma.product.findUnique({ where: { sku: input.sku } }))
+    return bad("รหัสสินค้า (SKU) นี้ถูกใช้แล้ว");
+  if (input.categoryId && !(await prisma.category.findUnique({ where: { id: input.categoryId } })))
+    return bad("ไม่พบกลุ่มสินค้าที่เลือก");
+
+  const product = await prisma.product.create({ data: input });
+  return NextResponse.json(toProduct(product), { status: 201 });
+}

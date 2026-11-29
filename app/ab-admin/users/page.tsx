@@ -27,11 +27,13 @@ type Form = {
   role: RoleKey;
   status: AdminUser["status"];
   permissions: Permissions;
+  password: string; // ว่าง = ไม่เปลี่ยนรหัสผ่าน
 };
 
 const blank: Form = {
   name: "",
   email: "",
+  password: "",
   role: "viewer",
   status: "active",
   permissions: clonePerms(ROLES.viewer.permissions),
@@ -55,6 +57,12 @@ const fmtDate = new Intl.DateTimeFormat("th-TH", {
   timeZone: "Asia/Bangkok",
 });
 
+async function fetchUsers(): Promise<AdminUser[]> {
+  const res = await fetch("/api/admin/users");
+  if (!res.ok) throw new Error("load failed");
+  return res.json();
+}
+
 export default function UsersPage() {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [loading, setLoading] = useState(true);
@@ -70,19 +78,21 @@ export default function UsersPage() {
   const [saving, setSaving] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
 
+  const loadError = { ok: false, text: "โหลดรายชื่อผู้ใช้งานไม่สำเร็จ" };
   async function load() {
     try {
-      const res = await fetch("/api/admin/users");
-      if (!res.ok) throw new Error();
-      setUsers(await res.json());
+      setUsers(await fetchUsers());
     } catch {
-      setNotice({ ok: false, text: "โหลดรายชื่อผู้ใช้งานไม่สำเร็จ" });
+      setNotice(loadError);
     } finally {
       setLoading(false);
     }
   }
   useEffect(() => {
-    load();
+    fetchUsers()
+      .then(setUsers)
+      .catch(() => setNotice({ ok: false, text: "โหลดรายชื่อผู้ใช้งานไม่สำเร็จ" }))
+      .finally(() => setLoading(false));
   }, []);
 
   const filtered = useMemo(() => {
@@ -110,6 +120,7 @@ export default function UsersPage() {
       role: u.role,
       status: u.status,
       permissions: clonePerms(u.permissions),
+      password: "",
     });
     setFormError("");
     setEditing(u);
@@ -168,6 +179,8 @@ export default function UsersPage() {
     setFormError("");
     if (!form.name.trim()) return setFormError("กรุณากรอกชื่อ-นามสกุล");
     if (!/^\S+@\S+\.\S+$/.test(form.email)) return setFormError("รูปแบบอีเมลไม่ถูกต้อง");
+    if (form.password && form.password.length < 8)
+      return setFormError("รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร");
 
     setSaving(true);
     try {
@@ -327,6 +340,9 @@ export default function UsersPage() {
                     </td>
                     <td className="px-4 py-3 text-sm text-[#5b6b78]">
                       {u.lastLogin ? fmtDate.format(new Date(u.lastLogin)) : "ยังไม่เคยเข้าสู่ระบบ"}
+                      {!u.hasPassword && (
+                        <span className="mt-0.5 block text-[#7a5300]">ยังไม่ได้ตั้งรหัสผ่าน</span>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-right">
                       <button
@@ -439,6 +455,25 @@ export default function UsersPage() {
                     <option value="active">ใช้งานอยู่</option>
                     <option value="suspended">ระงับการใช้งาน</option>
                   </select>
+                </div>
+                <div className="flex flex-col sm:col-span-2">
+                  <label htmlFor="u-password" className="mb-1.5 text-sm font-medium">
+                    {editing === "new" || !editing.hasPassword ? "ตั้งรหัสผ่าน" : "ตั้งรหัสผ่านใหม่"}
+                  </label>
+                  <input
+                    id="u-password"
+                    type="password"
+                    autoComplete="new-password"
+                    className={inputCls}
+                    value={form.password}
+                    onChange={(e) => setForm({ ...form, password: e.target.value })}
+                    aria-describedby="u-password-hint"
+                  />
+                  <p id="u-password-hint" className="mt-1.5 text-sm text-[#5b6b78]">
+                    {editing !== "new" && editing.hasPassword
+                      ? "เว้นว่างไว้ถ้าไม่ต้องการเปลี่ยน เปลี่ยนแล้วผู้ใช้จะถูกออกจากระบบทุกเครื่อง"
+                      : "อย่างน้อย 8 ตัวอักษร ถ้าเว้นว่าง ผู้ใช้จะยังเข้าสู่ระบบไม่ได้"}
+                  </p>
                 </div>
               </div>
 

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { isAdmin } from "@/lib/admin-auth";
-import { orders } from "@/lib/orders-store";
+import { getAdmin } from "@/lib/admin-auth";
+import { prisma } from "@/lib/prisma";
 import { CARRIERS, TRANSITIONS, type OrderAction } from "@/lib/orders";
+import { findOrder, orderInclude, toOrder } from "@/lib/repo/orders";
 
 const bad = (message: string, status = 400) => NextResponse.json({ message }, { status });
 
@@ -10,9 +11,12 @@ export async function PATCH(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  if (!(await isAdmin())) return bad("Unauthorized", 401);
+  const admin = await getAdmin();
+  if (!admin) return bad("Unauthorized", 401);
   const { id } = await params;
-  const order = orders.find((o) => o.id === id);
+  const orderId = Number(id);
+  if (!Number.isInteger(orderId)) return bad("ไม่พบคำสั่งซื้อ", 404);
+  const order = await findOrder(orderId);
   if (!order) return bad("ไม่พบคำสั่งซื้อ", 404);
 
   const body = await req.json().catch(() => null);
@@ -22,17 +26,28 @@ export async function PATCH(
   if (!rule.from.includes(order.status))
     return bad("สถานะปัจจุบันของคำสั่งซื้อไม่รองรับการดำเนินการนี้", 409);
 
+  let shipping = {};
   if (action === "ship") {
     const carrier = String(body.carrier ?? "");
     const trackingNo = String(body.trackingNo ?? "").trim();
     if (!(CARRIERS as readonly string[]).includes(carrier)) return bad("กรุณาเลือกขนส่ง");
     if (!/^[A-Za-z0-9-]{6,30}$/.test(trackingNo))
       return bad("เลขพัสดุต้องเป็นตัวอักษรหรือตัวเลข 6–30 ตัว");
-    order.carrier = carrier;
-    order.trackingNo = trackingNo;
+    shipping = { carrier, trackingNo };
   }
 
-  order.status = rule.to;
-  order.history.push({ status: rule.to, at: new Date().toISOString() });
-  return NextResponse.json(order);
+  // อัปเดตเฉพาะเมื่อสถานะยังเป็นค่าเดิม (กันสองคนกดพร้อมกัน)
+  const updated = await prisma.$transaction(async (tx) => {
+    const r = await tx.order.updateMany({
+      where: { id: orderId, status: order.status },
+      data: { status: rule.to, ...shipping },
+    });
+    if (r.count === 0) return null;
+    await tx.orderStatusHistory.create({
+      data: { orderId, status: rule.to, changedById: admin.id },
+    });
+    return tx.order.findUnique({ where: { id: orderId }, include: orderInclude });
+  });
+  if (!updated) return bad("คำสั่งซื้อนี้ถูกเปลี่ยนสถานะไปแล้ว กรุณาโหลดหน้าใหม่", 409);
+  return NextResponse.json(toOrder(updated));
 }

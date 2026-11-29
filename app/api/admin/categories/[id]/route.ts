@@ -1,0 +1,38 @@
+import { NextResponse } from "next/server";
+import { isAdmin } from "@/lib/admin-auth";
+import { prisma } from "@/lib/prisma";
+import { parseCategoryInput } from "@/lib/products";
+import { nameTaken, toCategory } from "@/lib/repo/catalog";
+
+const bad = (message: string, status = 400) =>
+  NextResponse.json({ message }, { status });
+
+type Ctx = { params: Promise<{ id: string }> };
+const withCount = { _count: { select: { products: true } } } as const;
+
+export async function PATCH(req: Request, { params }: Ctx) {
+  if (!(await isAdmin())) return bad("Unauthorized", 401);
+  const { id } = await params;
+  const category = await prisma.category.findUnique({ where: { id } });
+  if (!category) return bad("ไม่พบกลุ่มสินค้า", 404);
+
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== "object") return bad("ข้อมูลไม่ถูกต้อง");
+  const parsed = parseCategoryInput({ ...category, ...body });
+  if (!parsed.ok) return bad(parsed.message);
+  if (await prisma.category.findFirst({ where: { ...nameTaken(parsed.data.name), id: { not: id } } }))
+    return bad("มีกลุ่มสินค้าชื่อนี้แล้ว");
+
+  const updated = await prisma.category.update({ where: { id }, data: parsed.data, include: withCount });
+  return NextResponse.json(toCategory(updated));
+}
+
+// ลบกลุ่มแล้ว สินค้าในกลุ่มจะกลายเป็น "ไม่มีกลุ่ม" (onDelete: SetNull ไม่ลบสินค้า)
+export async function DELETE(_req: Request, { params }: Ctx) {
+  if (!(await isAdmin())) return bad("Unauthorized", 401);
+  const { id } = await params;
+  const moved = await prisma.product.count({ where: { categoryId: id } });
+  const r = await prisma.category.deleteMany({ where: { id } });
+  if (r.count === 0) return bad("ไม่พบกลุ่มสินค้า", 404);
+  return NextResponse.json({ ok: true, moved });
+}

@@ -20,6 +20,8 @@ const icons = {
     "M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20M10 11.5a3.25 3.25 0 1 0 0-6.5 3.25 3.25 0 0 0 0 6.5ZM20 20v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 5.2a3.25 3.25 0 0 1 0 6.1",
   box: "M12 3 4 7.5v9L12 21l8-4.5v-9L12 3ZM4 7.5l8 4.5 8-4.5M12 12v9",
   cart: "M3.5 4.5h2l2 10h9.5l2-7.5H6.5M9.5 19.5h.01M16.5 19.5h.01",
+  tool: "M14.5 6.5a4 4 0 0 0-5.3 5.3L4 17v3h3l5.2-5.2a4 4 0 0 0 5.3-5.3l-2.5 2.5-2.5-.5-.5-2.5 2.5-2.5Z",
+  doc: "M7.5 3.5H14l4 4v11a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 18.5v-13a1.5 1.5 0 0 1 1.5-1.5ZM14 3.5V8h4M9 12h6M9 15.5h6",
   building:
     "M5 20V5.5A1.5 1.5 0 0 1 6.5 4h7A1.5 1.5 0 0 1 15 5.5V20M15 9.5h2.5A1.5 1.5 0 0 1 19 11v9M3 20h18M8.5 8h3M8.5 12h3M8.5 16h3",
   logout: "M14 4.5h3.5A1.5 1.5 0 0 1 19 6v12a1.5 1.5 0 0 1-1.5 1.5H14M10 16.5 14.5 12 10 7.5M14.5 12H4.5",
@@ -58,6 +60,22 @@ const groups: Group[] = [
           { label: "จัดกลุ่มสินค้า", href: "/ab-admin/products/categories" },
         ],
       },
+      {
+        label: "บริการ",
+        icon: "tool",
+        children: [
+          { label: "รายการบริการ", href: "/ab-admin/services" },
+          { label: "กลุ่มการให้บริการ", href: "/ab-admin/services/groups" },
+        ],
+      },
+      {
+        label: "เนื้อหา",
+        icon: "doc",
+        children: [
+          { label: "รายการเนื้อหา", href: "/ab-admin/contents" },
+          { label: "จัดกลุ่มเนื้อหา", href: "/ab-admin/contents/categories" },
+        ],
+      },
       { label: "ผู้ใช้งาน", href: "/ab-admin/users", icon: "users" },
     ],
   },
@@ -83,16 +101,21 @@ function NavContent({ pathname, onLogout, loggingOut }: {
       .filter((c) => matches(c.href))
       .sort((a, b) => b.href.length - a.href.length)[0]?.href;
 
-  const [openKeys, setOpenKeys] = useState<string[]>([]);
+  // กลุ่มที่มีเมนูย่อยตรงกับหน้าปัจจุบัน
+  const activeGroups = () =>
+    groups.flatMap((g) =>
+      g.items.filter((item) => item.children && activeChild(item.children)).map((item) => item.label)
+    );
 
-  // เปิดกลุ่มอัตโนมัติเมื่อเข้าหน้าที่อยู่ในเมนูย่อย
-  useEffect(() => {
-    for (const g of groups)
-      for (const item of g.items)
-        if (item.children && activeChild(item.children))
-          setOpenKeys((k) => (k.includes(item.label) ? k : [...k, item.label]));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pathname]);
+  const [openKeys, setOpenKeys] = useState<string[]>(activeGroups);
+
+  // เปิดกลุ่มอัตโนมัติเมื่อเข้าหน้าที่อยู่ในเมนูย่อย (ปรับ state ระหว่าง render แทน useEffect)
+  const [prevPath, setPrevPath] = useState(pathname);
+  if (prevPath !== pathname) {
+    setPrevPath(pathname);
+    const add = activeGroups().filter((l) => !openKeys.includes(l));
+    if (add.length) setOpenKeys([...openKeys, ...add]);
+  }
 
   const toggle = (key: string) =>
     setOpenKeys((k) => (k.includes(key) ? k.filter((x) => x !== key) : [...k, key]));
@@ -208,7 +231,11 @@ export default function Sidebar() {
   const [loggingOut, setLoggingOut] = useState(false);
 
   // ปิดเมนูมือถือเมื่อเปลี่ยนหน้า
-  useEffect(() => setOpen(false), [pathname]);
+  const [prevPath, setPrevPath] = useState(pathname);
+  if (prevPath !== pathname) {
+    setPrevPath(pathname);
+    setOpen(false);
+  }
 
   // กด Esc เพื่อปิด
   useEffect(() => {

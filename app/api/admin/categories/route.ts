@@ -1,0 +1,30 @@
+import { NextResponse } from "next/server";
+import { isAdmin } from "@/lib/admin-auth";
+import { prisma } from "@/lib/prisma";
+import { parseCategoryInput } from "@/lib/products";
+import { nameTaken, toCategory } from "@/lib/repo/catalog";
+
+const bad = (message: string, status = 400) =>
+  NextResponse.json({ message }, { status });
+
+const withCount = { _count: { select: { products: true } } } as const;
+
+export async function GET() {
+  if (!(await isAdmin())) return bad("Unauthorized", 401);
+  const list = await prisma.category.findMany({ orderBy: { createdAt: "asc" }, include: withCount });
+  return NextResponse.json(list.map(toCategory));
+}
+
+export async function POST(req: Request) {
+  if (!(await isAdmin())) return bad("Unauthorized", 401);
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== "object") return bad("ข้อมูลไม่ถูกต้อง");
+
+  const parsed = parseCategoryInput(body);
+  if (!parsed.ok) return bad(parsed.message);
+  if (await prisma.category.findFirst({ where: nameTaken(parsed.data.name) }))
+    return bad("มีกลุ่มสินค้าชื่อนี้แล้ว");
+
+  const category = await prisma.category.create({ data: parsed.data, include: withCount });
+  return NextResponse.json(toCategory(category), { status: 201 });
+}

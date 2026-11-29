@@ -12,6 +12,8 @@ export const MODULES = [
   { key: "overview", label: "ภาพรวม", actions: ["view"] },
   { key: "orders", label: "คำสั่งซื้อ", actions: ["view", "create", "edit", "delete"] },
   { key: "products", label: "สินค้า", actions: ["view", "create", "edit", "delete"] },
+  { key: "services", label: "บริการ", actions: ["view", "create", "edit", "delete"] },
+  { key: "contents", label: "เนื้อหา", actions: ["view", "create", "edit", "delete"] },
   { key: "users", label: "ผู้ใช้งานและสิทธิ์", actions: ["view", "create", "edit", "delete"] },
   { key: "company", label: "ตั้งค่าบริษัท", actions: ["view", "edit"] },
 ] as const satisfies readonly { key: string; label: string; actions: readonly Action[] }[];
@@ -36,22 +38,26 @@ export const ROLES: Record<
   },
   manager: {
     label: "ผู้จัดการ",
-    desc: "จัดการคำสั่งซื้อและสินค้า ดูข้อมูลผู้ใช้งานและบริษัท",
+    desc: "จัดการคำสั่งซื้อ สินค้า บริการ และเนื้อหา ดูข้อมูลผู้ใช้งานและบริษัท",
     permissions: {
       overview: ["view"],
       orders: ["view", "create", "edit", "delete"],
       products: ["view", "create", "edit", "delete"],
+      services: ["view", "create", "edit", "delete"],
+      contents: ["view", "create", "edit", "delete"],
       users: ["view"],
       company: ["view"],
     },
   },
   staff: {
     label: "เจ้าหน้าที่",
-    desc: "ดำเนินการคำสั่งซื้อและแก้ไขสินค้า",
+    desc: "ดำเนินการคำสั่งซื้อ แก้ไขสินค้าและบริการ เขียนเนื้อหา",
     permissions: {
       overview: ["view"],
       orders: ["view", "create", "edit"],
       products: ["view", "edit"],
+      services: ["view", "edit"],
+      contents: ["view", "create", "edit"],
     },
   },
   viewer: {
@@ -61,6 +67,8 @@ export const ROLES: Record<
       overview: ["view"],
       orders: ["view"],
       products: ["view"],
+      services: ["view"],
+      contents: ["view"],
     },
   },
   custom: {
@@ -81,6 +89,7 @@ export type AdminUser = {
   permissions: Permissions;
   lastLogin: string | null;
   createdAt: string;
+  hasPassword: boolean; // false = ยังไม่ได้ตั้งรหัสผ่าน (เข้าสู่ระบบไม่ได้)
 };
 
 export function clonePerms(p: Permissions): Permissions {
