@@ -1,0 +1,200 @@
+// Prisma 7: ไม่ใส่ url ที่นี่ ให้ตั้งใน prisma.config.ts (อ่านจาก DATABASE_URL)
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql" // เปลี่ยนเป็น mysql / sqlite ได้ (ดูหมายเหตุในคำตอบ)
+}
+
+// ───────────── ผู้ดูแลระบบและสิทธิ์ ─────────────
+
+// ค่าตรงกับ RoleKey ใน lib/permissions.ts
+enum Role {
+  owner
+  manager
+  staff
+  viewer
+  custom
+}
+
+enum UserStatus {
+  active
+  suspended
+}
+
+model AdminUser {
+  id           String     @id @default(cuid())
+  name         String
+  email        String     @unique
+  passwordHash String? // ผู้ใช้ที่ยังไม่ได้ตั้งรหัสผ่านเป็น null (เก็บแบบแฮช bcrypt/argon2 เท่านั้น)
+  role         Role       @default(viewer)
+  status       UserStatus @default(active)
+  // รูปแบบเดียวกับ Permissions ใน lib/permissions.ts เช่น { "orders": ["view","edit"] }
+  permissions  Json       @default("{}")
+  lastLoginAt  DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  sessions       AdminSession[]
+  statusChanges  OrderStatusHistory[]
+
+  @@index([role, status])
+  @@map("admin_users")
+}
+
+model AdminSession {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique // เก็บแฮชของ token ไม่เก็บ token จริง
+  userAgent String?
+  ip        String?
+  expiresAt DateTime
+  createdAt DateTime  @default(now())
+
+  user AdminUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("admin_sessions")
+}
+
+// ───────────── ตั้งค่าบริษัท (มีแถวเดียว id = 1) ─────────────
+
+model CompanySetting {
+  id         Int      @id @default(1)
+  nameTh     String   @default("")
+  nameEn     String   @default("")
+  taxId      String   @default("") // 13 หลัก
+  branch     String   @default("สำนักงานใหญ่")
+  phone      String   @default("")
+  email      String   @default("")
+  website    String   @default("")
+  lineId     String   @default("") // เช่น @mycompany
+  whatsapp   String   @default("") // รูปแบบสากล เช่น +66812345678
+  wechat     String   @default("")
+  address    String   @default("")
+  province   String   @default("")
+  postalCode String   @default("")
+  latitude   Float? // พิกัดหมุด Google Maps (null = ยังไม่ปักหมุด)
+  longitude  Float?
+  // เวลาทำการ 7 รายการ จันทร์→อาทิตย์ รูปแบบ [{ "open": true, "from": "09:00", "to": "18:00" }, ...]
+  hours      Json     @default("[]")
+  hoursNote  String   @default("")
+  logoUrl    String   @default("") // เก็บ URL จาก storage ไม่เก็บ data URL
+  updatedAt  DateTime @updatedAt
+
+  @@map("company_settings")
+}
+
+// ───────────── สินค้า ─────────────
+
+model Product {
+  id          String   @id @default(cuid())
+  sku         String   @unique
+  name        String
+  description String?
+  price       Decimal  @db.Decimal(12, 2)
+  stock       Int      @default(0)
+  lowStockAt  Int      @default(5) // ต่ำกว่าหรือเท่ากับค่านี้ถือว่าใกล้หมด
+  imageUrl    String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  orderItems OrderItem[]
+
+  @@index([isActive])
+  @@index([stock])
+  @@map("products")
+}
+
+// ───────────── ลูกค้าและคำสั่งซื้อ ─────────────
+
+model Customer {
+  id        String   @id @default(cuid())
+  name      String
+  phone     String
+  email     String?  @unique
+  address   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  orders Order[]
+
+  @@index([name])
+  @@map("customers")
+}
+
+// ค่าตรงกับ OrderStatus ใน lib/orders.ts
+enum OrderStatus {
+  pending
+  paid
+  shipping
+  done
+  cancelled
+}
+
+enum PaymentMethod {
+  bank_transfer // โอนผ่านธนาคาร
+  promptpay // พร้อมเพย์
+  credit_card // บัตรเครดิต
+  cod // เก็บเงินปลายทาง
+}
+
+model Order {
+  id            Int           @id @default(autoincrement()) // แสดงเป็น #id (ในแอปใช้ String(id))
+  customerId    String?
+  // เก็บสำเนาข้อมูลลูกค้า ณ เวลาสั่งซื้อ แม้ลูกค้าแก้ข้อมูลภายหลังก็ไม่กระทบคำสั่งซื้อเดิม
+  customerName  String
+  customerPhone String
+  shipAddress   String
+  status        OrderStatus   @default(pending)
+  paymentMethod PaymentMethod
+  shippingFee   Decimal       @default(0) @db.Decimal(12, 2)
+  carrier       String?
+  trackingNo    String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  customer Customer?            @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  items    OrderItem[]
+  history  OrderStatusHistory[]
+
+  @@index([status, createdAt])
+  @@index([customerName])
+  @@index([customerId])
+  @@map("orders")
+}
+
+model OrderItem {
+  id        String  @id @default(cuid())
+  orderId   Int
+  productId String?
+  // เก็บชื่อและราคา ณ เวลาสั่งซื้อ
+  name      String
+  price     Decimal @db.Decimal(12, 2)
+  qty       Int
+
+  order   Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([productId])
+  @@map("order_items")
+}
+
+model OrderStatusHistory {
+  id          String      @id @default(cuid())
+  orderId     Int
+  status      OrderStatus
+  changedById String? // ผู้ดูแลที่เปลี่ยนสถานะ (null = ระบบ/ลูกค้า)
+  createdAt   DateTime    @default(now())
+
+  order     Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  changedBy AdminUser? @relation(fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([orderId, createdAt])
+  @@map("order_status_history")
+}

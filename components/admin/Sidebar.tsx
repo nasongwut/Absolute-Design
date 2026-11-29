@@ -1,0 +1,282 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+
+type SubItem = { label: string; href: string };
+type Item = {
+  label: string;
+  icon: string;
+  href?: string; // เมนูปกติ
+  children?: SubItem[]; // เมนูที่มีเมนูย่อย
+};
+type Group = { title?: string; items: Item[] };
+
+// path ของไอคอน (viewBox 24x24, stroke)
+const icons = {
+  home: "M3 11.5 12 4l9 7.5M5.5 10v9.5h13V10",
+  users:
+    "M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20M10 11.5a3.25 3.25 0 1 0 0-6.5 3.25 3.25 0 0 0 0 6.5ZM20 20v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 5.2a3.25 3.25 0 0 1 0 6.1",
+  box: "M12 3 4 7.5v9L12 21l8-4.5v-9L12 3ZM4 7.5l8 4.5 8-4.5M12 12v9",
+  cart: "M3.5 4.5h2l2 10h9.5l2-7.5H6.5M9.5 19.5h.01M16.5 19.5h.01",
+  building:
+    "M5 20V5.5A1.5 1.5 0 0 1 6.5 4h7A1.5 1.5 0 0 1 15 5.5V20M15 9.5h2.5A1.5 1.5 0 0 1 19 11v9M3 20h18M8.5 8h3M8.5 12h3M8.5 16h3",
+  logout: "M14 4.5h3.5A1.5 1.5 0 0 1 19 6v12a1.5 1.5 0 0 1-1.5 1.5H14M10 16.5 14.5 12 10 7.5M14.5 12H4.5",
+  menu: "M4 7h16M4 12h16M4 17h16",
+  close: "M6 6l12 12M18 6 6 18",
+  chevron: "M6 9l6 6 6-6",
+} as const;
+
+function Icon({ name, className = "h-5 w-5" }: { name: keyof typeof icons; className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d={icons[name]} />
+    </svg>
+  );
+}
+
+const groups: Group[] = [
+  {
+    items: [
+      { label: "ภาพรวม", href: "/ab-admin/overview", icon: "home" },
+      { label: "คำสั่งซื้อ", href: "/ab-admin/orders", icon: "cart" },
+      {
+        label: "สินค้า",
+        icon: "box",
+        children: [
+          { label: "รายการสินค้า", href: "/ab-admin/products" },
+          { label: "จัดกลุ่มสินค้า", href: "/ab-admin/products/categories" },
+        ],
+      },
+      { label: "ผู้ใช้งาน", href: "/ab-admin/users", icon: "users" },
+    ],
+  },
+  {
+    title: "ตั้งค่า",
+    items: [{ label: "ตั้งค่าบริษัท", href: "/ab-admin/settings/company", icon: "building" }],
+  },
+];
+
+function NavContent({ pathname, onLogout, loggingOut }: {
+  pathname: string;
+  onLogout: () => void;
+  loggingOut: boolean;
+}) {
+  const matches = (href: string) =>
+    href === "/ab-admin/overview"
+      ? pathname === "/ab-admin" || pathname === href
+      : pathname === href || pathname.startsWith(href + "/");
+
+  // เมนูย่อยที่ถูกเลือก = ตัวที่ path ตรงและยาวที่สุด (กัน "รายการสินค้า" ติดไปด้วยตอนอยู่หน้า "จัดกลุ่มสินค้า")
+  const activeChild = (children: SubItem[]) =>
+    children
+      .filter((c) => matches(c.href))
+      .sort((a, b) => b.href.length - a.href.length)[0]?.href;
+
+  const [openKeys, setOpenKeys] = useState<string[]>([]);
+
+  // เปิดกลุ่มอัตโนมัติเมื่อเข้าหน้าที่อยู่ในเมนูย่อย
+  useEffect(() => {
+    for (const g of groups)
+      for (const item of g.items)
+        if (item.children && activeChild(item.children))
+          setOpenKeys((k) => (k.includes(item.label) ? k : [...k, item.label]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname]);
+
+  const toggle = (key: string) =>
+    setOpenKeys((k) => (k.includes(key) ? k.filter((x) => x !== key) : [...k, key]));
+
+  const linkBase =
+    "flex h-11 items-center gap-3 rounded-md px-3 text-[0.95rem] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70";
+  const idle = "text-[#c5d3dc] hover:bg-white/10 hover:text-white";
+  const on = "bg-white font-semibold text-[#0f2a3a]";
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="px-6 pb-6 pt-7">
+        <p className="text-xl font-semibold leading-tight text-white">ระบบจัดการ</p>
+        <p className="text-xl font-semibold leading-tight text-[#7f9aab]">หลังบ้าน</p>
+      </div>
+
+      <nav aria-label="เมนูผู้ดูแล" className="flex-1 overflow-y-auto px-3">
+        {groups.map((g, i) => (
+          <div key={i} className={g.title ? "mt-6" : ""}>
+            {g.title && (
+              <p className="mb-1.5 px-3 text-sm text-[#7f9aab]">{g.title}</p>
+            )}
+            <ul className="flex flex-col gap-0.5">
+              {g.items.map((item) => {
+                const icon = <Icon name={item.icon as keyof typeof icons} />;
+
+                // เมนูที่มีเมนูย่อย
+                if (item.children) {
+                  const current = activeChild(item.children);
+                  const open = openKeys.includes(item.label);
+                  const panelId = `sub-${item.label}`;
+                  return (
+                    <li key={item.label}>
+                      <button
+                        type="button"
+                        onClick={() => toggle(item.label)}
+                        aria-expanded={open}
+                        aria-controls={panelId}
+                        className={`${linkBase} w-full text-left ${
+                          current && !open ? "bg-white/10 font-semibold text-white" : idle
+                        }`}
+                      >
+                        {icon}
+                        <span className="flex-1">{item.label}</span>
+                        <Icon
+                          name="chevron"
+                          className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`}
+                        />
+                      </button>
+                      {open && (
+                        <ul id={panelId} className="ml-[1.4rem] mt-0.5 flex flex-col gap-0.5 border-l border-white/15 pl-3">
+                          {item.children.map((c) => {
+                            const active = c.href === current;
+                            return (
+                              <li key={c.href}>
+                                <Link
+                                  href={c.href}
+                                  aria-current={active ? "page" : undefined}
+                                  className={`flex h-10 items-center rounded-md px-3 text-[0.92rem] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                                    active ? on : idle
+                                  }`}
+                                >
+                                  {c.label}
+                                </Link>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </li>
+                  );
+                }
+
+                // เมนูปกติ
+                const active = matches(item.href!);
+                return (
+                  <li key={item.href}>
+                    <Link
+                      href={item.href!}
+                      aria-current={active ? "page" : undefined}
+                      className={`${linkBase} ${active ? on : idle}`}
+                    >
+                      {icon}
+                      {item.label}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </nav>
+
+      <div className="border-t border-white/10 p-3">
+        <button
+          type="button"
+          onClick={onLogout}
+          disabled={loggingOut}
+          className="flex h-11 w-full items-center gap-3 rounded-md px-3 text-[0.95rem] text-[#c5d3dc] hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:opacity-60"
+        >
+          <Icon name="logout" />
+          {loggingOut ? "กำลังออกจากระบบ..." : "ออกจากระบบ"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export default function Sidebar() {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  // ปิดเมนูมือถือเมื่อเปลี่ยนหน้า
+  useEffect(() => setOpen(false), [pathname]);
+
+  // กด Esc เพื่อปิด
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  async function logout() {
+    setLoggingOut(true);
+    try {
+      await fetch("/api/admin/logout", { method: "POST" });
+    } finally {
+      router.push("/admin-login");
+      router.refresh();
+    }
+  }
+
+  return (
+    <>
+      {/* เดสก์ท็อป */}
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 bg-[#0f2a3a] md:block">
+        <NavContent pathname={pathname} onLogout={logout} loggingOut={loggingOut} />
+      </aside>
+
+      {/* มือถือ: แถบบน + ลิ้นชัก */}
+      <header className="sticky top-0 z-30 flex h-14 items-center gap-3 bg-[#0f2a3a] px-3 text-white md:hidden">
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label="เปิดเมนู"
+          aria-expanded={open}
+          aria-controls="mobile-nav"
+          className="grid h-10 w-10 place-items-center rounded-md hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+        >
+          <Icon name="menu" />
+        </button>
+        <span className="font-semibold">ระบบจัดการหลังบ้าน</span>
+      </header>
+
+      {open && (
+        <div className="fixed inset-0 z-40 md:hidden">
+          <button
+            type="button"
+            aria-label="ปิดเมนู"
+            onClick={() => setOpen(false)}
+            className="absolute inset-0 bg-black/50"
+          />
+          <aside
+            id="mobile-nav"
+            role="dialog"
+            aria-modal="true"
+            aria-label="เมนูผู้ดูแล"
+            className="relative h-full w-72 max-w-[85%] bg-[#0f2a3a]"
+          >
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              aria-label="ปิดเมนู"
+              className="absolute right-3 top-4 grid h-9 w-9 place-items-center rounded-md text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+            >
+              <Icon name="close" />
+            </button>
+            <NavContent pathname={pathname} onLogout={logout} loggingOut={loggingOut} />
+          </aside>
+        </div>
+      )}
+    </>
+  );
+}
