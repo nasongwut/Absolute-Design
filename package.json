@@ -10,6 +10,7 @@
     "start:prod": "dotenv run -q -f .env.prod -- next start",
     "production": "npm run db:deploy:prod && npm run build:prod && npm run start:prod",
     "lint": "eslint",
+    "docs:help": "tsx scripts/build-help.ts",
     "db:migrate": "dotenv run -q -f .env.dev -- prisma migrate dev",
     "db:seed": "prisma generate && dotenv run -q -f .env.dev -- prisma db seed",
     "db:studio": "dotenv run -q -f .env.dev -- prisma studio",

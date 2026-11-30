@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { helpForPath } from "@/lib/help";
 
 type SubItem = { label: string; href: string };
 type Item = {
@@ -30,6 +31,8 @@ const icons = {
   menu: "M4 7h16M4 12h16M4 17h16",
   close: "M6 6l12 12M18 6 6 18",
   chevron: "M6 9l6 6 6-6",
+  book: "M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5v-15ZM5 19.5A1.5 1.5 0 0 0 6.5 21H19M9 7h6",
+  help: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01",
   external: "M14 4h6v6M20 4l-9 9M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10",
 } as const;
 
@@ -105,7 +108,10 @@ const groups: Group[] = [
   },
   {
     title: "ตั้งค่า",
-    items: [{ label: "ตั้งค่าบริษัท", href: "/ab-admin/settings/company", icon: "building" }],
+    items: [
+      { label: "ตั้งค่าบริษัท", href: "/ab-admin/settings/company", icon: "building" },
+      { label: "คู่มือการใช้งาน", href: "/ab-admin/help", icon: "book" },
+    ],
   },
 ];
 
@@ -248,6 +254,19 @@ function NavContent({ pathname, onLogout, loggingOut }: {
       </nav>
 
       <div className="space-y-1 border-t border-white/10 p-3">
+        {/* คู่มือของหน้าที่เปิดอยู่ (ซ่อนเมื่ออยู่ในหน้าคู่มือแล้ว) */}
+        {!pathname.startsWith("/ab-admin/help") && (
+          <Link
+            href={(() => {
+              const topic = helpForPath(pathname);
+              return topic ? `/ab-admin/help/${topic.slug}` : "/ab-admin/help";
+            })()}
+            className="flex h-11 w-full items-center gap-3 rounded-xl px-3 text-[0.95rem] text-[#ffd866] transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd866]"
+          >
+            <Icon name="help" />
+            วิธีใช้หน้านี้
+          </Link>
+        )}
         <a
           href="/th"
           target="_blank"
