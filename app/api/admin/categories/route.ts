@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
+import { PRODUCTS_TAG } from "@/lib/site/products";
 import { isAdmin } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 import { parseCategoryInput } from "@/lib/products";
@@ -26,5 +28,6 @@ export async function POST(req: Request) {
     return bad("มีกลุ่มสินค้าชื่อนี้แล้ว");
 
   const category = await prisma.category.create({ data: parsed.data, include: withCount });
+  revalidateTag(PRODUCTS_TAG, { expire: 0 }); // หน้าเว็บ /products อัปเดตทันที
   return NextResponse.json(toCategory(category), { status: 201 });
 }

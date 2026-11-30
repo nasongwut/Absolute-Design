@@ -3,8 +3,10 @@
 export type Product = {
   id: string;
   sku: string;
-  name: string;
+  name: string; // ภาษาไทย
+  nameEn: string; // ภาษาอังกฤษ ("" = ยังไม่แปล)
   description: string;
+  descriptionEn: string;
   price: number; // บาท ทศนิยมไม่เกิน 2 ตำแหน่ง
   stock: number;
   lowStockAt: number; // stock <= ค่านี้ถือว่าใกล้หมด
@@ -13,12 +15,66 @@ export type Product = {
   categoryId: string | null;
   createdAt: string;
   updatedAt: string;
+} & ProductWeb;
+
+// ข้อมูลที่แสดงบนหน้าเว็บ /products
+export type ProductCondition = "new" | "used";
+export type ProductAvailability = "in_stock" | "enquire" | "out_of_stock";
+export type ProductWeb = {
+  brand: string;
+  condition: ProductCondition;
+  conditionDetail: string;
+  conditionDetailEn: string;
+  availability: ProductAvailability;
+  showPrice: boolean;
+  priceNote: string;
+  priceNoteEn: string;
+  showStock: boolean;
+  warrantyMonths: number | null;
+  warrantyProvider: string;
+  warrantyTerms: string;
+  warrantyTermsEn: string;
+  manufactureYear: number | null;
+  gallery: string[];
+  sortOrder: number;
 };
+
+export const CONDITION_LABEL: Record<ProductCondition, string> = { new: "ของใหม่", used: "มือสอง / ปรับสภาพ" };
+export const AVAILABILITY_LABEL: Record<ProductAvailability, string> = {
+  in_stock: "พร้อมจำหน่าย",
+  enquire: "สอบถามสถานะสินค้า",
+  out_of_stock: "สินค้าหมด",
+};
+
+export const WEB_DEFAULTS: ProductWeb = {
+  brand: "",
+  condition: "new",
+  conditionDetail: "",
+  conditionDetailEn: "",
+  availability: "enquire",
+  showPrice: false,
+  priceNote: "",
+  priceNoteEn: "",
+  showStock: false,
+  warrantyMonths: null,
+  warrantyProvider: "",
+  warrantyTerms: "",
+  warrantyTermsEn: "",
+  manufactureYear: null,
+  gallery: [],
+  sortOrder: 0,
+};
+
+export const MAX_GALLERY = 10;
+// รูปที่อนุญาต: ไฟล์ในเว็บ (/site, /media), ลิงก์ https หรือ data URL (เฉพาะรูปหลัก)
+const IMG_URL = /^(\/(site|media)\/[\w\-./]+|https?:\/\/[^\s"'<>]+)$/;
 
 export type Category = {
   id: string;
   name: string;
+  nameEn: string;
   description: string;
+  descriptionEn: string;
   createdAt: string;
 };
 
@@ -43,8 +99,9 @@ export const MAX_IMAGE_BYTES = 1024 * 1024; // 1 MB
 // ข้อมูลที่ผู้ใช้แก้ไขได้
 export type ProductInput = Pick<
   Product,
-  "sku" | "name" | "description" | "price" | "stock" | "lowStockAt" | "imageUrl" | "isActive" | "categoryId"
->;
+  "sku" | "name" | "nameEn" | "description" | "descriptionEn" | "price" | "stock" | "lowStockAt" | "imageUrl" | "isActive" | "categoryId"
+> &
+  ProductWeb;
 
 type Result<T> = { ok: true; data: T } | { ok: false; message: string };
 
@@ -55,6 +112,8 @@ export function parseProductInput(body: Record<string, unknown>): Result<Product
   const name = String(body.name ?? "").trim();
   const sku = String(body.sku ?? "").trim().toUpperCase();
   const description = String(body.description ?? "").trim();
+  const nameEn = String(body.nameEn ?? "").trim();
+  const descriptionEn = String(body.descriptionEn ?? "").trim();
   const imageUrl = String(body.imageUrl ?? "").trim();
   const price = Number(body.price);
   const stock = Number(body.stock);
@@ -64,6 +123,7 @@ export function parseProductInput(body: Record<string, unknown>): Result<Product
 
   if (!name) return { ok: false, message: "กรุณากรอกชื่อสินค้า" };
   if (name.length > 120) return { ok: false, message: "ชื่อสินค้ายาวเกิน 120 ตัวอักษร" };
+  if (nameEn.length > 120) return { ok: false, message: "ชื่อสินค้า (English) ยาวเกิน 120 ตัวอักษร" };
   if (!SKU.test(sku))
     return { ok: false, message: "รหัสสินค้า (SKU) ต้องมี 2–40 ตัว ใช้ได้เฉพาะ A–Z, 0–9, จุด, ขีด และขีดล่าง" };
   if (body.price === "" || !Number.isFinite(price) || price < 0)
@@ -76,17 +136,24 @@ export function parseProductInput(body: Record<string, unknown>): Result<Product
   if (!Number.isInteger(lowStockAt) || lowStockAt < 0)
     return { ok: false, message: "จุดแจ้งเตือนใกล้หมดต้องเป็นจำนวนเต็มตั้งแต่ 0 ขึ้นไป" };
   if (description.length > 2000) return { ok: false, message: "รายละเอียดยาวเกิน 2,000 ตัวอักษร" };
-  if (imageUrl && !/^(https?:\/\/|data:image\/(png|jpeg|webp);base64,)/.test(imageUrl))
+  if (descriptionEn.length > 2000) return { ok: false, message: "รายละเอียด (English) ยาวเกิน 2,000 ตัวอักษร" };
+  if (imageUrl && !IMG_URL.test(imageUrl) && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(imageUrl))
     return { ok: false, message: "รูปสินค้าต้องเป็นลิงก์ http(s) หรือไฟล์ PNG, JPG, WebP" };
   if (imageUrl.startsWith("data:") && imageUrl.length > MAX_IMAGE_BYTES * 1.37 + 100)
     return { ok: false, message: "รูปสินค้าต้องไม่เกิน 1 MB" };
 
+  const web = parseProductWeb(body);
+  if (!web.ok) return web;
+
   return {
     ok: true,
     data: {
+      ...web.data,
       name,
+      nameEn,
       sku,
       description,
+      descriptionEn,
       price,
       stock,
       lowStockAt,
@@ -97,15 +164,70 @@ export function parseProductInput(body: Record<string, unknown>): Result<Product
   };
 }
 
+const str = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
+const optInt = (v: unknown) => (v === undefined || v === null || v === "" ? null : Number(v));
+
+// ตรวจข้อมูลส่วนหน้าเว็บ (ฟิลด์ที่ไม่ได้ส่งมาใช้ค่าเริ่มต้น)
+function parseProductWeb(body: Record<string, unknown>): Result<ProductWeb> {
+  const condition = body.condition ?? WEB_DEFAULTS.condition;
+  const availability = body.availability ?? WEB_DEFAULTS.availability;
+  if (condition !== "new" && condition !== "used") return { ok: false, message: "สภาพสินค้าไม่ถูกต้อง" };
+  if (availability !== "in_stock" && availability !== "enquire" && availability !== "out_of_stock")
+    return { ok: false, message: "สถานะการจำหน่ายไม่ถูกต้อง" };
+  const warrantyMonths = optInt(body.warrantyMonths);
+  if (warrantyMonths !== null && (!Number.isInteger(warrantyMonths) || warrantyMonths < 0 || warrantyMonths > 240))
+    return { ok: false, message: "ระยะประกันต้องเป็นจำนวนเดือน 0–240" };
+  const manufactureYear = optInt(body.manufactureYear);
+  if (manufactureYear !== null && (!Number.isInteger(manufactureYear) || manufactureYear < 1950 || manufactureYear > 2100))
+    return { ok: false, message: "ปีผลิตต้องเป็นปี ค.ศ. เช่น 2015" };
+  const sortOrder = body.sortOrder === undefined || body.sortOrder === "" ? 0 : Number(body.sortOrder);
+  if (!Number.isInteger(sortOrder) || Math.abs(sortOrder) > 100000) return { ok: false, message: "ลำดับการแสดงต้องเป็นจำนวนเต็ม" };
+  const rawGallery = Array.isArray(body.gallery) ? body.gallery : [];
+  const gallery = rawGallery.map((g) => String(g ?? "").trim()).filter(Boolean);
+  if (gallery.length > MAX_GALLERY) return { ok: false, message: `รูปเพิ่มเติมได้ไม่เกิน ${MAX_GALLERY} รูป` };
+  if (gallery.some((g) => !IMG_URL.test(g))) return { ok: false, message: "รูปเพิ่มเติมต้องอัปโหลดผ่านหลังบ้านหรือเป็นลิงก์ http(s)" };
+  return {
+    ok: true,
+    data: {
+      brand: str(body.brand, 60),
+      condition,
+      conditionDetail: str(body.conditionDetail, 120),
+      conditionDetailEn: str(body.conditionDetailEn, 120),
+      availability,
+      showPrice: body.showPrice === true,
+      priceNote: str(body.priceNote, 200),
+      priceNoteEn: str(body.priceNoteEn, 200),
+      showStock: body.showStock === true,
+      warrantyMonths,
+      warrantyProvider: str(body.warrantyProvider, 120),
+      warrantyTerms: str(body.warrantyTerms, 2000),
+      warrantyTermsEn: str(body.warrantyTermsEn, 2000),
+      manufactureYear,
+      gallery,
+      sortOrder,
+    },
+  };
+}
+
 export function parseCategoryInput(
   body: Record<string, unknown>
-): Result<Pick<Category, "name" | "description">> {
+): Result<GroupInput> {
+  return parseGroupInput(body, "กลุ่มสินค้า");
+}
+
+// กลุ่ม (สินค้า/บริการ/เนื้อหา) มีรูปแบบเดียวกัน: ชื่อ + คำอธิบาย 2 ภาษา
+export type GroupInput = { name: string; nameEn: string; description: string; descriptionEn: string };
+
+export function parseGroupInput(body: Record<string, unknown>, label: string): Result<GroupInput> {
   const name = String(body.name ?? "").trim();
+  const nameEn = String(body.nameEn ?? "").trim();
   const description = String(body.description ?? "").trim();
-  if (!name) return { ok: false, message: "กรุณากรอกชื่อกลุ่มสินค้า" };
-  if (name.length > 60) return { ok: false, message: "ชื่อกลุ่มยาวเกิน 60 ตัวอักษร" };
-  if (description.length > 300) return { ok: false, message: "คำอธิบายยาวเกิน 300 ตัวอักษร" };
-  return { ok: true, data: { name, description } };
+  const descriptionEn = String(body.descriptionEn ?? "").trim();
+  if (!name) return { ok: false, message: `กรุณากรอกชื่อ${label}` };
+  if (name.length > 60 || nameEn.length > 60) return { ok: false, message: "ชื่อกลุ่มยาวเกิน 60 ตัวอักษร" };
+  if (description.length > 300 || descriptionEn.length > 300)
+    return { ok: false, message: "คำอธิบายยาวเกิน 300 ตัวอักษร" };
+  return { ok: true, data: { name, nameEn, description, descriptionEn } };
 }
 
 export const baht = (n: number) =>

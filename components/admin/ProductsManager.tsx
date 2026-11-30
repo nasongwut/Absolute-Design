@@ -5,13 +5,17 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { IBM_Plex_Sans_Thai } from "next/font/google";
 import {
-  MAX_IMAGE_BYTES,
+  AVAILABILITY_LABEL,
+  CONDITION_LABEL,
+  MAX_GALLERY,
   STOCK_LABEL,
   baht,
   parseProductInput,
   stockState,
   type CategoryWithCount,
   type Product,
+  type ProductAvailability,
+  type ProductCondition,
   type StockState,
 } from "@/lib/products";
 
@@ -22,27 +26,74 @@ const plex = IBM_Plex_Sans_Thai({
 
 type Form = {
   name: string;
+  nameEn: string;
   sku: string;
   categoryId: string;
   price: string;
   stock: string;
   lowStockAt: string;
   description: string;
+  descriptionEn: string;
   imageUrl: string;
   isActive: boolean;
+  // หน้าเว็บ /products
+  brand: string;
+  condition: ProductCondition;
+  conditionDetail: string;
+  conditionDetailEn: string;
+  availability: ProductAvailability;
+  showPrice: boolean;
+  priceNote: string;
+  priceNoteEn: string;
+  showStock: boolean;
+  warrantyMonths: string;
+  warrantyProvider: string;
+  warrantyTerms: string;
+  warrantyTermsEn: string;
+  manufactureYear: string;
+  gallery: string[];
+  sortOrder: string;
 };
 
 const blank: Form = {
   name: "",
+  nameEn: "",
   sku: "",
   categoryId: "",
   price: "",
   stock: "0",
   lowStockAt: "5",
   description: "",
+  descriptionEn: "",
   imageUrl: "",
   isActive: true,
+  brand: "",
+  condition: "new",
+  conditionDetail: "",
+  conditionDetailEn: "",
+  availability: "enquire",
+  showPrice: false,
+  priceNote: "",
+  priceNoteEn: "",
+  showStock: false,
+  warrantyMonths: "",
+  warrantyProvider: "",
+  warrantyTerms: "",
+  warrantyTermsEn: "",
+  manufactureYear: "",
+  gallery: [],
+  sortOrder: "0",
 };
+
+// อัปโหลดรูปไปเก็บในฐานข้อมูล (/media/<id>) แทนการฝังรูปทั้งไฟล์ในข้อมูลสินค้า
+async function uploadImage(file: File): Promise<string> {
+  const body = new FormData();
+  body.append("file", file);
+  const res = await fetch("/api/admin/media", { method: "POST", body });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message ?? "อัปโหลดรูปไม่สำเร็จ");
+  return data.url;
+}
 
 type StockFilter = "all" | StockState;
 type StatusFilter = "all" | "active" | "hidden";
@@ -140,7 +191,7 @@ export default function ProductsManager() {
     const s = q.trim().toLowerCase();
     return products.filter(
       (p) =>
-        (!s || p.name.toLowerCase().includes(s) || p.sku.toLowerCase().includes(s)) &&
+        (!s || p.name.toLowerCase().includes(s) || p.nameEn.toLowerCase().includes(s) || p.sku.toLowerCase().includes(s)) &&
         (catFilter === "all" ||
           (catFilter === "none" ? !p.categoryId : p.categoryId === catFilter)) &&
         (stockFilter === "all" || stockState(p) === stockFilter) &&
@@ -174,14 +225,32 @@ export default function ProductsManager() {
   function openEdit(p: Product) {
     setForm({
       name: p.name,
+      nameEn: p.nameEn,
       sku: p.sku,
       categoryId: p.categoryId ?? "",
       price: String(p.price),
       stock: String(p.stock),
       lowStockAt: String(p.lowStockAt),
       description: p.description,
+      descriptionEn: p.descriptionEn,
       imageUrl: p.imageUrl,
       isActive: p.isActive,
+      brand: p.brand,
+      condition: p.condition,
+      conditionDetail: p.conditionDetail,
+      conditionDetailEn: p.conditionDetailEn,
+      availability: p.availability,
+      showPrice: p.showPrice,
+      priceNote: p.priceNote,
+      priceNoteEn: p.priceNoteEn,
+      showStock: p.showStock,
+      warrantyMonths: p.warrantyMonths === null ? "" : String(p.warrantyMonths),
+      warrantyProvider: p.warrantyProvider,
+      warrantyTerms: p.warrantyTerms,
+      warrantyTermsEn: p.warrantyTermsEn,
+      manufactureYear: p.manufactureYear === null ? "" : String(p.manufactureYear),
+      gallery: p.gallery,
+      sortOrder: String(p.sortOrder),
     });
     setFormError("");
     setEditing(p);
@@ -203,17 +272,43 @@ export default function ProductsManager() {
     setFormError("");
   };
 
-  function onImage(e: ChangeEvent<HTMLInputElement>) {
+  const [uploading, setUploading] = useState(false);
+  async function onImage(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-    if (!/^image\/(png|jpeg|webp)$/.test(file.type))
-      return setFormError("รองรับไฟล์รูป PNG, JPG หรือ WebP");
-    if (file.size > MAX_IMAGE_BYTES) return setFormError("ไฟล์รูปต้องไม่เกิน 1 MB");
-    const reader = new FileReader();
-    reader.onload = () => set("imageUrl", String(reader.result));
-    reader.readAsDataURL(file);
+    setUploading(true);
+    try {
+      set("imageUrl", await uploadImage(file));
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "อัปโหลดรูปไม่สำเร็จ");
+    } finally {
+      setUploading(false);
+    }
   }
+  async function onGallery(e: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []).slice(0, MAX_GALLERY - form.gallery.length);
+    e.target.value = "";
+    if (!files.length) return;
+    setUploading(true);
+    try {
+      const urls: string[] = [];
+      for (const f of files) urls.push(await uploadImage(f));
+      setForm((x) => ({ ...x, gallery: [...x.gallery, ...urls].slice(0, MAX_GALLERY) }));
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "อัปโหลดรูปไม่สำเร็จ");
+    } finally {
+      setUploading(false);
+    }
+  }
+  const moveGallery = (i: number, d: -1 | 1) =>
+    setForm((x) => {
+      const g = [...x.gallery];
+      const j = i + d;
+      if (j < 0 || j >= g.length) return x;
+      [g[i], g[j]] = [g[j], g[i]];
+      return { ...x, gallery: g };
+    });
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -222,6 +317,9 @@ export default function ProductsManager() {
       price: form.price.trim() === "" ? "" : Number(form.price),
       stock: form.stock.trim() === "" ? "" : Number(form.stock),
       lowStockAt: form.lowStockAt.trim() === "" ? "" : Number(form.lowStockAt),
+      warrantyMonths: form.warrantyMonths.trim() === "" ? "" : Number(form.warrantyMonths),
+      manufactureYear: form.manufactureYear.trim() === "" ? "" : Number(form.manufactureYear),
+      sortOrder: form.sortOrder.trim() === "" ? 0 : Number(form.sortOrder),
     });
     if (!check.ok) return setFormError(check.message);
 
@@ -394,7 +492,10 @@ export default function ProductsManager() {
                         <Thumb src={p.imageUrl} name={p.name} />
                         <div className="min-w-0">
                           <p className={`truncate font-medium ${p.isActive ? "text-[#15222c]" : ""}`}>{p.name}</p>
-                          <p className="truncate text-sm text-[#5b6b78]">{p.sku}</p>
+                          <p className="truncate text-sm text-[#5b6b78]">
+                          {p.sku}
+                          {!p.nameEn && <span className="text-[#7a5300]"> · ยังไม่มีภาษาอังกฤษ</span>}
+                        </p>
                         </div>
                       </div>
                     </td>
@@ -493,9 +594,20 @@ export default function ProductsManager() {
               )}
 
               <div className="grid gap-5 sm:grid-cols-2">
-                <div className="flex flex-col sm:col-span-2">
-                  <label htmlFor="p-name" className="mb-1.5 text-sm font-medium">ชื่อสินค้า</label>
+                <div className="flex flex-col">
+                  <label htmlFor="p-name" className="mb-1.5 text-sm font-medium">ชื่อสินค้า (ไทย)</label>
                   <input id="p-name" ref={nameRef} className={inputCls} value={form.name} onChange={(e) => set("name", e.target.value)} />
+                </div>
+                <div className="flex flex-col">
+                  <label htmlFor="p-name-en" className="mb-1.5 text-sm font-medium">ชื่อสินค้า (English)</label>
+                  <input
+                    id="p-name-en"
+                    lang="en"
+                    className={inputCls}
+                    placeholder="ว่างไว้ = แสดงชื่อภาษาไทย"
+                    value={form.nameEn}
+                    onChange={(e) => set("nameEn", e.target.value)}
+                  />
                 </div>
                 <div className="flex flex-col">
                   <label htmlFor="p-sku" className="mb-1.5 text-sm font-medium">รหัสสินค้า (SKU)</label>
@@ -572,13 +684,24 @@ export default function ProductsManager() {
                   </label>
                 </div>
                 <div className="flex flex-col sm:col-span-2">
-                  <label htmlFor="p-desc" className="mb-1.5 text-sm font-medium">รายละเอียด</label>
+                  <label htmlFor="p-desc" className="mb-1.5 text-sm font-medium">รายละเอียด (ไทย)</label>
                   <textarea
                     id="p-desc"
                     rows={4}
                     className={`${inputCls} h-auto py-2.5`}
                     value={form.description}
                     onChange={(e) => set("description", e.target.value)}
+                  />
+                </div>
+                <div className="flex flex-col sm:col-span-2">
+                  <label htmlFor="p-desc-en" className="mb-1.5 text-sm font-medium">รายละเอียด (English)</label>
+                  <textarea
+                    id="p-desc-en"
+                    lang="en"
+                    rows={4}
+                    className={`${inputCls} h-auto py-2.5`}
+                    value={form.descriptionEn}
+                    onChange={(e) => set("descriptionEn", e.target.value)}
                   />
                 </div>
               </div>
@@ -596,8 +719,8 @@ export default function ProductsManager() {
                   )}
                   <div className="flex min-w-[14rem] flex-1 flex-col gap-2">
                     <div className="flex gap-2">
-                      <label className={`${btnSecondary} inline-flex cursor-pointer items-center`}>
-                        อัปโหลดรูป
+                      <label className={`${btnSecondary} inline-flex cursor-pointer items-center ${uploading ? "pointer-events-none opacity-50" : ""}`}>
+                        {uploading ? "กำลังอัปโหลด..." : "อัปโหลดรูป"}
                         <input type="file" accept="image/png,image/jpeg,image/webp" onChange={onImage} className="sr-only" />
                       </label>
                       {form.imageUrl && (
@@ -609,13 +732,119 @@ export default function ProductsManager() {
                     <label htmlFor="p-img" className="text-sm text-[#5b6b78]">หรือวางลิงก์รูป</label>
                     <input
                       id="p-img"
-                      type="url"
-                      placeholder="https://"
+                      type="text"
+                      placeholder="https://... หรือ /media/..."
                       className={inputCls}
                       value={form.imageUrl.startsWith("data:") ? "" : form.imageUrl}
                       onChange={(e) => set("imageUrl", e.target.value)}
                     />
-                    <p className="text-sm text-[#5b6b78]">PNG, JPG หรือ WebP ไม่เกิน 1 MB</p>
+                    <p className="text-sm text-[#5b6b78]">PNG, JPG หรือ WebP ไม่เกิน 8 MB</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* ───── รูปเพิ่มเติม ───── */}
+              <div className="mt-8 border-t border-[#d5dce1] pt-6">
+                <h3 className="mb-1 text-sm font-medium">รูปเพิ่มเติม (แสดงในหน้าต่างรายละเอียดบนเว็บ)</h3>
+                <p className="mb-3 text-sm text-[#5b6b78]">ได้สูงสุด {MAX_GALLERY} รูป · ใช้ลูกศรเพื่อเรียงลำดับ</p>
+                <ul className="flex flex-wrap gap-3">
+                  {form.gallery.map((src, i) => (
+                    <li key={src + i} className="w-28">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- พรีวิวรูป */}
+                      <img src={src} alt={`รูปเพิ่มเติม ${i + 1}`} className="h-28 w-28 rounded-lg border border-[#d5dce1] object-cover" />
+                      <div className="mt-1 flex justify-between">
+                        <button type="button" className="h-8 w-8 rounded text-sm hover:bg-[#f1f4f6] disabled:opacity-30" aria-label="เลื่อนไปก่อนหน้า" disabled={i === 0} onClick={() => moveGallery(i, -1)}>←</button>
+                        <button type="button" className="h-8 rounded px-2 text-sm text-[#b3261e] hover:bg-[#fdecea]" onClick={() => setForm((x) => ({ ...x, gallery: x.gallery.filter((_, j) => j !== i) }))}>ลบ</button>
+                        <button type="button" className="h-8 w-8 rounded text-sm hover:bg-[#f1f4f6] disabled:opacity-30" aria-label="เลื่อนไปถัดไป" disabled={i === form.gallery.length - 1} onClick={() => moveGallery(i, 1)}>→</button>
+                      </div>
+                    </li>
+                  ))}
+                  {form.gallery.length < MAX_GALLERY && (
+                    <li>
+                      <label className={`grid h-28 w-28 cursor-pointer place-items-center rounded-lg border border-dashed border-[#c9d2d9] text-center text-sm text-[#5b6b78] hover:bg-[#f7f9fa] ${uploading ? "pointer-events-none opacity-50" : ""}`}>
+                        {uploading ? "กำลังอัปโหลด..." : "+ เพิ่มรูป"}
+                        <input type="file" multiple accept="image/png,image/jpeg,image/webp" onChange={onGallery} className="sr-only" />
+                      </label>
+                    </li>
+                  )}
+                </ul>
+              </div>
+
+              {/* ───── ข้อมูลบนหน้าเว็บ ───── */}
+              <div className="mt-8 border-t border-[#d5dce1] pt-6">
+                <h3 className="mb-1 text-sm font-medium">ข้อมูลที่แสดงบนหน้าเว็บ (หน้าสินค้า)</h3>
+                <p className="mb-4 text-sm text-[#5b6b78]">สินค้าที่ “เปิดขาย” จะแสดงบนเว็บ · รหัสสินค้า (SKU) แสดงเป็น Part No. · กลุ่มสินค้าแสดงเป็นหมวดหมู่</p>
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <div className="flex flex-col">
+                    <label htmlFor="p-brand" className="mb-1.5 text-sm font-medium">แบรนด์</label>
+                    <input id="p-brand" className={inputCls} value={form.brand} maxLength={60} placeholder="เช่น Siemens, Fanuc" onChange={(e) => set("brand", e.target.value)} />
+                  </div>
+                  <div className="flex flex-col">
+                    <label htmlFor="p-avail" className="mb-1.5 text-sm font-medium">สถานะการจำหน่าย</label>
+                    <select id="p-avail" className={inputCls} value={form.availability} onChange={(e) => set("availability", e.target.value as ProductAvailability)}>
+                      {(Object.keys(AVAILABILITY_LABEL) as ProductAvailability[]).map((k) => (
+                        <option key={k} value={k}>{AVAILABILITY_LABEL[k]}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="flex flex-col">
+                    <label htmlFor="p-cond" className="mb-1.5 text-sm font-medium">สภาพสินค้า</label>
+                    <select id="p-cond" className={inputCls} value={form.condition} onChange={(e) => set("condition", e.target.value as ProductCondition)}>
+                      {(Object.keys(CONDITION_LABEL) as ProductCondition[]).map((k) => (
+                        <option key={k} value={k}>{CONDITION_LABEL[k]}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="flex flex-col">
+                    <label htmlFor="p-year" className="mb-1.5 text-sm font-medium">ปีผลิต (ค.ศ.)</label>
+                    <input id="p-year" inputMode="numeric" className={inputCls} value={form.manufactureYear} placeholder="ไม่ระบุ" onChange={(e) => set("manufactureYear", e.target.value)} />
+                  </div>
+                  <div className="flex flex-col">
+                    <label htmlFor="p-cd" className="mb-1.5 text-sm font-medium">รายละเอียดสภาพ (ไทย)</label>
+                    <input id="p-cd" className={inputCls} value={form.conditionDetail} maxLength={120} placeholder="เช่น Refurbished ผ่านการทดสอบแล้ว" onChange={(e) => set("conditionDetail", e.target.value)} />
+                  </div>
+                  <div className="flex flex-col">
+                    <label htmlFor="p-cd-en" className="mb-1.5 text-sm font-medium">รายละเอียดสภาพ (English)</label>
+                    <input id="p-cd-en" lang="en" className={inputCls} value={form.conditionDetailEn} maxLength={120} onChange={(e) => set("conditionDetailEn", e.target.value)} />
+                  </div>
+
+                  <label className="inline-flex cursor-pointer items-center gap-3 sm:col-span-2">
+                    <input type="checkbox" className="h-5 w-5 accent-[#1d5fbf]" checked={form.showPrice} onChange={(e) => set("showPrice", e.target.checked)} />
+                    <span className="text-sm font-medium">แสดงราคาบนเว็บ <span className="font-normal text-[#5b6b78]">(ไม่เลือก = “ติดต่อสอบถามราคา”)</span></span>
+                  </label>
+                  <div className="flex flex-col">
+                    <label htmlFor="p-pn" className="mb-1.5 text-sm font-medium">หมายเหตุราคา (ไทย)</label>
+                    <input id="p-pn" className={inputCls} value={form.priceNote} maxLength={200} placeholder="เช่น ยังไม่รวม VAT และค่าจัดส่ง" onChange={(e) => set("priceNote", e.target.value)} />
+                  </div>
+                  <div className="flex flex-col">
+                    <label htmlFor="p-pn-en" className="mb-1.5 text-sm font-medium">หมายเหตุราคา (English)</label>
+                    <input id="p-pn-en" lang="en" className={inputCls} value={form.priceNoteEn} maxLength={200} onChange={(e) => set("priceNoteEn", e.target.value)} />
+                  </div>
+                  <label className="inline-flex cursor-pointer items-center gap-3 sm:col-span-2">
+                    <input type="checkbox" className="h-5 w-5 accent-[#1d5fbf]" checked={form.showStock} onChange={(e) => set("showStock", e.target.checked)} />
+                    <span className="text-sm font-medium">แสดงจำนวนในสต็อกบนเว็บ <span className="font-normal text-[#5b6b78]">(ไม่เลือก = “สอบถามจำนวนกับทีมงาน”)</span></span>
+                  </label>
+
+                  <div className="flex flex-col">
+                    <label htmlFor="p-wm" className="mb-1.5 text-sm font-medium">ระยะประกัน (เดือน)</label>
+                    <input id="p-wm" inputMode="numeric" className={inputCls} value={form.warrantyMonths} placeholder="ไม่มีประกัน" onChange={(e) => set("warrantyMonths", e.target.value)} />
+                  </div>
+                  <div className="flex flex-col">
+                    <label htmlFor="p-wp" className="mb-1.5 text-sm font-medium">ผู้รับประกัน</label>
+                    <input id="p-wp" className={inputCls} value={form.warrantyProvider} maxLength={120} placeholder="เช่น Absolute Design" onChange={(e) => set("warrantyProvider", e.target.value)} />
+                  </div>
+                  <div className="flex flex-col sm:col-span-2">
+                    <label htmlFor="p-wt" className="mb-1.5 text-sm font-medium">เงื่อนไขการรับประกัน (ไทย)</label>
+                    <textarea id="p-wt" rows={3} maxLength={2000} className={`${inputCls} h-auto py-2.5`} value={form.warrantyTerms} onChange={(e) => set("warrantyTerms", e.target.value)} />
+                  </div>
+                  <div className="flex flex-col sm:col-span-2">
+                    <label htmlFor="p-wt-en" className="mb-1.5 text-sm font-medium">เงื่อนไขการรับประกัน (English)</label>
+                    <textarea id="p-wt-en" lang="en" rows={3} maxLength={2000} className={`${inputCls} h-auto py-2.5`} value={form.warrantyTermsEn} onChange={(e) => set("warrantyTermsEn", e.target.value)} />
+                  </div>
+                  <div className="flex flex-col">
+                    <label htmlFor="p-sort" className="mb-1.5 text-sm font-medium">ลำดับการแสดง</label>
+                    <input id="p-sort" inputMode="numeric" className={inputCls} value={form.sortOrder} onChange={(e) => set("sortOrder", e.target.value)} />
+                    <span className="mt-1 text-xs text-[#5b6b78]">เลขน้อยแสดงก่อน (เท่ากันเรียงตามวันที่เพิ่มล่าสุด)</span>
                   </div>
                 </div>
               </div>

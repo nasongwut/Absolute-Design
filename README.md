@@ -1,6 +1,6 @@
 # Absolute
 
-เว็บแอปพร้อมระบบหลังบ้าน (admin) สำหรับจัดการคำสั่งซื้อ สินค้า บริการ เนื้อหา ผู้ใช้ และการตั้งค่าบริษัท สร้างด้วย Next.js + Prisma + PostgreSQL ข้อมูลทุกหน้าเก็บในฐานข้อมูลผ่าน Prisma
+เว็บไซต์บริษัท 2 ภาษา (ไทย/อังกฤษ) พร้อมระบบหลังบ้าน (admin) สำหรับจัดการเนื้อหาหน้าเว็บ สินค้า ผลงาน ข้อความติดต่อ คำสั่งซื้อ บริการ ผู้ใช้ และการตั้งค่าบริษัท สร้างด้วย Next.js + Prisma + PostgreSQL ข้อมูลทุกหน้าเก็บในฐานข้อมูลผ่าน Prisma
 
 ![Tech stack](docs/tech-stack.svg)
 
@@ -75,22 +75,50 @@ npm run build:prod && npm run start:prod
 npm run dev
 ```
 
-- หน้าเว็บ: http://localhost:3000
+- หน้าเว็บ: http://localhost:3000 (เปลี่ยนไป `/th` หรือ `/en` ตามภาษาเบราว์เซอร์)
 - หลังบ้าน: http://localhost:3000/ab-admin (ยังไม่ล็อกอินจะถูกส่งไป `/admin-login`)
 - เข้าสู่ระบบด้วย `ADMIN_EMAIL` / `ADMIN_PASSWORD` ที่ตั้งไว้ใน `.env.dev`
 - ผู้ใช้ตัวอย่างคนอื่นยังไม่มีรหัสผ่าน ตั้งให้ได้ที่เมนู "ผู้ใช้งาน"
+
+## หน้าเว็บไซต์
+
+ทุกหน้ามี 2 ภาษา: `/th/...` และ `/en/...` (หน้าตาตามต้นแบบ `website-review-v147`)
+
+| หน้า | path | ข้อความแก้ที่ | ข้อมูลรายการแก้ที่ |
+| --- | --- | --- | --- |
+| หน้าแรก | `/th` | เว็บไซต์ > หน้าแรก | |
+| เกี่ยวกับเรา | `/th/about` | เว็บไซต์ > เกี่ยวกับเรา | |
+| บริการ | `/th/services` | เว็บไซต์ > บริการ | |
+| สินค้า | `/th/products` | เว็บไซต์ > สินค้า (หน้า) | สินค้า > รายการสินค้า (เฉพาะที่ "เปิดขาย") |
+| ผลงาน | `/th/portfolio`, `/th/portfolio/<slug>` | เว็บไซต์ > ผลงาน (หน้า) | เว็บไซต์ > รายการผลงาน |
+| ติดต่อเรา | `/th/contact` | เว็บไซต์ > ติดต่อเรา | ชื่อ/ที่อยู่/เบอร์/อีเมล/LINE จาก ตั้งค่าบริษัท |
+| ส่วนหัว/ส่วนท้าย | ทุกหน้า | เว็บไซต์ > ส่วนหัวและส่วนท้าย | |
+
+- ข้อความทุกช่องมีช่องไทยและอังกฤษ ช่องอังกฤษที่เว้นว่างจะแสดงภาษาไทยแทน
+- ช่องในหน้าแก้ไขสร้างจาก `lib/cms/pages.ts` อัตโนมัติ (เพิ่ม/ลดช่องได้ที่ไฟล์นี้)
+- รูปที่อัปโหลดจากหลังบ้านเก็บในฐานข้อมูล (ตาราง `media`) เปิดที่ `/media/<id>`
+- บันทึกในหลังบ้านแล้วหน้าเว็บเปลี่ยนทันที (cache ถูกล้างด้วย `revalidateTag`)
+- แบบฟอร์มหน้าติดต่อเราส่งไปที่ `/api/contact` เก็บข้อความและไฟล์แนบ (รูป/วิดีโอ ไม่เกิน 15 MB รวม) ในฐานข้อมูล
+  ถ้า deploy บน Vercel คำขอหนึ่งครั้งรับได้ไม่เกิน 4.5 MB ไฟล์แนบที่ใหญ่กว่านั้นจะส่งไม่ผ่าน
 
 ## เมนูหลังบ้าน
 
 | เมนู | หน้า |
 | --- | --- |
-| ภาพรวม | `/ab-admin` ยอดขาย 7 วัน งานที่ต้องทำ คำสั่งซื้อล่าสุด |
+| ภาพรวม | `/ab-admin` ยอดขาย 7 วัน งานที่ต้องทำ คำสั่งซื้อล่าสุด ข้อความติดต่อตามขั้นตอนงาน |
 | คำสั่งซื้อ | `/ab-admin/orders` ยืนยันชำระเงิน จัดส่ง ยกเลิก |
-| สินค้า | `/ab-admin/products` รายการสินค้า · `/ab-admin/products/categories` จัดกลุ่มสินค้า |
+| สินค้า | `/ab-admin/products` รายการสินค้า (รวมข้อมูลหน้าเว็บ: แบรนด์ สภาพ ประกัน รูปเพิ่มเติม) · `/ab-admin/products/categories` จัดกลุ่มสินค้า (= หมวดหมู่บนเว็บ) |
 | บริการ | `/ab-admin/services` รายการบริการ · `/ab-admin/services/groups` กลุ่มการให้บริการ |
 | เนื้อหา | `/ab-admin/contents` รายการเนื้อหา · `/ab-admin/contents/categories` จัดกลุ่มเนื้อหา |
+| เว็บไซต์ | `/ab-admin/website/<หน้า>` แก้ข้อความ/รูปของแต่ละหน้า · `/ab-admin/website/works` รายการผลงาน |
+| ข้อความติดต่อ | `/ab-admin/enquiries` ข้อความจากหน้าติดต่อเรา ไฟล์แนบ ขั้นตอนงาน บันทึกภายใน และประวัติ |
 | ผู้ใช้งาน | `/ab-admin/users` ผู้ดูแล สิทธิ์รายเมนู และรหัสผ่าน |
 | ตั้งค่าบริษัท | `/ab-admin/settings/company` ข้อมูลบริษัท ช่องทางติดต่อ แผนที่ เวลาทำการ |
+
+### ขั้นตอนงานของข้อความติดต่อ
+
+ใหม่ → กำลังพิจารณา (เปิดอ่านครั้งแรกเปลี่ยนให้อัตโนมัติ) → ติดต่อลูกค้าแล้ว → เสนอราคาแล้ว → กำลังดำเนินงาน → เสร็จสิ้น หรือ ยกเลิก
+ทุกการเปลี่ยนขั้นตอนหรือเพิ่มความเห็นจะบันทึกในประวัติ (ตาราง `enquiry_events`) พร้อมเวลาและชื่อผู้ดูแล
 
 ## คำสั่งที่ใช้บ่อย
 
@@ -109,12 +137,19 @@ npm run dev
 
 ```
 app/
-  page.tsx              หน้าแรก
-  admin-login/          หน้าเข้าสู่ระบบหลังบ้าน
-  ab-admin/             หน้าหลังบ้าน (overview, orders, products, services, contents, users, settings)
-  api/admin/            API ทั้งหมด (อ่าน/เขียนฐานข้อมูลผ่าน Prisma)
-components/admin/       คอมโพเนนต์หลังบ้าน (Sidebar, Login, *Manager, GroupManager)
+  (site)/[lang]/        หน้าเว็บไซต์ 2 ภาษา (หน้าแรก about services products portfolio contact) + site.css จากต้นแบบ
+  (admin)/admin-login/  หน้าเข้าสู่ระบบหลังบ้าน
+  (admin)/ab-admin/     หน้าหลังบ้าน (overview, orders, products, services, contents, website, enquiries, users, settings)
+  api/admin/            API หลังบ้าน (อ่าน/เขียนฐานข้อมูลผ่าน Prisma)
+  api/public/           API สาธารณะ (ดู docs/public-api.md)
+  api/contact/          รับแบบฟอร์มติดต่อเรา
+  media/                ส่งรูปที่อัปโหลดจากหลังบ้าน
+components/admin/       คอมโพเนนต์หลังบ้าน (Sidebar, Login, *Manager, PageEditor)
+components/site/        คอมโพเนนต์หน้าเว็บ (ส่วนหัว ส่วนท้าย แกลเลอรี ตัวกรองสินค้า แบบฟอร์ม)
 lib/
+  cms/                  ช่องข้อความของแต่ละหน้าเว็บ (pages.ts) + อ่าน/ตรวจข้อมูล
+  site/                 ดึงข้อมูลสำหรับหน้าเว็บ (มี cache)
+  enquiries.ts, works.ts  ชนิดข้อมูลข้อความติดต่อ/ผลงาน
   prisma.ts             Prisma Client (instance เดียวทั้งแอป)
   admin-auth.ts         session ของแอดมิน (สร้าง/ตรวจ token)
   permissions.ts        บทบาทและสิทธิ์รายเมนู
@@ -127,6 +162,7 @@ prisma/
   seed.ts               ข้อมูลเริ่มต้นและข้อมูลตัวอย่าง
 prisma.config.ts        ตั้งค่า Prisma (อ่าน DATABASE_URL จาก .env)
 docs/tech-stack.svg     แผนภาพ tech stack
+public/site/            รูปและโลโก้จากต้นแบบเว็บไซต์
 ```
 
 ## Data model
@@ -135,11 +171,13 @@ docs/tech-stack.svg     แผนภาพ tech stack
 | --- | --- |
 | ผู้ดูแลระบบ | `AdminUser`, `AdminSession` (enum `Role`, `UserStatus`) |
 | ตั้งค่า | `CompanySetting` (มีแถวเดียว) |
-| สินค้า | `Product`, `Category` |
+| สินค้า | `Product`, `Category` (enum `ProductCondition`, `ProductAvailability`) |
 | บริการ | `Service`, `ServiceGroup` |
 | เนื้อหา | `Content`, `ContentCategory` (enum `ContentStatus`) |
 | ลูกค้า | `Customer` |
 | คำสั่งซื้อ | `Order`, `OrderItem`, `OrderStatusHistory` (enum `OrderStatus`, `PaymentMethod`) |
+| เว็บไซต์ | `SitePage` (ข้อความแต่ละหน้า), `Media` (รูปที่อัปโหลด), `Work` (ผลงาน, enum `WorkCategory`) |
+| ข้อความติดต่อ | `Enquiry`, `EnquiryFile`, `EnquiryEvent` (enum `EnquiryStatus`) |
 
 ดูรายละเอียดฟิลด์ทั้งหมดได้ที่ `prisma/schema.prisma`
 
@@ -149,3 +187,4 @@ docs/tech-stack.svg     แผนภาพ tech stack
 - Prisma 7 ไม่ใส่ `url` ใน `schema.prisma` แล้ว ให้ตั้งผ่าน `prisma.config.ts` แทน
 - Prisma Client ถูก generate ไปที่ `generated/prisma` (ไม่อยู่ใน git) และ import ผ่าน `@/generated/prisma/client`
 - Prisma 7 ไม่ generate client ให้อัตโนมัติหลัง `migrate dev` แล้ว แต่ `npm install`, `npm run build` และ `npm run db:seed` สั่ง `prisma generate` ให้เอง หลังแก้ schema ให้รัน `npm run db:generate`
+- หลังดึงโค้ดใหม่ที่มี migration เพิ่ม ให้รัน `npm run db:migrate` (และ `npm run db:seed` ถ้าต้องการข้อมูลตัวอย่างใหม่) แล้วลบ `.next` ก่อน `npm run dev`

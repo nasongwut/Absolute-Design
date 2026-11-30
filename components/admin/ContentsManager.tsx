@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { IBM_Plex_Sans_Thai } from "next/font/google";
 import { MAX_IMAGE_BYTES } from "@/lib/products";
+import { LOCALE_LABEL, LOCALES, type Locale } from "@/lib/i18n";
 import {
   CONTENT_STATUS,
   parseContentInput,
@@ -21,6 +22,9 @@ const plex = IBM_Plex_Sans_Thai({
 
 type Form = {
   title: string;
+  titleEn: string;
+  excerptEn: string;
+  bodyEn: string;
   slug: string;
   slugTouched: boolean; // แก้ slug เองแล้ว = ไม่สร้างจากหัวข้ออัตโนมัติอีก
   categoryId: string;
@@ -32,6 +36,9 @@ type Form = {
 
 const blank: Form = {
   title: "",
+  titleEn: "",
+  excerptEn: "",
+  bodyEn: "",
   slug: "",
   slugTouched: false,
   categoryId: "",
@@ -84,6 +91,7 @@ export default function ContentsManager() {
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
+  const [lang, setLang] = useState<Locale>("th"); // แท็บภาษาที่กำลังแก้ในลิ้นชัก
 
   async function load() {
     try {
@@ -112,7 +120,7 @@ export default function ContentsManager() {
     const s = q.trim().toLowerCase();
     return contents.filter(
       (c) =>
-        (!s || c.title.toLowerCase().includes(s) || c.slug.includes(s)) &&
+        (!s || c.title.toLowerCase().includes(s) || c.titleEn.toLowerCase().includes(s) || c.slug.includes(s)) &&
         (catFilter === "all" || (catFilter === "none" ? !c.categoryId : c.categoryId === catFilter)) &&
         (statusFilter === "all" || c.status === statusFilter)
     );
@@ -130,11 +138,15 @@ export default function ContentsManager() {
   function openNew() {
     setForm({ ...blank, categoryId: catFilter !== "all" && catFilter !== "none" ? catFilter : "" });
     setFormError("");
+    setLang("th");
     setEditing("new");
   }
   function openEdit(c: Content) {
     setForm({
       title: c.title,
+      titleEn: c.titleEn,
+      excerptEn: c.excerptEn,
+      bodyEn: c.bodyEn,
       slug: c.slug,
       slugTouched: true,
       categoryId: c.categoryId ?? "",
@@ -144,6 +156,7 @@ export default function ContentsManager() {
       status: c.status,
     });
     setFormError("");
+    setLang("th");
     setEditing(c);
   }
   function closeDrawer() {
@@ -163,8 +176,12 @@ export default function ContentsManager() {
     setFormError("");
   };
 
-  function onTitle(title: string) {
-    setForm((f) => ({ ...f, title, slug: f.slugTouched ? f.slug : slugify(title) }));
+  // ลิงก์สร้างจากหัวข้ออังกฤษถ้ามี (อ่านง่ายกว่าใน URL) ไม่งั้นใช้หัวข้อไทย
+  function onTitle(key: "title" | "titleEn", value: string) {
+    setForm((f) => {
+      const next = { ...f, [key]: value };
+      return { ...next, slug: f.slugTouched ? f.slug : slugify(next.titleEn.trim() || next.title) };
+    });
     setFormError("");
   }
 
@@ -327,6 +344,11 @@ export default function ContentsManager() {
                 <tr key={c.id}>
                   <td className="max-w-md px-4 py-3">
                     <p className="truncate font-medium">{c.title}</p>
+                    {c.titleEn ? (
+                      <p className="truncate text-sm text-[#5b6b78]" lang="en">EN: {c.titleEn}</p>
+                    ) : (
+                      <p className="text-sm text-[#7a5300]">ยังไม่มีภาษาอังกฤษ</p>
+                    )}
                     <p className="truncate text-sm text-[#5b6b78]">/{c.slug}</p>
                   </td>
                   <td className="px-4 py-3 text-sm">
@@ -406,10 +428,6 @@ export default function ContentsManager() {
               )}
 
               <div className="grid gap-5 sm:grid-cols-2">
-                <div className="flex flex-col sm:col-span-2">
-                  <label htmlFor="c-title" className="mb-1.5 text-sm font-medium">หัวข้อ</label>
-                  <input id="c-title" ref={titleRef} className={inputCls} value={form.title} onChange={(e) => onTitle(e.target.value)} />
-                </div>
                 <div className="flex flex-col">
                   <label htmlFor="c-slug" className="mb-1.5 text-sm font-medium">ลิงก์ (slug)</label>
                   <input
@@ -420,7 +438,9 @@ export default function ContentsManager() {
                     onChange={(e) => setForm((f) => ({ ...f, slug: e.target.value, slugTouched: true }))}
                     aria-describedby="c-slug-hint"
                   />
-                  <p id="c-slug-hint" className="mt-1.5 text-sm text-[#5b6b78]">สร้างจากหัวข้ออัตโนมัติ แก้เองได้</p>
+                  <p id="c-slug-hint" className="mt-1.5 text-sm text-[#5b6b78]">
+                    ใช้ร่วมกันทั้ง 2 ภาษา สร้างจากหัวข้ออัตโนมัติ แก้เองได้
+                  </p>
                 </div>
                 <div className="flex flex-col">
                   <label htmlFor="c-cat" className="mb-1.5 text-sm font-medium">กลุ่มเนื้อหา</label>
@@ -433,26 +453,72 @@ export default function ContentsManager() {
                     ))}
                   </select>
                 </div>
-                <div className="flex flex-col sm:col-span-2">
+              </div>
+
+              {/* แท็บภาษา: หัวข้อ คำโปรย และเนื้อหา แยกกันแต่ละภาษา */}
+              <div role="tablist" aria-label="ภาษา" className="mt-8 flex gap-1 border-b border-[#d5dce1]">
+                {LOCALES.map((l) => {
+                  const filled = l === "th" ? form.title.trim() : form.titleEn.trim();
+                  return (
+                    <button
+                      key={l}
+                      type="button"
+                      role="tab"
+                      id={`tab-${l}`}
+                      aria-selected={lang === l}
+                      aria-controls="lang-panel"
+                      onClick={() => setLang(l)}
+                      className={`-mb-px border-b-2 px-4 py-2.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30 ${
+                        lang === l ? "border-[#1d5fbf] text-[#1d5fbf]" : "border-transparent text-[#5b6b78] hover:text-[#15222c]"
+                      }`}
+                    >
+                      {LOCALE_LABEL[l]}
+                      {!filled && <span className="ml-1.5 text-xs font-normal text-[#7a5300]">ยังไม่มี</span>}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div id="lang-panel" role="tabpanel" aria-labelledby={`tab-${lang}`} lang={lang} className="grid gap-5 pt-5">
+                {lang === "en" && (
+                  <p className="rounded-md bg-[#e9eef2] px-3.5 py-2.5 text-sm text-[#44535f]">
+                    ไม่บังคับ ถ้าเว้นว่าง หน้าเว็บภาษาอังกฤษจะแสดงเนื้อหาภาษาไทยแทน
+                  </p>
+                )}
+                <div className="flex flex-col">
+                  <label htmlFor="c-title" className="mb-1.5 text-sm font-medium">
+                    หัวข้อ ({LOCALE_LABEL[lang]})
+                  </label>
+                  <input
+                    id="c-title"
+                    ref={lang === "th" ? titleRef : undefined}
+                    className={inputCls}
+                    value={lang === "th" ? form.title : form.titleEn}
+                    onChange={(e) => onTitle(lang === "th" ? "title" : "titleEn", e.target.value)}
+                  />
+                </div>
+                <div className="flex flex-col">
                   <label htmlFor="c-excerpt" className="mb-1.5 text-sm font-medium">คำโปรย (ไม่บังคับ)</label>
                   <textarea
                     id="c-excerpt"
                     rows={2}
                     maxLength={300}
                     className={`${inputCls} h-auto py-2.5`}
-                    value={form.excerpt}
-                    onChange={(e) => set("excerpt", e.target.value)}
+                    value={lang === "th" ? form.excerpt : form.excerptEn}
+                    onChange={(e) => set(lang === "th" ? "excerpt" : "excerptEn", e.target.value)}
                   />
-                  <p className="mt-1.5 text-right text-sm tabular-nums text-[#5b6b78]">{form.excerpt.length}/300</p>
+                  <p className="mt-1.5 text-right text-sm tabular-nums text-[#5b6b78]">
+                    {(lang === "th" ? form.excerpt : form.excerptEn).length}/300
+                  </p>
                 </div>
-                <div className="flex flex-col sm:col-span-2">
+                <div className="flex flex-col">
                   <label htmlFor="c-body" className="mb-1.5 text-sm font-medium">เนื้อหา</label>
                   <textarea
                     id="c-body"
                     rows={14}
                     className={`${inputCls} h-auto py-2.5 leading-7`}
-                    value={form.body}
-                    onChange={(e) => set("body", e.target.value)}
+                    value={lang === "th" ? form.body : form.bodyEn}
+                    onChange={(e) => set(lang === "th" ? "body" : "bodyEn", e.target.value)}
                   />
                 </div>
               </div>

@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
+import { PRODUCTS_TAG } from "@/lib/site/products";
 import { isAdmin } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 import { parseProductInput } from "@/lib/products";
@@ -27,5 +29,6 @@ export async function POST(req: Request) {
     return bad("ไม่พบกลุ่มสินค้าที่เลือก");
 
   const product = await prisma.product.create({ data: input });
+  revalidateTag(PRODUCTS_TAG, { expire: 0 }); // หน้าเว็บ /products อัปเดตทันที
   return NextResponse.json(toProduct(product), { status: 201 });
 }

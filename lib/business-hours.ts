@@ -50,15 +50,30 @@ export function sanitizeHours(hours: unknown): DayHours[] {
   });
 }
 
+export const DAYS_EN = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+] as const;
+
+export const dayNames = (locale: "th" | "en" = "th") => (locale === "en" ? DAYS_EN : DAYS);
+
 // สรุปเป็นข้อความสั้น ๆ รวมวันติดกันที่เวลาเหมือนกัน เช่น
-// ["จันทร์–ศุกร์ 09:00–18:00 น.", "เสาร์–อาทิตย์ ปิดทำการ"]
-export function summarizeHours(hours: DayHours[]): string[] {
-  const label = (d: DayHours) => (d.open ? `${d.from}–${d.to} น.` : "ปิดทำการ");
+// th: ["จันทร์–ศุกร์ 09:00–18:00 น.", "เสาร์–อาทิตย์ ปิดทำการ"]
+// en: ["Monday–Friday 09:00–18:00", "Saturday–Sunday Closed"]
+export function summarizeHours(hours: DayHours[], locale: "th" | "en" = "th"): string[] {
+  const names = dayNames(locale);
+  const label = (d: DayHours) =>
+    d.open ? `${d.from}–${d.to}${locale === "th" ? " น." : ""}` : locale === "th" ? "ปิดทำการ" : "Closed";
   const lines: string[] = [];
   let start = 0;
   for (let i = 1; i <= hours.length; i++) {
     if (i < hours.length && label(hours[i]) === label(hours[start])) continue;
-    const days = i - 1 === start ? DAYS[start] : `${DAYS[start]}–${DAYS[i - 1]}`;
+    const days = i - 1 === start ? names[start] : `${names[start]}–${names[i - 1]}`;
     lines.push(`${days} ${label(hours[start])}`);
     start = i;
   }

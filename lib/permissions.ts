@@ -14,6 +14,8 @@ export const MODULES = [
   { key: "products", label: "สินค้า", actions: ["view", "create", "edit", "delete"] },
   { key: "services", label: "บริการ", actions: ["view", "create", "edit", "delete"] },
   { key: "contents", label: "เนื้อหา", actions: ["view", "create", "edit", "delete"] },
+  { key: "website", label: "หน้าเว็บไซต์และผลงาน", actions: ["view", "create", "edit", "delete"] },
+  { key: "enquiries", label: "ข้อความติดต่อ", actions: ["view", "edit", "delete"] },
   { key: "users", label: "ผู้ใช้งานและสิทธิ์", actions: ["view", "create", "edit", "delete"] },
   { key: "company", label: "ตั้งค่าบริษัท", actions: ["view", "edit"] },
 ] as const satisfies readonly { key: string; label: string; actions: readonly Action[] }[];
@@ -45,6 +47,8 @@ export const ROLES: Record<
       products: ["view", "create", "edit", "delete"],
       services: ["view", "create", "edit", "delete"],
       contents: ["view", "create", "edit", "delete"],
+      website: ["view", "create", "edit", "delete"],
+      enquiries: ["view", "edit", "delete"],
       users: ["view"],
       company: ["view"],
     },
@@ -58,6 +62,8 @@ export const ROLES: Record<
       products: ["view", "edit"],
       services: ["view", "edit"],
       contents: ["view", "create", "edit"],
+      website: ["view", "edit"],
+      enquiries: ["view", "edit"],
     },
   },
   viewer: {
@@ -69,6 +75,8 @@ export const ROLES: Record<
       products: ["view"],
       services: ["view"],
       contents: ["view"],
+      website: ["view"],
+      enquiries: ["view"],
     },
   },
   custom: {

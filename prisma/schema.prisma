@@ -4,6 +4,11 @@ generator client {
   output   = "../generated/prisma"
 }
 
+// ───────────── หลายภาษา ─────────────
+// เว็บไซต์รองรับ 2 ภาษา: ไทย (th, ภาษาหลัก) และอังกฤษ (en)
+// ฟิลด์ปกติ (name, description, title ...) = ภาษาไทย, ฟิลด์ที่ลงท้าย En = ภาษาอังกฤษ
+// ถ้าฟิลด์ En ว่าง หน้าเว็บภาษาอังกฤษจะแสดงภาษาไทยแทน (ดู lib/i18n.ts)
+
 datasource db {
   provider = "postgresql" // เปลี่ยนเป็น mysql / sqlite ได้ (ดูหมายเหตุในคำตอบ)
 }
@@ -37,21 +42,21 @@ model AdminUser {
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
 
-  sessions       AdminSession[]
-  statusChanges  OrderStatusHistory[]
+  sessions      AdminSession[]
+  statusChanges OrderStatusHistory[]
 
   @@index([role, status])
   @@map("admin_users")
 }
 
 model AdminSession {
-  id        String    @id @default(cuid())
+  id        String   @id @default(cuid())
   userId    String
-  tokenHash String    @unique // เก็บแฮชของ token ไม่เก็บ token จริง
+  tokenHash String   @unique // เก็บแฮชของ token ไม่เก็บ token จริง
   userAgent String?
   ip        String?
   expiresAt DateTime
-  createdAt DateTime  @default(now())
+  createdAt DateTime @default(now())
 
   user AdminUser @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -63,27 +68,29 @@ model AdminSession {
 // ───────────── ตั้งค่าบริษัท (มีแถวเดียว id = 1) ─────────────
 
 model CompanySetting {
-  id         Int      @id @default(1)
-  nameTh     String   @default("")
-  nameEn     String   @default("")
-  taxId      String   @default("") // 13 หลัก
-  branch     String   @default("สำนักงานใหญ่")
-  phone      String   @default("")
-  email      String   @default("")
-  website    String   @default("")
-  lineId     String   @default("") // เช่น @mycompany
-  whatsapp   String   @default("") // รูปแบบสากล เช่น +66812345678
-  wechat     String   @default("")
-  address    String   @default("")
-  province   String   @default("")
-  postalCode String   @default("")
-  latitude   Float? // พิกัดหมุด Google Maps (null = ยังไม่ปักหมุด)
-  longitude  Float?
+  id          Int      @id @default(1)
+  nameTh      String   @default("")
+  nameEn      String   @default("")
+  taxId       String   @default("") // 13 หลัก
+  branch      String   @default("สำนักงานใหญ่")
+  phone       String   @default("")
+  email       String   @default("")
+  website     String   @default("")
+  lineId      String   @default("") // เช่น @mycompany
+  whatsapp    String   @default("") // รูปแบบสากล เช่น +66812345678
+  wechat      String   @default("")
+  address     String   @default("")
+  addressEn   String   @default("")
+  province    String   @default("")
+  postalCode  String   @default("")
+  latitude    Float? // พิกัดหมุด Google Maps (null = ยังไม่ปักหมุด)
+  longitude   Float?
   // เวลาทำการ 7 รายการ จันทร์→อาทิตย์ รูปแบบ [{ "open": true, "from": "09:00", "to": "18:00" }, ...]
-  hours      Json     @default("[]")
-  hoursNote  String   @default("")
-  logoUrl    String   @default("") // เก็บ URL จาก storage ไม่เก็บ data URL
-  updatedAt  DateTime @updatedAt
+  hours       Json     @default("[]")
+  hoursNote   String   @default("")
+  hoursNoteEn String   @default("")
+  logoUrl     String   @default("") // เก็บ URL จาก storage ไม่เก็บ data URL
+  updatedAt   DateTime @updatedAt
 
   @@map("company_settings")
 }
@@ -91,18 +98,38 @@ model CompanySetting {
 // ───────────── สินค้า ─────────────
 
 model Product {
-  id          String   @id @default(cuid())
-  sku         String   @unique
-  name        String
-  description String   @default("")
-  price       Decimal  @db.Decimal(12, 2)
-  stock       Int      @default(0)
-  lowStockAt  Int      @default(5) // ต่ำกว่าหรือเท่ากับค่านี้ถือว่าใกล้หมด
-  imageUrl    String   @default("")
-  isActive    Boolean  @default(true)
-  categoryId  String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id            String   @id @default(cuid())
+  sku           String   @unique
+  name          String
+  nameEn        String   @default("")
+  description   String   @default("")
+  descriptionEn String   @default("")
+  price         Decimal  @db.Decimal(12, 2)
+  stock         Int      @default(0)
+  lowStockAt    Int      @default(5) // ต่ำกว่าหรือเท่ากับค่านี้ถือว่าใกล้หมด
+  imageUrl      String   @default("")
+  isActive      Boolean  @default(true)
+  categoryId    String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // ── ข้อมูลที่แสดงบนหน้าเว็บ /products ──
+  brand             String              @default("")
+  condition         ProductCondition    @default(new)
+  conditionDetail   String              @default("") // เช่น Refurbished, ผ่านการทดสอบแล้ว
+  conditionDetailEn String              @default("")
+  availability      ProductAvailability @default(enquire)
+  showPrice         Boolean             @default(false) // false = "ติดต่อสอบถามราคา"
+  priceNote         String              @default("") // เช่น ยังไม่รวม VAT และค่าจัดส่ง
+  priceNoteEn       String              @default("")
+  showStock         Boolean             @default(false) // false = "สอบถามจำนวนกับทีมงาน"
+  warrantyMonths    Int?
+  warrantyProvider  String              @default("")
+  warrantyTerms     String              @default("")
+  warrantyTermsEn   String              @default("")
+  manufactureYear   Int?
+  gallery           Json                @default("[]") // รูปเพิ่มเติม (string[])
+  sortOrder         Int                 @default(0)
 
   // ลบกลุ่มแล้วสินค้ายังอยู่ แต่จะไม่มีกลุ่ม
   category   Category?   @relation(fields: [categoryId], references: [id], onDelete: SetNull)
@@ -114,12 +141,27 @@ model Product {
   @@map("products")
 }
 
+// สภาพสินค้า
+enum ProductCondition {
+  new // ของใหม่
+  used // มือสอง / ปรับสภาพ
+}
+
+// สถานะการจำหน่ายที่แสดงบนเว็บ
+enum ProductAvailability {
+  in_stock // พร้อมจำหน่าย
+  enquire // สอบถามสถานะสินค้า
+  out_of_stock // สินค้าหมด
+}
+
 model Category {
-  id          String   @id @default(cuid())
-  name        String   @unique
-  description String   @default("")
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id            String   @id @default(cuid())
+  name          String   @unique
+  nameEn        String   @default("")
+  description   String   @default("")
+  descriptionEn String   @default("")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   products Product[]
 
@@ -129,17 +171,19 @@ model Category {
 // ───────────── บริการ ─────────────
 
 model Service {
-  id          String   @id @default(cuid())
-  code        String   @unique // รหัสบริการ เช่น SV-INSTALL
-  name        String
-  description String   @default("")
-  price       Decimal  @db.Decimal(12, 2)
-  durationMin Int      @default(0) // ระยะเวลาโดยประมาณ (นาที) 0 = ไม่ระบุ
-  imageUrl    String   @default("")
-  isActive    Boolean  @default(true)
-  groupId     String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id            String   @id @default(cuid())
+  code          String   @unique // รหัสบริการ เช่น SV-INSTALL
+  name          String
+  nameEn        String   @default("")
+  description   String   @default("")
+  descriptionEn String   @default("")
+  price         Decimal  @db.Decimal(12, 2)
+  durationMin   Int      @default(0) // ระยะเวลาโดยประมาณ (นาที) 0 = ไม่ระบุ
+  imageUrl      String   @default("")
+  isActive      Boolean  @default(true)
+  groupId       String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   // ลบกลุ่มแล้วบริการยังอยู่ แต่จะไม่มีกลุ่ม
   group ServiceGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
@@ -150,11 +194,13 @@ model Service {
 }
 
 model ServiceGroup {
-  id          String   @id @default(cuid())
-  name        String   @unique
-  description String   @default("")
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id            String   @id @default(cuid())
+  name          String   @unique
+  nameEn        String   @default("")
+  description   String   @default("")
+  descriptionEn String   @default("")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   services Service[]
 
@@ -171,9 +217,12 @@ enum ContentStatus {
 model Content {
   id          String        @id @default(cuid())
   title       String
+  titleEn     String        @default("")
   slug        String        @unique // ใช้ใน URL เช่น /blog/<slug>
   excerpt     String        @default("") // คำโปรยสั้น ๆ
+  excerptEn   String        @default("")
   body        String        @default("")
+  bodyEn      String        @default("")
   coverUrl    String        @default("")
   status      ContentStatus @default(draft)
   publishedAt DateTime?
@@ -190,11 +239,13 @@ model Content {
 }
 
 model ContentCategory {
-  id          String   @id @default(cuid())
-  name        String   @unique
-  description String   @default("")
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id            String   @id @default(cuid())
+  name          String   @unique
+  nameEn        String   @default("")
+  description   String   @default("")
+  descriptionEn String   @default("")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   contents Content[]
 
@@ -288,4 +339,119 @@ model OrderStatusHistory {
 
   @@index([orderId, createdAt])
   @@map("order_status_history")
+}
+
+// ───────────── เว็บไซต์: เนื้อหาหน้า / รูป / ผลงาน / ข้อความติดต่อ ─────────────
+
+// ข้อความและรูปของแต่ละหน้าเว็บที่แก้จากหลังบ้าน (รูปแบบข้อมูลตาม lib/cms/pages.ts)
+model SitePage {
+  key       String   @id // home, about, services, portfolio, contact, layout
+  data      Json     @default("{}")
+  updatedAt DateTime @updatedAt
+
+  @@map("site_pages")
+}
+
+// ไฟล์รูปที่อัปโหลดจากหลังบ้าน เปิดดูได้ที่ /media/<id>
+model Media {
+  id        String   @id @default(cuid())
+  mime      String
+  size      Int
+  name      String   @default("")
+  data      Bytes
+  createdAt DateTime @default(now())
+
+  @@map("media")
+}
+
+enum WorkCategory {
+  control // งานปรับปรุงระบบ
+  repair // งานซ่อมอุปกรณ์
+}
+
+// ผลงาน (หน้า /[lang]/portfolio)
+model Work {
+  id            String       @id @default(cuid())
+  slug          String       @unique // ใช้ใน URL เช่น /th/portfolio/<slug>
+  category      WorkCategory
+  title         String
+  titleEn       String       @default("")
+  description   String       @default("")
+  descriptionEn String       @default("")
+  outcome       String       @default("")
+  outcomeEn     String       @default("")
+  machine       String       @default("") // เครื่องจักร / อุปกรณ์
+  machineEn     String       @default("")
+  coverUrl      String       @default("")
+  beforeUrl     String       @default("") // มีทั้งก่อนและหลัง = แสดงแถบเลื่อนเทียบภาพ
+  afterUrl      String       @default("")
+  photos        Json         @default("[]") // [{ "src": "...", "caption": "...", "captionEn": "..." }]
+  isPublished   Boolean      @default(true)
+  sortOrder     Int          @default(0) // น้อย = แสดงก่อน
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([isPublished, category, sortOrder])
+  @@map("works")
+}
+
+// ขั้นตอนการดำเนินงานของข้อความติดต่อ (เรียงตามลำดับงาน)
+enum EnquiryStatus {
+  new // ใหม่ ยังไม่เปิดอ่าน
+  reviewing // กำลังพิจารณา (เปิดอ่านแล้ว)
+  contacted // ติดต่อลูกค้าแล้ว
+  quoted // ส่งใบเสนอราคาแล้ว
+  in_progress // กำลังดำเนินงาน
+  done // เสร็จสิ้น
+  cancelled // ยกเลิก / ไม่ดำเนินการ
+}
+
+// ข้อความจากแบบฟอร์มหน้าติดต่อเรา
+model Enquiry {
+  id        String        @id @default(cuid())
+  name      String
+  phone     String
+  topic     String        @default("")
+  message   String
+  locale    String        @default("th")
+  status    EnquiryStatus @default(new)
+  note      String        @default("") // บันทึกภายใน (ลูกค้าไม่เห็น)
+  ip        String?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @default(now()) @updatedAt
+
+  files  EnquiryFile[]
+  events EnquiryEvent[]
+
+  @@index([status, createdAt])
+  @@map("enquiries")
+}
+
+// ประวัติการเปลี่ยนสถานะ/บันทึก ของข้อความติดต่อ
+model EnquiryEvent {
+  id        String        @id @default(cuid())
+  enquiryId String
+  status    EnquiryStatus
+  note      String        @default("")
+  byName    String        @default("") // ชื่อผู้ดูแลที่เปลี่ยน
+  createdAt DateTime      @default(now())
+
+  enquiry Enquiry @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+
+  @@index([enquiryId, createdAt])
+  @@map("enquiry_events")
+}
+
+model EnquiryFile {
+  id        String @id @default(cuid())
+  enquiryId String
+  name      String
+  mime      String
+  size      Int
+  data      Bytes
+
+  enquiry Enquiry @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+
+  @@index([enquiryId])
+  @@map("enquiry_files")
 }

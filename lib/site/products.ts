@@ -1,0 +1,85 @@
+import { cacheLife, cacheTag } from "next/cache";
+import { prisma } from "@/lib/prisma";
+import { pick, type Locale } from "@/lib/i18n";
+import { toProduct } from "@/lib/repo/catalog";
+import type { ProductAvailability, ProductCondition } from "@/lib/products";
+
+// สินค้าสำหรับหน้าเว็บ /products (เฉพาะที่เปิดขาย) แปลตามภาษาแล้ว
+// แก้สินค้า/กลุ่มสินค้าในหลังบ้าน → revalidateTag(PRODUCTS_TAG) หน้าเว็บอัปเดตทันที
+export const PRODUCTS_TAG = "site-products";
+
+export type PublicProduct = {
+  id: string;
+  partNo: string;
+  title: string;
+  description: string;
+  brand: string;
+  categoryId: string; // "" = ไม่มีกลุ่ม
+  categoryName: string;
+  condition: ProductCondition;
+  conditionDetail: string;
+  availability: ProductAvailability;
+  price: number | null; // null = ไม่แสดงราคา
+  priceNote: string;
+  quantity: number | null; // null = ไม่แสดงจำนวน
+  warrantyMonths: number | null;
+  warrantyProvider: string;
+  warrantyTerms: string;
+  manufactureYear: number | null;
+  image: string;
+  gallery: string[];
+};
+
+// รูปแบบ data URL (ของเก่า) ส่งผ่าน /media/product/<id> แทนการฝังใน HTML
+const imageSrc = (p: { id: string; imageUrl: string; updatedAt: string }) =>
+  p.imageUrl.startsWith("data:") ? `/media/product/${p.id}?v=${Date.parse(p.updatedAt)}` : p.imageUrl;
+
+async function published() {
+  "use cache";
+  cacheTag(PRODUCTS_TAG);
+  cacheLife("days");
+  const [rows, categories] = await Promise.all([
+    prisma.product
+      .findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }] })
+      .catch(() => []),
+    prisma.category.findMany({ orderBy: { name: "asc" } }).catch(() => []),
+  ]);
+  return { products: rows.map(toProduct), categories };
+}
+
+export async function listProducts(locale: Locale) {
+  const { products, categories } = await published();
+  const catName = new Map(categories.map((c) => [c.id, pick(c.name, c.nameEn, locale)]));
+  const list: PublicProduct[] = products.map((p) => ({
+    id: p.id,
+    partNo: p.sku,
+    title: pick(p.name, p.nameEn, locale),
+    description: pick(p.description, p.descriptionEn, locale),
+    brand: p.brand,
+    categoryId: p.categoryId ?? "",
+    categoryName: (p.categoryId && catName.get(p.categoryId)) || "",
+    condition: p.condition,
+    conditionDetail: pick(p.conditionDetail, p.conditionDetailEn, locale),
+    availability: p.availability,
+    price: p.showPrice ? p.price : null,
+    priceNote: pick(p.priceNote, p.priceNoteEn, locale),
+    quantity: p.showStock ? p.stock : null,
+    warrantyMonths: p.warrantyMonths,
+    warrantyProvider: p.warrantyProvider,
+    warrantyTerms: pick(p.warrantyTerms, p.warrantyTermsEn, locale),
+    manufactureYear: p.manufactureYear,
+    image: imageSrc(p),
+    gallery: p.gallery,
+  }));
+  // ตัวกรอง: แสดงเฉพาะหมวด/แบรนด์/สภาพที่มีสินค้าจริง
+  const usedCats = new Set(list.map((p) => p.categoryId));
+  return {
+    products: list,
+    categories: categories
+      .filter((c) => usedCats.has(c.id))
+      .map((c) => ({ id: c.id, name: pick(c.name, c.nameEn, locale) })),
+    hasUncategorized: usedCats.has(""),
+    brands: [...new Set(list.map((p) => p.brand).filter(Boolean))].sort((a, b) => a.localeCompare(b)),
+    conditions: (["new", "used"] as const).filter((c) => list.some((p) => p.condition === c)),
+  };
+}

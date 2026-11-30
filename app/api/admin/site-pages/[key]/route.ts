@@ -1,0 +1,51 @@
+import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
+import { isAdmin } from "@/lib/admin-auth";
+import { prisma } from "@/lib/prisma";
+import { defaults, sanitize } from "@/lib/cms/fields";
+import { SITE_PAGES, isPageKey } from "@/lib/cms/pages";
+import { getStoredPage, pageTag } from "@/lib/cms/store";
+
+type Ctx = { params: Promise<{ key: string }> };
+const bad = (message: string, status = 400) => NextResponse.json({ message }, { status });
+
+// GET: ค่าปัจจุบันของหน้า (ยังไม่แปลภาษา) + ค่าเริ่มต้นจากต้นแบบ
+export async function GET(_req: Request, { params }: Ctx) {
+  if (!(await isAdmin())) return bad("Unauthorized", 401);
+  const { key } = await params;
+  if (!isPageKey(key)) return bad("ไม่พบหน้านี้", 404);
+  const row = await prisma.sitePage.findUnique({ where: { key }, select: { updatedAt: true } });
+  return NextResponse.json({
+    data: await getStoredPage(key),
+    defaults: defaults(SITE_PAGES[key].fields),
+    updatedAt: row?.updatedAt.toISOString() ?? null,
+  });
+}
+
+// PUT: บันทึกทั้งหน้า (ค่าที่ไม่ตรงรูปแบบจะถูกแทนด้วยค่าเริ่มต้น)
+export async function PUT(req: Request, { params }: Ctx) {
+  if (!(await isAdmin())) return bad("Unauthorized", 401);
+  const { key } = await params;
+  if (!isPageKey(key)) return bad("ไม่พบหน้านี้", 404);
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== "object") return bad("ข้อมูลไม่ถูกต้อง");
+
+  const data = sanitize(SITE_PAGES[key].fields, body.data);
+  const row = await prisma.sitePage.upsert({
+    where: { key },
+    update: { data },
+    create: { key, data },
+  });
+  revalidateTag(pageTag(key), { expire: 0 }); // หน้าเว็บแสดงข้อความใหม่ทันที
+  return NextResponse.json({ data, updatedAt: row.updatedAt.toISOString() });
+}
+
+// DELETE: กลับไปใช้ข้อความเริ่มต้นจากต้นแบบทั้งหน้า
+export async function DELETE(_req: Request, { params }: Ctx) {
+  if (!(await isAdmin())) return bad("Unauthorized", 401);
+  const { key } = await params;
+  if (!isPageKey(key)) return bad("ไม่พบหน้านี้", 404);
+  await prisma.sitePage.deleteMany({ where: { key } });
+  revalidateTag(pageTag(key), { expire: 0 });
+  return NextResponse.json({ data: defaults(SITE_PAGES[key].fields), updatedAt: null });
+}

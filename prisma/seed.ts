@@ -3,7 +3,6 @@ import bcrypt from "bcryptjs";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type OrderStatus, type PaymentMethod } from "../generated/prisma/client";
 import { ROLES, type RoleKey } from "../lib/permissions";
-import { defaultHours } from "../lib/business-hours";
 
 // ข้อมูลเริ่มต้นและข้อมูลตัวอย่าง รันซ้ำได้ (ไม่สร้างซ้ำ ไม่ทับข้อมูลที่แก้ไขแล้ว)
 // npx prisma db seed
@@ -11,6 +10,18 @@ import { defaultHours } from "../lib/business-hours";
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
 });
+
+// ใส่คำแปลภาษาอังกฤษให้แถวที่มีอยู่แล้วแต่ยังไม่ได้แปล (ไม่ทับคำแปลที่แก้ไว้)
+type EnFields = { nameEn: string; descriptionEn: string };
+type EnModel = {
+  update: (args: { where: { id: string }; data: Partial<EnFields> }) => Promise<unknown>;
+};
+async function fillEn(model: EnModel, row: { id: string } & EnFields, en: EnFields) {
+  const data: Partial<EnFields> = {};
+  if (!row.nameEn && en.nameEn) data.nameEn = en.nameEn;
+  if (!row.descriptionEn && en.descriptionEn) data.descriptionEn = en.descriptionEn;
+  if (Object.keys(data).length) await model.update({ where: { id: row.id }, data });
+}
 
 async function seedUsers() {
   const email = (process.env.ADMIN_EMAIL ?? "admin@example.com").toLowerCase();
@@ -21,7 +32,8 @@ async function seedUsers() {
   // เจ้าของระบบคนแรก (เข้าสู่ระบบด้วย ADMIN_EMAIL / ADMIN_PASSWORD)
   await prisma.adminUser.upsert({
     where: { email },
-    update: {},
+    // เพิ่มสิทธิ์ใหม่ (เช่น เว็บไซต์ ข้อความติดต่อ) ให้เจ้าของระบบทุกครั้งที่ seed
+    update: { role: "owner", permissions: ROLES.owner.permissions },
     create: {
       name: "เจ้าของระบบ",
       email,
@@ -47,80 +59,165 @@ async function seedUsers() {
 }
 
 async function seedCompany() {
-  // แถวตั้งค่าบริษัท (มีแถวเดียว)
-  await prisma.companySetting.upsert({
+  // แถวตั้งค่าบริษัท (มีแถวเดียว) ข้อมูลจริงของบริษัทตามโปรไฟล์
+  const info = {
+    nameTh: "บริษัท แอ็บโซลูท ดีไซน์ แอนด์ เซอร์วิส จำกัด",
+    nameEn: "Absolute Design and Service Co., Ltd.",
+    taxId: "0135564011421",
+    phone: "+66 84 359 7900",
+    email: "Bannawat@absolutedesign.co.th",
+    website: "https://absolutedesign.co.th",
+    lineId: "hWfAS5Wvfb",
+    address: "39/710 หมู่ 1 ตำบลรังสิต อำเภอธัญบุรี จังหวัดปทุมธานี 12110",
+    addressEn: "39/710 Moo 1, Rangsit, Thanyaburi, Pathum Thani 12110, Thailand",
+    province: "ปทุมธานี",
+    postalCode: "12110",
+    hoursNote: "งานนอกเวลาหรือบริการหน้างาน กรุณานัดหมายล่วงหน้า",
+    hoursNoteEn: "Please arrange an appointment in advance for out-of-hours or on-site service.",
+  };
+  const hours = Array.from({ length: 7 }, () => ({ open: true, from: "08:30", to: "17:30" }));
+  const row = await prisma.companySetting.upsert({
     where: { id: 1 },
     update: {},
-    create: { id: 1, hours: defaultHours() },
+    create: { id: 1, ...info, hours },
   });
+  // เติมเฉพาะช่องที่ยังว่าง (ไม่ทับข้อมูลที่แก้ในหลังบ้านแล้ว)
+  const fill = Object.fromEntries(
+    Object.entries(info).filter(([k]) => !String(row[k as keyof typeof row] ?? "").trim())
+  );
+  // ชื่อตัวอย่างจาก seed รุ่นก่อน ให้เปลี่ยนเป็นชื่อจริง
+  if (row.nameTh === "บริษัท แอบโซลูท ดีไซน์ จำกัด") fill.nameTh = info.nameTh;
+  if (row.nameEn === "Absolute Design Co., Ltd.") fill.nameEn = info.nameEn;
+  if (Object.keys(fill).length) await prisma.companySetting.update({ where: { id: 1 }, data: fill });
 }
 
 async function seedProducts() {
   const cats = [
-    ["โต๊ะ", "โต๊ะทำงานและโต๊ะอเนกประสงค์"],
-    ["เก้าอี้", "เก้าอี้ทำงานและเก้าอี้พักผ่อน"],
-    ["อุปกรณ์เสริม", "โคมไฟ ขาตั้ง และของจัดโต๊ะ"],
+    ["โต๊ะ", "โต๊ะทำงานและโต๊ะอเนกประสงค์", "Desks", "Work desks and multipurpose tables"],
+    ["เก้าอี้", "เก้าอี้ทำงานและเก้าอี้พักผ่อน", "Chairs", "Office and lounge chairs"],
+    ["อุปกรณ์เสริม", "โคมไฟ ขาตั้ง และของจัดโต๊ะ", "Accessories", "Lamps, stands and desk organizers"],
   ] as const;
   const catId: Record<string, string> = {};
-  for (const [name, description] of cats) {
-    const c = await prisma.category.upsert({ where: { name }, update: {}, create: { name, description } });
+  for (const [name, description, nameEn, descriptionEn] of cats) {
+    const c = await prisma.category.upsert({
+      where: { name },
+      update: {},
+      create: { name, description, nameEn, descriptionEn },
+    });
+    await fillEn(prisma.category, c, { nameEn, descriptionEn });
     catId[name] = c.id;
   }
 
   const products = [
-    { sku: "DESK-120", name: "โต๊ะทำงานไม้โอ๊ค 120 ซม.", price: 2490, stock: 18, cat: "โต๊ะ", description: "ท็อปไม้โอ๊คแท้ ขาเหล็กพ่นสีดำ รับน้ำหนัก 80 กก." },
-    { sku: "DESK-STAND", name: "โต๊ะปรับระดับไฟฟ้า", price: 12900, stock: 3, cat: "โต๊ะ" },
-    { sku: "CHAIR-ERGO", name: "เก้าอี้ทำงาน Ergo", price: 4990, stock: 7, cat: "เก้าอี้", lowStockAt: 8 },
-    { sku: "CHAIR-MESH", name: "เก้าอี้ตาข่ายพนักพิงสูง", price: 3290, stock: 0, cat: "เก้าอี้" },
-    { sku: "LAMP-LED", name: "โคมไฟตั้งโต๊ะ LED", price: 890, stock: 42, cat: "อุปกรณ์เสริม" },
-    { sku: "STAND-ALU", name: "ที่วางโน้ตบุ๊กอลูมิเนียม", price: 1290, stock: 25, cat: "อุปกรณ์เสริม" },
-    { sku: "MAT-FELT", name: "แผ่นรองโต๊ะสักหลาด", price: 450, stock: 4, cat: "อุปกรณ์เสริม" },
-    { sku: "FOOT-REST", name: "ที่พักเท้าปรับระดับ", price: 610, stock: 15, cat: "อุปกรณ์เสริม" },
+    { sku: "DESK-120", name: "โต๊ะทำงานไม้โอ๊ค 120 ซม.", nameEn: "Oak Work Desk 120 cm", price: 2490, stock: 18, cat: "โต๊ะ", description: "ท็อปไม้โอ๊คแท้ ขาเหล็กพ่นสีดำ รับน้ำหนัก 80 กก.", descriptionEn: "Solid oak top, black powder-coated steel legs, 80 kg load capacity." },
+    { sku: "DESK-STAND", name: "โต๊ะปรับระดับไฟฟ้า", nameEn: "Electric Standing Desk", price: 12900, stock: 3, cat: "โต๊ะ" },
+    { sku: "CHAIR-ERGO", name: "เก้าอี้ทำงาน Ergo", nameEn: "Ergo Office Chair", price: 4990, stock: 7, cat: "เก้าอี้", lowStockAt: 8 },
+    { sku: "CHAIR-MESH", name: "เก้าอี้ตาข่ายพนักพิงสูง", nameEn: "High-back Mesh Chair", price: 3290, stock: 0, cat: "เก้าอี้" },
+    { sku: "LAMP-LED", name: "โคมไฟตั้งโต๊ะ LED", nameEn: "LED Desk Lamp", price: 890, stock: 42, cat: "อุปกรณ์เสริม" },
+    { sku: "STAND-ALU", name: "ที่วางโน้ตบุ๊กอลูมิเนียม", nameEn: "Aluminium Laptop Stand", price: 1290, stock: 25, cat: "อุปกรณ์เสริม" },
+    { sku: "MAT-FELT", name: "แผ่นรองโต๊ะสักหลาด", nameEn: "Felt Desk Mat", price: 450, stock: 4, cat: "อุปกรณ์เสริม" },
+    { sku: "FOOT-REST", name: "ที่พักเท้าปรับระดับ", nameEn: "Adjustable Footrest", price: 610, stock: 15, cat: "อุปกรณ์เสริม" },
+    // ยังไม่แปล: หน้าเว็บภาษาอังกฤษจะแสดงชื่อภาษาไทย
     { sku: "SHELF-4", name: "ชั้นวางของเหล็ก 4 ชั้น", price: 1590, stock: 9, cat: null },
-    { sku: "CABLE-TRAY", name: "รางเก็บสายไฟใต้โต๊ะ", price: 390, stock: 60, cat: null, isActive: false },
+    { sku: "CABLE-TRAY", name: "รางเก็บสายไฟใต้โต๊ะ", nameEn: "Under-desk Cable Tray", price: 390, stock: 60, cat: null, isActive: false },
   ];
-  for (const { cat, ...p } of products)
-    await prisma.product.upsert({
+  for (const { cat, ...p } of products) {
+    const row = await prisma.product.upsert({
       where: { sku: p.sku },
       update: {},
       create: { ...p, categoryId: cat ? catId[cat] : null },
     });
+    await fillEn(prisma.product, row, { nameEn: p.nameEn ?? "", descriptionEn: p.descriptionEn ?? "" });
+  }
+}
+
+// สินค้าตัวอย่างจากต้นแบบหน้าเว็บ /products (แก้/เพิ่มได้ที่หลังบ้าน > สินค้า)
+async function seedWebsiteProducts() {
+  const cats = [
+    ["อะไหล่ไฟฟ้า/อิเล็กทรอนิกส์", "Electrical & Electronic Parts"],
+    ["ชิ้นส่วนทางกล/อุปกรณ์เสริม", "Mechanical Components / Accessories"],
+  ] as const;
+  const catId: Record<string, string> = {};
+  for (const [name, nameEn] of cats) {
+    const c = await prisma.category.upsert({ where: { name }, update: {}, create: { name, nameEn } });
+    catId[name] = c.id;
+  }
+  await prisma.product.upsert({
+    where: { sku: "6SL3130-7TE21-6AA3" },
+    update: {},
+    create: {
+      sku: "6SL3130-7TE21-6AA3",
+      name: "Siemens SINAMICS S120 Active Line Module",
+      nameEn: "Siemens SINAMICS S120 Active Line Module",
+      description: "สินค้า Refurbished รับประกัน 6 เดือนโดย Absolute Design สอบถามปีผลิต ผลทดสอบ และเงื่อนไขการรับประกันเพิ่มเติมได้",
+      descriptionEn:
+        "Refurbished, with a 6-month Absolute Design warranty. Manufacturing year, test results and warranty terms are available on request.",
+      price: 55000,
+      stock: 1,
+      lowStockAt: 0,
+      imageUrl: "/site/img/products-a0f9017ce2.webp",
+      categoryId: catId["อะไหล่ไฟฟ้า/อิเล็กทรอนิกส์"],
+      brand: "Siemens",
+      condition: "used",
+      conditionDetail: "Refurbished",
+      conditionDetailEn: "Refurbished",
+      availability: "enquire",
+      showPrice: true,
+      priceNote: "ยังไม่รวม VAT และค่าจัดส่ง",
+      priceNoteEn: "Excludes VAT and shipping",
+      warrantyMonths: 6,
+      warrantyProvider: "Absolute Design",
+      gallery: ["6a9511e6d8", "dd6aab24f8", "bf182da636"].map((h) => `/site/img/products-${h}.webp`),
+    },
+  });
 }
 
 async function seedServices() {
   const groups = [
-    ["ติดตั้งและประกอบ", "ประกอบเฟอร์นิเจอร์และติดตั้งถึงที่"],
-    ["จัดส่ง", "บริการขนส่งและยกขึ้นอาคาร"],
-    ["ซ่อมและดูแล", "ซ่อมแซม ทำความสะอาด และตรวจเช็กประจำปี"],
+    ["ติดตั้งและประกอบ", "ประกอบเฟอร์นิเจอร์และติดตั้งถึงที่", "Installation & Assembly", "On-site furniture assembly and installation"],
+    ["จัดส่ง", "บริการขนส่งและยกขึ้นอาคาร", "Delivery", "Delivery and carry-up service"],
+    ["ซ่อมและดูแล", "ซ่อมแซม ทำความสะอาด และตรวจเช็กประจำปี", "Repair & Care", "Repairs, cleaning and annual check-ups"],
   ] as const;
   const gid: Record<string, string> = {};
-  for (const [name, description] of groups) {
-    const g = await prisma.serviceGroup.upsert({ where: { name }, update: {}, create: { name, description } });
+  for (const [name, description, nameEn, descriptionEn] of groups) {
+    const g = await prisma.serviceGroup.upsert({
+      where: { name },
+      update: {},
+      create: { name, description, nameEn, descriptionEn },
+    });
+    await fillEn(prisma.serviceGroup, g, { nameEn, descriptionEn });
     gid[name] = g.id;
   }
 
   const services = [
-    { code: "SV-ASM-DESK", name: "ประกอบโต๊ะทำงาน", price: 490, durationMin: 60, g: "ติดตั้งและประกอบ", description: "ช่างประกอบถึงบ้าน รวมเก็บกล่องและขยะบรรจุภัณฑ์" },
-    { code: "SV-ASM-CHAIR", name: "ประกอบเก้าอี้", price: 190, durationMin: 30, g: "ติดตั้งและประกอบ" },
-    { code: "SV-WALL", name: "ติดตั้งชั้นวางติดผนัง", price: 690, durationMin: 90, g: "ติดตั้งและประกอบ" },
-    { code: "SV-DLV-BKK", name: "จัดส่งกรุงเทพฯ และปริมณฑล", price: 350, durationMin: 0, g: "จัดส่ง" },
-    { code: "SV-DLV-UP", name: "ยกขึ้นชั้นสูง (ไม่มีลิฟต์)", price: 150, durationMin: 0, g: "จัดส่ง", description: "คิดต่อชั้น ตั้งแต่ชั้น 2 ขึ้นไป" },
-    { code: "SV-FIX", name: "ซ่อมเก้าอี้ทำงาน", price: 590, durationMin: 120, g: "ซ่อมและดูแล" },
-    { code: "SV-CLEAN", name: "ทำความสะอาดเบาะผ้า", price: 890, durationMin: 180, g: "ซ่อมและดูแล", isActive: false },
+    { code: "SV-ASM-DESK", name: "ประกอบโต๊ะทำงาน", nameEn: "Desk Assembly", price: 490, durationMin: 60, g: "ติดตั้งและประกอบ", description: "ช่างประกอบถึงบ้าน รวมเก็บกล่องและขยะบรรจุภัณฑ์", descriptionEn: "In-home assembly, including removal of boxes and packaging." },
+    { code: "SV-ASM-CHAIR", name: "ประกอบเก้าอี้", nameEn: "Chair Assembly", price: 190, durationMin: 30, g: "ติดตั้งและประกอบ" },
+    { code: "SV-WALL", name: "ติดตั้งชั้นวางติดผนัง", nameEn: "Wall Shelf Installation", price: 690, durationMin: 90, g: "ติดตั้งและประกอบ" },
+    { code: "SV-DLV-BKK", name: "จัดส่งกรุงเทพฯ และปริมณฑล", nameEn: "Delivery in Bangkok & Vicinity", price: 350, durationMin: 0, g: "จัดส่ง" },
+    { code: "SV-DLV-UP", name: "ยกขึ้นชั้นสูง (ไม่มีลิฟต์)", nameEn: "Carry-up (no elevator)", price: 150, durationMin: 0, g: "จัดส่ง", description: "คิดต่อชั้น ตั้งแต่ชั้น 2 ขึ้นไป", descriptionEn: "Per floor, from the 2nd floor up." },
+    { code: "SV-FIX", name: "ซ่อมเก้าอี้ทำงาน", nameEn: "Office Chair Repair", price: 590, durationMin: 120, g: "ซ่อมและดูแล" },
+    { code: "SV-CLEAN", name: "ทำความสะอาดเบาะผ้า", nameEn: "Fabric Upholstery Cleaning", price: 890, durationMin: 180, g: "ซ่อมและดูแล", isActive: false },
   ];
-  for (const { g, ...s } of services)
-    await prisma.service.upsert({ where: { code: s.code }, update: {}, create: { ...s, groupId: gid[g] } });
+  for (const { g, ...s } of services) {
+    const row = await prisma.service.upsert({ where: { code: s.code }, update: {}, create: { ...s, groupId: gid[g] } });
+    await fillEn(prisma.service, row, { nameEn: s.nameEn, descriptionEn: s.descriptionEn ?? "" });
+  }
 }
 
 async function seedContents() {
   const cats = [
-    ["ข่าวสารและโปรโมชัน", "ประกาศ โปรโมชัน และกิจกรรมของร้าน"],
-    ["บทความ", "เคล็ดลับจัดโต๊ะทำงานและการดูแลเฟอร์นิเจอร์"],
-    ["คำถามที่พบบ่อย", "ตอบคำถามเรื่องการสั่งซื้อ จัดส่ง และรับประกัน"],
+    ["ข่าวสารและโปรโมชัน", "ประกาศ โปรโมชัน และกิจกรรมของร้าน", "News & Promotions", "Announcements, promotions and events"],
+    ["บทความ", "เคล็ดลับจัดโต๊ะทำงานและการดูแลเฟอร์นิเจอร์", "Articles", "Workspace tips and furniture care"],
+    ["คำถามที่พบบ่อย", "ตอบคำถามเรื่องการสั่งซื้อ จัดส่ง และรับประกัน", "FAQ", "Ordering, delivery and warranty questions"],
   ] as const;
   const cid: Record<string, string> = {};
-  for (const [name, description] of cats) {
-    const c = await prisma.contentCategory.upsert({ where: { name }, update: {}, create: { name, description } });
+  for (const [name, description, nameEn, descriptionEn] of cats) {
+    const c = await prisma.contentCategory.upsert({
+      where: { name },
+      update: {},
+      create: { name, description, nameEn, descriptionEn },
+    });
+    await fillEn(prisma.contentCategory, c, { nameEn, descriptionEn });
     cid[name] = c.id;
   }
 
@@ -130,6 +227,9 @@ async function seedContents() {
       title: "ลดส่งท้ายปี สูงสุด 30% ทั้งร้าน",
       excerpt: "โต๊ะ เก้าอี้ และอุปกรณ์เสริมลดราคา ถึง 31 ธันวาคมนี้",
       body: "ฉลองส่งท้ายปีด้วยส่วนลดสูงสุด 30% สำหรับสินค้าทุกหมวด\n\nเงื่อนไข: เฉพาะคำสั่งซื้อออนไลน์ ตั้งแต่วันนี้ถึง 31 ธ.ค.",
+      titleEn: "Year-end Sale: Up to 30% Off Storewide",
+      excerptEn: "Desks, chairs and accessories on sale until 31 December.",
+      bodyEn: "Celebrate the end of the year with up to 30% off every category.\n\nTerms: online orders only, from today until 31 Dec.",
       status: "published" as const,
       c: "ข่าวสารและโปรโมชัน",
     },
@@ -150,12 +250,18 @@ async function seedContents() {
       c: "คำถามที่พบบ่อย",
     },
   ];
-  for (const { c, ...x } of contents)
-    await prisma.content.upsert({
+  for (const { c, ...x } of contents) {
+    const row = await prisma.content.upsert({
       where: { slug: x.slug },
       update: {},
       create: { ...x, categoryId: cid[c], publishedAt: x.status === "published" ? new Date() : null },
     });
+    if ("titleEn" in x && !row.titleEn)
+      await prisma.content.update({
+        where: { id: row.id },
+        data: { titleEn: x.titleEn, excerptEn: x.excerptEn, bodyEn: x.bodyEn },
+      });
+  }
 }
 
 async function seedOrders() {
@@ -216,6 +322,45 @@ async function seedOrders() {
   }
 }
 
+// ผลงานตัวอย่างจากต้นแบบเว็บไซต์ (แก้/เพิ่มได้ที่หลังบ้าน > เว็บไซต์ > รายการผลงาน)
+async function seedWorks() {
+  const works = [
+    {
+      slug: "siemens-s5-to-s7-300-plc-upgrade",
+      category: "control" as const,
+      title: "อัปเกรด PLC จาก Siemens S5 เป็น S7‑300\nสำหรับเครื่องอัดเศษโลหะ",
+      titleEn: "Siemens S5 to S7-300 PLC Upgrade\nfor a Scrap Press Machine",
+      description:
+        "ปรับเปลี่ยนระบบควบคุมเครื่องอัดเศษโลหะจาก Siemens SIMATIC S5 เป็น Siemens SIMATIC S7‑300 โดยมีวัตถุประสงค์เพื่อเพิ่มเสถียรภาพของระบบ ให้บำรุงรักษาได้สะดวกขึ้น และช่วยแก้ปัญหาการจัดหาอะไหล่ทดแทนในระยะยาว",
+      descriptionEn:
+        "Upgrade of the scrap press control system from Siemens SIMATIC S5 to Siemens SIMATIC S7-300, with the aim of improving system reliability and maintainability and addressing replacement spare parts availability.",
+      machine: "เครื่องอัดเศษโลหะ",
+      machineEn: "Scrap press machine",
+      coverUrl: "/site/img/portfolio-3b9403fb5f.jpg",
+      beforeUrl: "/site/img/work-23ddc26ae9.svg",
+      afterUrl: "/site/img/portfolio-3b9403fb5f.jpg",
+      photos: [],
+      sortOrder: 1,
+    },
+    {
+      slug: "siemens-simodrive-lt-module-16kw-repair",
+      category: "repair" as const,
+      title: "ซ่อม Siemens SIMODRIVE L-T Module 16 kW",
+      titleEn: "Siemens SIMODRIVE L-T Module 16 kW Repair",
+      description: "ตรวจสอบและซ่อม Siemens SIMODRIVE L-T Module 16 kW\nทดสอบการทำงานด้วย Simulator เฉพาะทาง",
+      descriptionEn: "Inspection and repair of a Siemens SIMODRIVE L-T Module 16 kW.\nFunctional testing with a dedicated simulator.",
+      outcome: "ดำเนินงานแล้วเสร็จ",
+      outcomeEn: "Work completed",
+      coverUrl: "/site/img/portfolio-d010bf7c5a.jpg",
+      photos: ["portfolio-d010bf7c5a.jpg", "work-b2d58bac91.jpg", "work-63f57fdaf2.jpg", "work-e49d80e3ad.jpg", "work-5603903755.jpg"].map(
+        (f) => ({ src: `/site/img/${f}`, caption: "", captionEn: "" })
+      ),
+      sortOrder: 2,
+    },
+  ];
+  for (const w of works) await prisma.work.upsert({ where: { slug: w.slug }, update: {}, create: w });
+}
+
 async function main() {
   await seedUsers();
   await seedCompany();
@@ -223,6 +368,8 @@ async function main() {
   await seedServices();
   await seedContents();
   await seedOrders();
+  await seedWorks();
+  await seedWebsiteProducts();
   console.log("seed เสร็จแล้ว");
 }
 

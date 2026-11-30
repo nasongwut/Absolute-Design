@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
+import { COMPANY_TAG } from "@/lib/site/cached";
 import { isAdmin } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 import { sanitizeHours, validateHours } from "@/lib/business-hours";
@@ -19,9 +21,11 @@ const TEXT_FIELDS = [
   "whatsapp",
   "wechat",
   "address",
+  "addressEn",
   "province",
   "postalCode",
   "hoursNote",
+  "hoursNoteEn",
 ] as const;
 
 // รูปแบบที่หน้าเว็บใช้: พิกัดเป็นข้อความ ("" = ยังไม่ปักหมุด) และโลโก้ชื่อ logo
@@ -69,7 +73,7 @@ export async function PUT(req: Request) {
   const rawHours = body.hours === undefined ? sanitizeHours(current.hours) : body.hours;
   const hoursError = validateHours(rawHours);
   if (hoursError) return bad(hoursError);
-  if (String(body.hoursNote ?? "").length > 200)
+  if (String(body.hoursNote ?? "").length > 200 || String(body.hoursNoteEn ?? "").length > 200)
     return bad("หมายเหตุเวลาทำการยาวเกิน 200 ตัวอักษร");
   const logo = String(body.logo ?? "");
   if (logo.length > 1.5 * 1024 * 1024) return bad("ไฟล์โลโก้ใหญ่เกินไป");
@@ -90,5 +94,6 @@ export async function PUT(req: Request) {
       logoUrl: body.logo === undefined ? current.logoUrl : logo,
     },
   });
+  revalidateTag(COMPANY_TAG, { expire: 0 }); // หน้าเว็บแสดงข้อมูลใหม่ทันที
   return NextResponse.json(toApi(saved));
 }

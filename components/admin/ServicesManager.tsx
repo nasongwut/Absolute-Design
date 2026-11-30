@@ -19,24 +19,28 @@ const plex = IBM_Plex_Sans_Thai({
 
 type Form = {
   name: string;
+  nameEn: string;
   code: string;
   groupId: string;
   price: string;
   hours: string;
   minutes: string;
   description: string;
+  descriptionEn: string;
   imageUrl: string;
   isActive: boolean;
 };
 
 const blank: Form = {
   name: "",
+  nameEn: "",
   code: "",
   groupId: "",
   price: "",
   hours: "1",
   minutes: "0",
   description: "",
+  descriptionEn: "",
   imageUrl: "",
   isActive: true,
 };
@@ -122,7 +126,7 @@ export default function ServicesManager() {
     const s = q.trim().toLowerCase();
     return services.filter(
       (x) =>
-        (!s || x.name.toLowerCase().includes(s) || x.code.toLowerCase().includes(s)) &&
+        (!s || x.name.toLowerCase().includes(s) || x.nameEn.toLowerCase().includes(s) || x.code.toLowerCase().includes(s)) &&
         (groupFilter === "all" || (groupFilter === "none" ? !x.groupId : x.groupId === groupFilter)) &&
         (statusFilter === "all" || (statusFilter === "active") === x.isActive)
     );
@@ -145,12 +149,14 @@ export default function ServicesManager() {
   function openEdit(s: Service) {
     setForm({
       name: s.name,
+      nameEn: s.nameEn,
       code: s.code,
       groupId: s.groupId ?? "",
       price: String(s.price),
       hours: String(Math.floor(s.durationMin / 60)),
       minutes: String(s.durationMin % 60),
       description: s.description,
+      descriptionEn: s.descriptionEn,
       imageUrl: s.imageUrl,
       isActive: s.isActive,
     });
@@ -355,7 +361,10 @@ export default function ServicesManager() {
                       <Thumb src={s.imageUrl} name={s.name} />
                       <div className="min-w-0">
                         <p className={`truncate font-medium ${s.isActive ? "text-[#15222c]" : ""}`}>{s.name}</p>
-                        <p className="truncate text-sm text-[#5b6b78]">{s.code}</p>
+                        <p className="truncate text-sm text-[#5b6b78]">
+                          {s.code}
+                          {!s.nameEn && <span className="text-[#7a5300]"> · ยังไม่มีภาษาอังกฤษ</span>}
+                        </p>
                       </div>
                     </div>
                   </td>
@@ -446,9 +455,20 @@ export default function ServicesManager() {
               )}
 
               <div className="grid gap-5 sm:grid-cols-2">
-                <div className="flex flex-col sm:col-span-2">
-                  <label htmlFor="s-name" className="mb-1.5 text-sm font-medium">ชื่อบริการ</label>
+                <div className="flex flex-col">
+                  <label htmlFor="s-name" className="mb-1.5 text-sm font-medium">ชื่อบริการ (ไทย)</label>
                   <input id="s-name" ref={nameRef} className={inputCls} value={form.name} onChange={(e) => set("name", e.target.value)} />
+                </div>
+                <div className="flex flex-col">
+                  <label htmlFor="s-name-en" className="mb-1.5 text-sm font-medium">ชื่อบริการ (English)</label>
+                  <input
+                    id="s-name-en"
+                    lang="en"
+                    className={inputCls}
+                    placeholder="ว่างไว้ = แสดงชื่อภาษาไทย"
+                    value={form.nameEn}
+                    onChange={(e) => set("nameEn", e.target.value)}
+                  />
                 </div>
                 <div className="flex flex-col">
                   <label htmlFor="s-code" className="mb-1.5 text-sm font-medium">รหัสบริการ</label>
@@ -526,13 +546,24 @@ export default function ServicesManager() {
                   </label>
                 </div>
                 <div className="flex flex-col sm:col-span-2">
-                  <label htmlFor="s-desc" className="mb-1.5 text-sm font-medium">รายละเอียด</label>
+                  <label htmlFor="s-desc" className="mb-1.5 text-sm font-medium">รายละเอียด (ไทย)</label>
                   <textarea
                     id="s-desc"
                     rows={4}
                     className={`${inputCls} h-auto py-2.5`}
                     value={form.description}
                     onChange={(e) => set("description", e.target.value)}
+                  />
+                </div>
+                <div className="flex flex-col sm:col-span-2">
+                  <label htmlFor="s-desc-en" className="mb-1.5 text-sm font-medium">รายละเอียด (English)</label>
+                  <textarea
+                    id="s-desc-en"
+                    lang="en"
+                    rows={4}
+                    className={`${inputCls} h-auto py-2.5`}
+                    value={form.descriptionEn}
+                    onChange={(e) => set("descriptionEn", e.target.value)}
                   />
                 </div>
               </div>

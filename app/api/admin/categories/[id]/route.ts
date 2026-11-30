@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
+import { PRODUCTS_TAG } from "@/lib/site/products";
 import { isAdmin } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 import { parseCategoryInput } from "@/lib/products";
@@ -24,6 +26,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
     return bad("มีกลุ่มสินค้าชื่อนี้แล้ว");
 
   const updated = await prisma.category.update({ where: { id }, data: parsed.data, include: withCount });
+  revalidateTag(PRODUCTS_TAG, { expire: 0 }); // หน้าเว็บ /products อัปเดตทันที
   return NextResponse.json(toCategory(updated));
 }
 
@@ -34,5 +37,6 @@ export async function DELETE(_req: Request, { params }: Ctx) {
   const moved = await prisma.product.count({ where: { categoryId: id } });
   const r = await prisma.category.deleteMany({ where: { id } });
   if (r.count === 0) return bad("ไม่พบกลุ่มสินค้า", 404);
+  revalidateTag(PRODUCTS_TAG, { expire: 0 }); // หน้าเว็บ /products อัปเดตทันที
   return NextResponse.json({ ok: true, moved });
 }

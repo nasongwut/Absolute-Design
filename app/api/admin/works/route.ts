@@ -1,0 +1,26 @@
+import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
+import { isAdmin } from "@/lib/admin-auth";
+import { prisma } from "@/lib/prisma";
+import { parseWorkInput } from "@/lib/works";
+import { WORKS_TAG, toWork } from "@/lib/repo/works";
+
+const bad = (message: string, status = 400) => NextResponse.json({ message }, { status });
+
+export async function GET() {
+  if (!(await isAdmin())) return bad("Unauthorized", 401);
+  const list = await prisma.work.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }] });
+  return NextResponse.json(list.map(toWork));
+}
+
+export async function POST(req: Request) {
+  if (!(await isAdmin())) return bad("Unauthorized", 401);
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== "object") return bad("ข้อมูลไม่ถูกต้อง");
+  const parsed = parseWorkInput(body);
+  if (!parsed.ok) return bad(parsed.message);
+  if (await prisma.work.findUnique({ where: { slug: parsed.data.slug } })) return bad("ลิงก์ (slug) นี้ถูกใช้แล้ว");
+  const work = await prisma.work.create({ data: parsed.data });
+  revalidateTag(WORKS_TAG, { expire: 0 });
+  return NextResponse.json(toWork(work), { status: 201 });
+}

@@ -4,7 +4,14 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { IBM_Plex_Sans_Thai } from "next/font/google";
 // กลุ่มทั่วไป: ใช้ร่วมกันทั้งกลุ่มสินค้า กลุ่มการให้บริการ และกลุ่มเนื้อหา
-export type Group = { id: string; name: string; description: string; count: number };
+export type Group = {
+  id: string;
+  name: string;
+  nameEn: string;
+  description: string;
+  descriptionEn: string;
+  count: number;
+};
 
 export type GroupManagerProps = {
   api: string; // เช่น /api/admin/categories
@@ -26,17 +33,24 @@ const btnSecondary =
   "inline-flex h-9 items-center rounded-md border border-[#c9d2d9] px-3 text-sm font-medium text-[#15222c] hover:bg-[#f7f9fa] " +
   "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30";
 
-type Form = { name: string; description: string };
-const blank: Form = { name: "", description: "" };
+type Form = { name: string; nameEn: string; description: string; descriptionEn: string };
+const blank: Form = { name: "", nameEn: "", description: "", descriptionEn: "" };
 
-type Raw = { id: string; name: string; description: string } & Record<string, unknown>;
+type Raw = { id: string; name: string; nameEn: string; description: string; descriptionEn: string } & Record<string, unknown>;
 
 export default function GroupManager({ api, countKey, itemsHref, t }: GroupManagerProps) {
   const fetchCategories = async (): Promise<Group[]> => {
     const res = await fetch(api);
     if (!res.ok) throw new Error("load failed");
     const raw: Raw[] = await res.json();
-    return raw.map((g) => ({ id: g.id, name: g.name, description: g.description, count: Number(g[countKey] ?? 0) }));
+    return raw.map((g) => ({
+      id: g.id,
+      name: g.name,
+      nameEn: g.nameEn ?? "",
+      description: g.description,
+      descriptionEn: g.descriptionEn ?? "",
+      count: Number(g[countKey] ?? 0),
+    }));
   };
   const [list, setList] = useState<Group[]>([]);
   const [loading, setLoading] = useState(true);
@@ -71,7 +85,7 @@ export default function GroupManager({ api, countKey, itemsHref, t }: GroupManag
     setEditing("new");
   }
   function openEdit(c: Group) {
-    setForm({ name: c.name, description: c.description });
+    setForm({ name: c.name, nameEn: c.nameEn, description: c.description, descriptionEn: c.descriptionEn });
     setFormError("");
     setEditing(c);
   }
@@ -91,9 +105,13 @@ export default function GroupManager({ api, countKey, itemsHref, t }: GroupManag
     e.preventDefault();
     const name = form.name.trim();
     if (!name) return setFormError(`กรุณากรอกชื่อ${t.group}`);
-    if (name.length > 60) return setFormError("ชื่อกลุ่มยาวเกิน 60 ตัวอักษร");
-    if (form.description.trim().length > 300) return setFormError("คำอธิบายยาวเกิน 300 ตัวอักษร");
-    const check = { data: { name, description: form.description.trim() } };
+    const nameEn = form.nameEn.trim();
+    const description = form.description.trim();
+    const descriptionEn = form.descriptionEn.trim();
+    if (name.length > 60 || nameEn.length > 60) return setFormError("ชื่อกลุ่มยาวเกิน 60 ตัวอักษร");
+    if (description.length > 300 || descriptionEn.length > 300)
+      return setFormError("คำอธิบายยาวเกิน 300 ตัวอักษร");
+    const check = { data: { name, nameEn, description, descriptionEn } };
     setSaving(true);
     try {
       const isNew = editing === "new";
@@ -184,7 +202,14 @@ export default function GroupManager({ api, countKey, itemsHref, t }: GroupManag
               {list.map((c) => (
                 <tr key={c.id}>
                   <td className="px-4 py-3">
-                    <p className="font-medium">{c.name}</p>
+                    <p className="font-medium">
+                      {c.name}
+                      {c.nameEn ? (
+                        <span className="font-normal text-[#5b6b78]"> · {c.nameEn}</span>
+                      ) : (
+                        <span className="text-sm font-normal text-[#7a5300]"> · ยังไม่มีภาษาอังกฤษ</span>
+                      )}
+                    </p>
                     {c.description && <p className="text-sm text-[#5b6b78]">{c.description}</p>}
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums">{c.count.toLocaleString("th-TH")}</td>
@@ -224,7 +249,7 @@ export default function GroupManager({ api, countKey, itemsHref, t }: GroupManag
             role="dialog"
             aria-modal="true"
             aria-labelledby="cat-title"
-            className={`${plex.className} relative w-full max-w-lg rounded-lg bg-white text-[#15222c]`}
+            className={`${plex.className} relative w-full max-w-2xl rounded-lg bg-white text-[#15222c]`}
           >
             <div className="border-b border-[#d5dce1] px-6 py-4">
               <h2 id="cat-title" className="text-xl font-semibold">
@@ -237,31 +262,61 @@ export default function GroupManager({ api, countKey, itemsHref, t }: GroupManag
                   {formError}
                 </div>
               )}
-              <div className="flex flex-col">
-                <label htmlFor="c-name" className="mb-1.5 text-sm font-medium">ชื่อกลุ่ม</label>
-                <input
-                  id="c-name"
-                  ref={nameRef}
-                  className={inputCls}
-                  value={form.name}
-                  onChange={(e) => {
-                    setForm({ ...form, name: e.target.value });
-                    setFormError("");
-                  }}
-                />
-              </div>
-              <div className="flex flex-col">
-                <label htmlFor="c-desc" className="mb-1.5 text-sm font-medium">คำอธิบาย (ไม่บังคับ)</label>
-                <textarea
-                  id="c-desc"
-                  rows={3}
-                  className={`${inputCls} h-auto py-2.5`}
-                  value={form.description}
-                  onChange={(e) => {
-                    setForm({ ...form, description: e.target.value });
-                    setFormError("");
-                  }}
-                />
+              <div className="grid gap-5 sm:grid-cols-2">
+                <div className="flex flex-col">
+                  <label htmlFor="c-name" className="mb-1.5 text-sm font-medium">ชื่อกลุ่ม (ไทย)</label>
+                  <input
+                    id="c-name"
+                    ref={nameRef}
+                    className={inputCls}
+                    value={form.name}
+                    onChange={(e) => {
+                      setForm({ ...form, name: e.target.value });
+                      setFormError("");
+                    }}
+                  />
+                </div>
+                <div className="flex flex-col">
+                  <label htmlFor="c-name-en" className="mb-1.5 text-sm font-medium">ชื่อกลุ่ม (English)</label>
+                  <input
+                    id="c-name-en"
+                    lang="en"
+                    className={inputCls}
+                    placeholder="ว่างไว้ = แสดงชื่อภาษาไทย"
+                    value={form.nameEn}
+                    onChange={(e) => {
+                      setForm({ ...form, nameEn: e.target.value });
+                      setFormError("");
+                    }}
+                  />
+                </div>
+                <div className="flex flex-col">
+                  <label htmlFor="c-desc" className="mb-1.5 text-sm font-medium">คำอธิบาย (ไทย, ไม่บังคับ)</label>
+                  <textarea
+                    id="c-desc"
+                    rows={3}
+                    className={`${inputCls} h-auto py-2.5`}
+                    value={form.description}
+                    onChange={(e) => {
+                      setForm({ ...form, description: e.target.value });
+                      setFormError("");
+                    }}
+                  />
+                </div>
+                <div className="flex flex-col">
+                  <label htmlFor="c-desc-en" className="mb-1.5 text-sm font-medium">คำอธิบาย (English)</label>
+                  <textarea
+                    id="c-desc-en"
+                    lang="en"
+                    rows={3}
+                    className={`${inputCls} h-auto py-2.5`}
+                    value={form.descriptionEn}
+                    onChange={(e) => {
+                      setForm({ ...form, descriptionEn: e.target.value });
+                      setFormError("");
+                    }}
+                  />
+                </div>
               </div>
             </div>
             <div className="flex items-center justify-between gap-3 border-t border-[#d5dce1] px-6 py-4">

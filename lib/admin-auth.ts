@@ -1,3 +1,4 @@
+import { sanitizePerms, type Action, type ModuleKey } from "@/lib/permissions";
 import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
@@ -38,4 +39,12 @@ export async function getAdmin() {
 
 export async function isAdmin() {
   return (await getAdmin()) !== null;
+}
+
+// ผู้ดูแลที่ล็อกอินและมีสิทธิ์ action ในเมนู module (null = ไม่มีสิทธิ์)
+export async function getAdminWith(module: ModuleKey, action: Action) {
+  const user = await getAdmin();
+  if (!user) return null;
+  if (user.role === "owner") return user; // เจ้าของระบบทำได้ทุกอย่าง
+  return sanitizePerms(user.permissions)[module]?.includes(action) ? user : null;
 }

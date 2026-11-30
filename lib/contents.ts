@@ -1,5 +1,5 @@
 // ชนิดข้อมูลและการตรวจสอบเนื้อหา/กลุ่มเนื้อหา ใช้ร่วมกันทั้งหน้าเว็บ (client) และ API (server)
-import { MAX_IMAGE_BYTES } from "./products";
+import { MAX_IMAGE_BYTES, parseGroupInput, type GroupInput } from "./products";
 
 export type ContentStatus = "draft" | "published";
 
@@ -10,10 +10,13 @@ export const CONTENT_STATUS: Record<ContentStatus, { label: string; cls: string 
 
 export type Content = {
   id: string;
-  title: string;
-  slug: string;
+  title: string; // ภาษาไทย
+  titleEn: string; // ภาษาอังกฤษ ("" = ยังไม่แปล)
+  slug: string; // ใช้ร่วมกันทั้ง 2 ภาษา เช่น /th/blog/<slug>, /en/blog/<slug>
   excerpt: string;
+  excerptEn: string;
   body: string;
+  bodyEn: string;
   coverUrl: string;
   status: ContentStatus;
   publishedAt: string | null;
@@ -25,7 +28,9 @@ export type Content = {
 export type ContentCategory = {
   id: string;
   name: string;
+  nameEn: string;
   description: string;
+  descriptionEn: string;
   createdAt: string;
 };
 
@@ -33,7 +38,7 @@ export type ContentCategoryWithCount = ContentCategory & { contentCount: number 
 
 export type ContentInput = Pick<
   Content,
-  "title" | "slug" | "excerpt" | "body" | "coverUrl" | "status" | "categoryId"
+  "title" | "titleEn" | "slug" | "excerpt" | "excerptEn" | "body" | "bodyEn" | "coverUrl" | "status" | "categoryId"
 >;
 
 type Result<T> = { ok: true; data: T } | { ok: false; message: string };
@@ -57,6 +62,9 @@ export function parseContentInput(body: Record<string, unknown>): Result<Content
   const slug = slugRaw ? slugRaw.toLowerCase() : slugify(title);
   const excerpt = String(body.excerpt ?? "").trim();
   const text = String(body.body ?? "");
+  const titleEn = String(body.titleEn ?? "").trim();
+  const excerptEn = String(body.excerptEn ?? "").trim();
+  const textEn = String(body.bodyEn ?? "");
   const coverUrl = String(body.coverUrl ?? "").trim();
   const status: ContentStatus = body.status === "published" ? "published" : "draft";
   const categoryId =
@@ -64,6 +72,17 @@ export function parseContentInput(body: Record<string, unknown>): Result<Content
 
   if (!title) return { ok: false, message: "กรุณากรอกหัวข้อ" };
   if (title.length > 200) return { ok: false, message: "หัวข้อยาวเกิน 200 ตัวอักษร" };
+  if (titleEn.length > 200) return { ok: false, message: "หัวข้อ (English) ยาวเกิน 200 ตัวอักษร" };
+  if (excerptEn.length > 300) return { ok: false, message: "คำโปรย (English) ยาวเกิน 300 ตัวอักษร" };
+  if (textEn.length > 100_000) return { ok: false, message: "เนื้อหา (English) ยาวเกิน 100,000 ตัวอักษร" };
+  // เผยแพร่ฉบับอังกฤษต้องครบทั้งหัวข้อและเนื้อหา (หรือว่างทั้งคู่ = ใช้ฉบับไทย)
+  if (status === "published" && Boolean(titleEn) !== Boolean(textEn.trim()))
+    return {
+      ok: false,
+      message: titleEn
+        ? "กรุณาเขียนเนื้อหาภาษาอังกฤษให้ครบ หรือลบหัวข้อภาษาอังกฤษออกก่อนเผยแพร่"
+        : "กรุณากรอกหัวข้อภาษาอังกฤษ (มีเนื้อหาภาษาอังกฤษแล้ว)",
+    };
   if (!slug || slug.length > 80 || !SLUG.test(slug))
     return {
       ok: false,
@@ -78,16 +97,14 @@ export function parseContentInput(body: Record<string, unknown>): Result<Content
   if (coverUrl.startsWith("data:") && coverUrl.length > MAX_IMAGE_BYTES * 1.37 + 100)
     return { ok: false, message: "รูปปกต้องไม่เกิน 1 MB" };
 
-  return { ok: true, data: { title, slug, excerpt, body: text, coverUrl, status, categoryId } };
+  return {
+    ok: true,
+    data: { title, titleEn, slug, excerpt, excerptEn, body: text, bodyEn: textEn, coverUrl, status, categoryId },
+  };
 }
 
 export function parseContentCategoryInput(
   body: Record<string, unknown>
-): Result<Pick<ContentCategory, "name" | "description">> {
-  const name = String(body.name ?? "").trim();
-  const description = String(body.description ?? "").trim();
-  if (!name) return { ok: false, message: "กรุณากรอกชื่อกลุ่มเนื้อหา" };
-  if (name.length > 60) return { ok: false, message: "ชื่อกลุ่มยาวเกิน 60 ตัวอักษร" };
-  if (description.length > 300) return { ok: false, message: "คำอธิบายยาวเกิน 300 ตัวอักษร" };
-  return { ok: true, data: { name, description } };
+): Result<GroupInput> {
+  return parseGroupInput(body, "กลุ่มเนื้อหา");
 }
