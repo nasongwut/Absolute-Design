@@ -1,26 +1,30 @@
 @import "tailwindcss";
 
+/* หลังบ้าน: โทนสีเดียวกับเว็บไซต์ (ใช้ใน class ได้ เช่น bg-brand, text-brand-ink) */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #eef5f5;
+  --foreground: #10292b;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-brand: #008080;
+  --color-brand-dark: #006666;
+  --color-brand-deep: #064f4f;
+  --color-brand-soft: #e0f2f2;
+  --color-accent: #ffd866;
+  --color-brand-ink: #10292b;
+  --color-brand-muted: #53696b;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+}
+
+/* แถบเลื่อนบาง ๆ ในเมนูด้านข้าง */
+.admin-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.2) transparent;
 }

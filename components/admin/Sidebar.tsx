@@ -30,6 +30,7 @@ const icons = {
   menu: "M4 7h16M4 12h16M4 17h16",
   close: "M6 6l12 12M18 6 6 18",
   chevron: "M6 9l6 6 6-6",
+  external: "M14 4h6v6M20 4l-9 9M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10",
 } as const;
 
 function Icon({ name, className = "h-5 w-5" }: { name: keyof typeof icons; className?: string }) {
@@ -144,22 +145,36 @@ function NavContent({ pathname, onLogout, loggingOut }: {
     setOpenKeys((k) => (k.includes(key) ? k.filter((x) => x !== key) : [...k, key]));
 
   const linkBase =
-    "flex h-11 items-center gap-3 rounded-md px-3 text-[0.95rem] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70";
-  const idle = "text-[#c5d3dc] hover:bg-white/10 hover:text-white";
-  const on = "bg-white font-semibold text-[#0f2a3a]";
+    "relative flex h-11 items-center gap-3 rounded-xl px-3 text-[0.95rem] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd866]";
+  const idle = "text-[#cfe6e6] hover:bg-white/10 hover:text-white";
+  // เมนูที่เปิดอยู่: พื้นขาว ตัวอักษร teal และขีดเหลืองด้านซ้าย (สีเดียวกับเว็บไซต์)
+  const on =
+    "bg-white font-semibold text-[#064f4f] shadow-[0_6px_16px_-8px_rgba(0,0,0,0.45)] before:absolute before:-left-3 before:top-2 before:bottom-2 before:w-1 before:rounded-r-full before:bg-[#ffd866]";
 
   return (
     <div className="flex h-full flex-col">
-      <div className="px-6 pb-6 pt-7">
-        <p className="text-xl font-semibold leading-tight text-white">ระบบจัดการ</p>
-        <p className="text-xl font-semibold leading-tight text-[#7f9aab]">หลังบ้าน</p>
+      <div className="px-5 pb-5 pt-6">
+        <Link
+          href="/ab-admin/overview"
+          className="flex items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd866]"
+        >
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white p-1 shadow-md">
+            {/* eslint-disable-next-line @next/next/no-img-element -- โลโก้บริษัท */}
+            <img src="/site/logo-mark.png" alt="" className="h-full w-full object-contain" />
+          </span>
+          <span className="min-w-0 leading-tight">
+            <span className="block truncate text-[0.95rem] font-semibold tracking-wide text-white">Absolute Design</span>
+            <span className="block text-xs text-[#8cc5c5]">ระบบจัดการหลังบ้าน</span>
+          </span>
+        </Link>
       </div>
+      <div className="mx-5 mb-4 h-px bg-gradient-to-r from-[#ffd866]/60 via-white/15 to-transparent" aria-hidden="true" />
 
-      <nav aria-label="เมนูผู้ดูแล" className="flex-1 overflow-y-auto px-3">
+      <nav aria-label="เมนูผู้ดูแล" className="admin-scroll flex-1 overflow-y-auto px-3 pb-4">
         {groups.map((g, i) => (
           <div key={i} className={g.title ? "mt-6" : ""}>
             {g.title && (
-              <p className="mb-1.5 px-3 text-sm text-[#7f9aab]">{g.title}</p>
+              <p className="mb-1.5 px-3 text-[0.7rem] font-semibold uppercase tracking-[0.14em] text-[#8cc5c5]">{g.title}</p>
             )}
             <ul className="flex flex-col gap-0.5">
               {g.items.map((item) => {
@@ -189,7 +204,7 @@ function NavContent({ pathname, onLogout, loggingOut }: {
                         />
                       </button>
                       {open && (
-                        <ul id={panelId} className="ml-[1.4rem] mt-0.5 flex flex-col gap-0.5 border-l border-white/15 pl-3">
+                        <ul id={panelId} className="ml-[1.4rem] mt-1 mb-1 flex flex-col gap-0.5 border-l border-white/15 pl-3">
                           {item.children.map((c) => {
                             const active = c.href === current;
                             return (
@@ -197,8 +212,8 @@ function NavContent({ pathname, onLogout, loggingOut }: {
                                 <Link
                                   href={c.href}
                                   aria-current={active ? "page" : undefined}
-                                  className={`flex h-10 items-center rounded-md px-3 text-[0.92rem] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
-                                    active ? on : idle
+                                  className={`relative flex h-10 items-center rounded-xl px-3 text-[0.9rem] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd866] ${
+                                    active ? on.replace("before:-left-3", "before:-left-[0.8rem]") : idle
                                   }`}
                                 >
                                   {c.label}
@@ -232,12 +247,21 @@ function NavContent({ pathname, onLogout, loggingOut }: {
         ))}
       </nav>
 
-      <div className="border-t border-white/10 p-3">
+      <div className="space-y-1 border-t border-white/10 p-3">
+        <a
+          href="/th"
+          target="_blank"
+          rel="noreferrer"
+          className="flex h-11 w-full items-center gap-3 rounded-xl px-3 text-[0.95rem] text-[#cfe6e6] transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd866]"
+        >
+          <Icon name="external" />
+          ดูหน้าเว็บไซต์
+        </a>
         <button
           type="button"
           onClick={onLogout}
           disabled={loggingOut}
-          className="flex h-11 w-full items-center gap-3 rounded-md px-3 text-[0.95rem] text-[#c5d3dc] hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:opacity-60"
+          className="flex h-11 w-full items-center gap-3 rounded-xl px-3 text-[0.95rem] text-[#cfe6e6] transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd866] disabled:opacity-60"
         >
           <Icon name="logout" />
           {loggingOut ? "กำลังออกจากระบบ..." : "ออกจากระบบ"}
@@ -281,22 +305,24 @@ export default function Sidebar() {
   return (
     <>
       {/* เดสก์ท็อป */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 bg-[#0f2a3a] md:block">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 bg-gradient-to-b from-[#066060] via-[#055353] to-[#043d3d] shadow-[4px_0_24px_-12px_rgba(0,0,0,0.5)] md:block">
         <NavContent pathname={pathname} onLogout={logout} loggingOut={loggingOut} />
       </aside>
 
       {/* มือถือ: แถบบน + ลิ้นชัก */}
-      <header className="sticky top-0 z-30 flex h-14 items-center gap-3 bg-[#0f2a3a] px-3 text-white md:hidden">
+      <header className="sticky top-0 z-30 flex h-14 items-center gap-3 bg-gradient-to-r from-[#066060] to-[#055353] px-3 text-white shadow-md md:hidden">
         <button
           type="button"
           onClick={() => setOpen(true)}
           aria-label="เปิดเมนู"
           aria-expanded={open}
           aria-controls="mobile-nav"
-          className="grid h-10 w-10 place-items-center rounded-md hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+          className="grid h-10 w-10 place-items-center rounded-md hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd866]"
         >
           <Icon name="menu" />
         </button>
+        {/* eslint-disable-next-line @next/next/no-img-element -- โลโก้บริษัท */}
+        <img src="/site/logo-mark.png" alt="" className="h-8 w-8 rounded-lg bg-white p-0.5" />
         <span className="font-semibold">ระบบจัดการหลังบ้าน</span>
       </header>
 
@@ -313,13 +339,13 @@ export default function Sidebar() {
             role="dialog"
             aria-modal="true"
             aria-label="เมนูผู้ดูแล"
-            className="relative h-full w-72 max-w-[85%] bg-[#0f2a3a]"
+            className="relative h-full w-72 max-w-[85%] bg-gradient-to-b from-[#066060] via-[#055353] to-[#043d3d]"
           >
             <button
               type="button"
               onClick={() => setOpen(false)}
               aria-label="ปิดเมนู"
-              className="absolute right-3 top-4 grid h-9 w-9 place-items-center rounded-md text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+              className="absolute right-3 top-4 grid h-9 w-9 place-items-center rounded-md text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd866]"
             >
               <Icon name="close" />
             </button>

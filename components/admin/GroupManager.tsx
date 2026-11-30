@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { IBM_Plex_Sans_Thai } from "next/font/google";
+import { adminFont as plex } from "@/components/admin/font";
 import { SLUG_HINT, slugify } from "@/lib/slug";
 // กลุ่มทั่วไป: ใช้ร่วมกันทั้งกลุ่มสินค้า กลุ่มการให้บริการ และกลุ่มเนื้อหา
 export type Group = {
@@ -23,18 +23,14 @@ export type GroupManagerProps = {
   t: { title: string; group: string; item: string; unit: string };
 };
 
-const plex = IBM_Plex_Sans_Thai({
-  subsets: ["thai", "latin"],
-  weight: ["400", "500", "600"],
-});
 
 const inputCls =
-  "h-11 w-full rounded-md border border-[#c9d2d9] bg-white px-3.5 text-[#15222c] placeholder:text-[#8a98a3] " +
-  "focus-visible:border-[#1d5fbf] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30";
+  "h-11 w-full rounded-lg border border-[#c4d7d7] bg-white px-3.5 text-[#10292b] placeholder:text-[#8aa0a2] " +
+  "focus-visible:border-[#008080] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30";
 
 const btnSecondary =
-  "inline-flex h-9 items-center rounded-md border border-[#c9d2d9] px-3 text-sm font-medium text-[#15222c] hover:bg-[#f7f9fa] " +
-  "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30";
+  "inline-flex h-9 items-center rounded-lg border border-[#c4d7d7] px-3 text-sm font-medium text-[#10292b] hover:bg-[#f3f9f9] " +
+  "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30";
 
 type Form = { name: string; nameEn: string; slug: string; slugTouched: boolean; description: string; descriptionEn: string };
 const blank: Form = { name: "", nameEn: "", slug: "", slugTouched: false, description: "", descriptionEn: "" };
@@ -166,19 +162,19 @@ export default function GroupManager({ api, countKey, itemsHref, publicPath, t }
   const total = list.reduce((a, c) => a + c.count, 0);
 
   return (
-    <main className={`${plex.className} min-h-dvh text-[#15222c]`}>
+    <main className={`${plex.className} min-h-dvh text-[#10292b]`}>
       <div className="mx-auto max-w-6xl px-5 pb-16 pt-8 md:px-8 md:pt-10">
         <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-3xl font-semibold">{t.title}</h1>
-            <p className="mt-2 text-[#5b6b78]">
+            <p className="mt-2 text-[#53696b]">
               {loading ? "กำลังโหลด..." : `ทั้งหมด ${list.length} กลุ่ม มี${t.item}อยู่ในกลุ่ม ${total} ${t.unit}`}
             </p>
           </div>
           <button
             type="button"
             onClick={openNew}
-            className="h-11 rounded-md bg-[#1d5fbf] px-5 font-semibold text-white hover:bg-[#174d9c] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/40"
+            className="h-11 rounded-lg bg-[#008080] px-5 font-semibold text-white hover:bg-[#006666] shadow-[0_6px_16px_-8px_rgba(0,128,128,0.7)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/40"
           >
             เพิ่ม{t.group}
           </button>
@@ -187,7 +183,7 @@ export default function GroupManager({ api, countKey, itemsHref, publicPath, t }
         {notice && (
           <div
             role="status"
-            className={`mb-4 rounded-md border px-3.5 py-3 text-sm ${
+            className={`mb-4 rounded-lg border px-3.5 py-3 text-sm ${
               notice.ok
                 ? "border-[#b9e2c8] bg-[#ddf3e5] text-[#1b6e3c]"
                 : "border-[#f2b8b5] bg-[#fdecea] text-[#b3261e]"
@@ -197,29 +193,29 @@ export default function GroupManager({ api, countKey, itemsHref, publicPath, t }
           </div>
         )}
 
-        <div className="overflow-x-auto rounded-lg border border-[#d5dce1] bg-white">
+        <div className="overflow-x-auto rounded-2xl border border-[#d4e3e3] bg-white shadow-[0_1px_3px_rgba(16,41,43,0.06)]">
           <table className="w-full min-w-[40rem] text-left">
             <thead>
-              <tr className="border-b border-[#d5dce1] text-sm text-[#5b6b78]">
+              <tr className="border-b border-[#d4e3e3] bg-[#f6fbfb] text-sm text-[#53696b]">
                 <th scope="col" className="px-4 py-3 font-medium">{t.group}</th>
                 <th scope="col" className="px-4 py-3 text-right font-medium">จำนวน{t.item}</th>
                 <th scope="col" className="px-4 py-3"><span className="sr-only">จัดการ</span></th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#e6ebee]">
+            <tbody className="divide-y divide-[#e3eded]">
               {list.map((c) => (
                 <tr key={c.id}>
                   <td className="px-4 py-3">
                     <p className="font-medium">
                       {c.name}
                       {c.nameEn ? (
-                        <span className="font-normal text-[#5b6b78]"> · {c.nameEn}</span>
+                        <span className="font-normal text-[#53696b]"> · {c.nameEn}</span>
                       ) : (
                         <span className="text-sm font-normal text-[#7a5300]"> · ยังไม่มีภาษาอังกฤษ</span>
                       )}
                     </p>
-                    {c.description && <p className="text-sm text-[#5b6b78]">{c.description}</p>}
-                    <p className="text-sm text-[#5b6b78]">/{c.slug}</p>
+                    {c.description && <p className="text-sm text-[#53696b]">{c.description}</p>}
+                    <p className="text-sm text-[#53696b]">/{c.slug}</p>
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums">{c.count.toLocaleString("th-TH")}</td>
                   <td className="px-4 py-3">
@@ -241,9 +237,9 @@ export default function GroupManager({ api, countKey, itemsHref, publicPath, t }
               ))}
               {!loading && list.length === 0 && (
                 <tr>
-                  <td colSpan={3} className="px-4 py-12 text-center text-[#5b6b78]">
+                  <td colSpan={3} className="px-4 py-12 text-center text-[#53696b]">
                     <p>ยังไม่มี{t.group}</p>
-                    <button type="button" onClick={openNew} className="mt-2 text-sm font-medium text-[#1d5fbf] hover:underline">
+                    <button type="button" onClick={openNew} className="mt-2 text-sm font-medium text-[#008080] hover:underline">
                       เพิ่มกลุ่มแรก
                     </button>
                   </td>
@@ -263,16 +259,16 @@ export default function GroupManager({ api, countKey, itemsHref, publicPath, t }
             role="dialog"
             aria-modal="true"
             aria-labelledby="cat-title"
-            className={`${plex.className} relative w-full max-w-2xl rounded-lg bg-white text-[#15222c]`}
+            className={`${plex.className} relative w-full max-w-2xl rounded-lg bg-white text-[#10292b]`}
           >
-            <div className="border-b border-[#d5dce1] px-6 py-4">
+            <div className="border-b border-[#d4e3e3] px-6 py-4">
               <h2 id="cat-title" className="text-xl font-semibold">
                 {editing === "new" ? `เพิ่ม${t.group}` : `แก้ไข${t.group}`}
               </h2>
             </div>
             <div className="grid gap-5 px-6 py-6">
               {formError && (
-                <div role="alert" className="rounded-md border border-[#f2b8b5] bg-[#fdecea] px-3.5 py-3 text-sm text-[#b3261e]">
+                <div role="alert" className="rounded-lg border border-[#f2b8b5] bg-[#fdecea] px-3.5 py-3 text-sm text-[#b3261e]">
                   {formError}
                 </div>
               )}
@@ -318,7 +314,7 @@ export default function GroupManager({ api, countKey, itemsHref, publicPath, t }
                       setFormError("");
                     }}
                   />
-                  <p id="c-slug-hint" className="mt-1.5 text-sm text-[#5b6b78]">
+                  <p id="c-slug-hint" className="mt-1.5 text-sm text-[#53696b]">
                     {publicPath ? `ลิงก์บนเว็บ: ${publicPath}/${form.slug || "…"} · ` : ""}
                     {SLUG_HINT}
                   </p>
@@ -352,13 +348,13 @@ export default function GroupManager({ api, countKey, itemsHref, publicPath, t }
                 </div>
               </div>
             </div>
-            <div className="flex items-center justify-between gap-3 border-t border-[#d5dce1] px-6 py-4">
+            <div className="flex items-center justify-between gap-3 border-t border-[#d4e3e3] px-6 py-4">
               {editing !== "new" ? (
                 <button
                   type="button"
                   onClick={() => remove(editing)}
                   disabled={saving}
-                  className="h-11 rounded-md px-4 text-[#b3261e] hover:bg-[#fdecea] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#b3261e]/25 disabled:opacity-50"
+                  className="h-11 rounded-lg px-4 text-[#b3261e] hover:bg-[#fdecea] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#b3261e]/25 disabled:opacity-50"
                 >
                   ลบกลุ่ม
                 </button>
@@ -370,14 +366,14 @@ export default function GroupManager({ api, countKey, itemsHref, publicPath, t }
                   type="button"
                   onClick={closeDialog}
                   disabled={saving}
-                  className="h-11 rounded-md border border-[#c9d2d9] px-5 font-medium hover:bg-[#f7f9fa] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30 disabled:opacity-50"
+                  className="h-11 rounded-lg border border-[#c4d7d7] px-5 font-medium hover:bg-[#f3f9f9] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30 disabled:opacity-50"
                 >
                   ยกเลิก
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="h-11 rounded-md bg-[#1d5fbf] px-6 font-semibold text-white hover:bg-[#174d9c] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/40 disabled:cursor-not-allowed disabled:bg-[#9fb4d3]"
+                  className="h-11 rounded-lg bg-[#008080] px-6 font-semibold text-white hover:bg-[#006666] shadow-[0_6px_16px_-8px_rgba(0,128,128,0.7)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/40 disabled:cursor-not-allowed disabled:bg-[#8fc7c7]"
                 >
                   {saving ? "กำลังบันทึก..." : "บันทึก"}
                 </button>

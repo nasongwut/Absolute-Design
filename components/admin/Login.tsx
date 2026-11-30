@@ -2,12 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { IBM_Plex_Sans_Thai } from "next/font/google";
+import { adminFont as plex } from "@/components/admin/font";
 
-const plex = IBM_Plex_Sans_Thai({
-  subsets: ["thai", "latin"],
-  weight: ["400", "500", "600"],
-});
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -45,42 +41,59 @@ export default function AdminLoginPage() {
   }
 
   const inputClass =
-    "h-12 w-full rounded-md border border-[#c9d2d9] bg-white px-3.5 text-[#15222c] " +
-    "focus-visible:border-[#1d5fbf] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30";
+    "h-12 w-full rounded-xl border border-[#c4d7d7] bg-white px-4 text-[#10292b] transition-colors " +
+    "focus-visible:border-[#008080] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30";
 
   return (
     <main
-      className={`${plex.className} grid min-h-dvh grid-rows-[auto_1fr] bg-[#f1f4f6] text-[#15222c] md:grid-cols-[5fr_6fr] md:grid-rows-1`}
+      className={`${plex.className} grid min-h-dvh grid-rows-[auto_1fr] bg-[#eef5f5] text-[#10292b] md:grid-cols-[5fr_6fr] md:grid-rows-1`}
     >
       <aside
         aria-hidden="true"
-        className="flex flex-col justify-end gap-4 bg-[#0f2a3a] p-6 text-[#e8eef2] md:p-12"
+        className="relative flex flex-col justify-between gap-8 overflow-hidden bg-gradient-to-br from-[#008080] via-[#066060] to-[#043d3d] p-6 text-white md:p-12"
       >
-        <p className="m-0 text-3xl font-semibold leading-tight tracking-tight md:text-6xl md:leading-[1.2]">
-          ระบบจัดการ
-          <br />
-          หลังบ้าน
-        </p>
-        <p className="m-0 hidden max-w-[28ch] leading-7 text-[#9fb2bf] md:block">
-          สำหรับผู้ดูแลระบบที่ได้รับอนุญาตเท่านั้น
-        </p>
+        {/* ภาพพื้นหลังจาง ๆ จากหน้าเว็บไซต์ */}
+        {/* eslint-disable-next-line @next/next/no-img-element -- ภาพตกแต่ง */}
+        <img src="/site/img/services-8e94c0c136.jpg" alt="" className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-[0.12] mix-blend-luminosity" />
+        <div className="relative flex items-center gap-3">
+          <span className="grid h-12 w-12 place-items-center rounded-2xl bg-white p-1 shadow-lg">
+            {/* eslint-disable-next-line @next/next/no-img-element -- โลโก้บริษัท */}
+            <img src="/site/logo-mark.png" alt="" className="h-full w-full object-contain" />
+          </span>
+          <span className="leading-tight">
+            <span className="block font-semibold tracking-wide">Absolute Design and Service</span>
+            <span className="block text-sm text-[#b8e3e3]">CNC Machine Specialists</span>
+          </span>
+        </div>
+        <div className="relative">
+          <span className="mb-5 block h-1 w-14 rounded-full bg-[#ffd866]" />
+          <p className="m-0 text-3xl font-semibold leading-tight tracking-tight md:text-5xl md:leading-[1.25]">
+            ระบบจัดการ
+            <br />
+            หลังบ้าน
+          </p>
+          <p className="m-0 mt-4 hidden max-w-[32ch] leading-7 text-[#b8e3e3] md:block">
+            จัดการเนื้อหาเว็บไซต์ สินค้า ผลงาน และข้อความจากลูกค้า ในที่เดียว
+          </p>
+        </div>
+        <p className="relative m-0 hidden text-sm text-[#8cc5c5] md:block">สำหรับผู้ดูแลระบบที่ได้รับอนุญาตเท่านั้น</p>
       </aside>
 
       <section className="grid place-items-center px-5 py-8">
         <form
           onSubmit={onSubmit}
           noValidate
-          className="flex w-full max-w-sm flex-col"
+          className="flex w-full max-w-sm flex-col rounded-3xl border border-[#d4e3e3] bg-white p-7 shadow-[0_24px_60px_-30px_rgba(6,79,79,0.45)] sm:p-9"
         >
-          <h1 className="mb-2 text-3xl font-semibold">เข้าสู่ระบบผู้ดูแล</h1>
-          <p className="mb-7 leading-relaxed text-[#5b6b78]">
+          <h1 className="mb-2 text-2xl font-semibold sm:text-3xl">เข้าสู่ระบบผู้ดูแล</h1>
+          <p className="mb-7 leading-relaxed text-[#53696b]">
             ใช้อีเมลและรหัสผ่านที่ได้รับจากทีมงาน
           </p>
 
           {error && (
             <div
               role="alert"
-              className="mb-4 rounded-md border border-[#f2b8b5] bg-[#fdecea] px-3.5 py-3 text-sm text-[#b3261e]"
+              className="mb-4 rounded-xl border border-[#f2b8b5] bg-[#fdecea] px-3.5 py-3 text-sm text-[#b3261e]"
             >
               {error}
             </div>
@@ -117,7 +130,7 @@ export default function AdminLoginPage() {
               type="button"
               onClick={() => setShowPassword((v) => !v)}
               aria-pressed={showPassword}
-              className="absolute right-1.5 top-1.5 h-9 rounded px-3 text-sm text-[#1d5fbf] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30"
+              className="absolute right-1.5 top-1.5 h-9 rounded-lg px-3 text-sm font-medium text-[#008080] hover:bg-[#e0f2f2] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30"
             >
               {showPassword ? "ซ่อน" : "แสดง"}
             </button>
@@ -126,7 +139,7 @@ export default function AdminLoginPage() {
           <button
             type="submit"
             disabled={loading || !email || !password}
-            className="mt-1 h-12 rounded-md bg-[#1d5fbf] font-semibold text-white hover:bg-[#174d9c] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/40 disabled:cursor-not-allowed disabled:bg-[#9fb4d3]"
+            className="mt-2 h-12 rounded-xl bg-[#008080] font-semibold text-white shadow-[0_8px_20px_-10px_rgba(0,128,128,0.8)] transition-colors hover:bg-[#006666] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/40 disabled:cursor-not-allowed disabled:bg-[#8fc7c7]"
           >
             {loading ? "กำลังเข้าสู่ระบบ..." : "เข้าสู่ระบบ"}
           </button>

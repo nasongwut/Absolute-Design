@@ -2,15 +2,11 @@ import { Suspense } from "react";
 import Link from "next/link";
 import AdminLoading from "../loading";
 import { connection } from "next/server";
-import { IBM_Plex_Sans_Thai } from "next/font/google";
+import { adminFont as plex } from "@/components/admin/font";
 import { prisma } from "@/lib/prisma";
 import { STATUS, type OrderStatus } from "@/lib/orders";
 import { ENQUIRY_STATUS, ENQUIRY_STEPS, type EnquiryStatus } from "@/lib/enquiries";
 
-const plex = IBM_Plex_Sans_Thai({
-  subsets: ["thai", "latin"],
-  weight: ["400", "500", "600"],
-});
 
 type Overview = {
   stats: { label: string; value: string; change: number; note: string }[];
@@ -168,11 +164,33 @@ async function Overview() {
   }).format(new Date());
 
   return (
-    <main className={`${plex.className} min-h-dvh text-[#15222c]`}>
+    <main className={`${plex.className} min-h-dvh text-[#10292b]`}>
       <div className="mx-auto max-w-6xl px-5 pb-16 pt-8 md:px-8 md:pt-10">
-        <header className="mb-8">
-          <h1 className="text-3xl font-semibold">ภาพรวม</h1>
-          <p className="mt-2 text-[#5b6b78]">{today}</p>
+        <header className="relative mb-8 overflow-hidden rounded-3xl bg-gradient-to-br from-[#008080] via-[#066a6a] to-[#064f4f] px-6 py-7 text-white shadow-[0_20px_40px_-24px_rgba(6,79,79,0.8)] md:px-8">
+          <div className="absolute -right-10 -top-16 h-48 w-48 rounded-full bg-[#ffd866]/15 blur-2xl" aria-hidden="true" />
+          <div className="relative flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="text-sm text-[#b8e3e3]">{today}</p>
+              <h1 className="mt-1 text-3xl font-semibold">ภาพรวม</h1>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Link
+                href="/ab-admin/enquiries?status=new"
+                className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#ffd866] px-4 text-sm font-semibold text-[#10292b] shadow-sm transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/50"
+              >
+                ข้อความใหม่
+                <span className="rounded-full bg-[#10292b] px-2 py-0.5 text-xs tabular-nums text-white">{data.enquiries.byStatus.new}</span>
+              </Link>
+              <a
+                href="/th"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex h-10 items-center rounded-xl border border-white/30 bg-white/10 px-4 text-sm font-medium text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/50"
+              >
+                ดูหน้าเว็บไซต์ ↗
+              </a>
+            </div>
+          </div>
         </header>
 
         {/* ข้อความติดต่อจากเว็บไซต์ */}
@@ -183,7 +201,7 @@ async function Overview() {
             </h2>
             <Link
               href="/ab-admin/enquiries"
-              className="text-sm font-medium text-[#1d5fbf] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d5fbf]"
+              className="text-sm font-medium text-[#008080] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#008080]"
             >
               ดูข้อความทั้งหมด ({data.enquiries.total.toLocaleString("th-TH")})
             </Link>
@@ -195,9 +213,9 @@ async function Overview() {
               <li key={s}>
                 <Link
                   href={`/ab-admin/enquiries?status=${s}`}
-                  className="flex h-full flex-col rounded-lg border border-[#d5dce1] bg-white px-3 py-2.5 hover:border-[#1d5fbf] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d5fbf]"
+                  className="flex h-full flex-col rounded-2xl border border-[#d4e3e3] bg-white shadow-[0_1px_3px_rgba(16,41,43,0.06)] px-3 py-2.5 hover:border-[#008080] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#008080]"
                 >
-                  <span className="text-xs text-[#5b6b78]">
+                  <span className="text-xs text-[#53696b]">
                     {s === "cancelled" ? "" : `${i + 1}. `}
                     {ENQUIRY_STATUS[s].label}
                   </span>
@@ -207,33 +225,33 @@ async function Overview() {
             ))}
           </ol>
 
-          <div className="mt-3 overflow-x-auto rounded-lg border border-[#d5dce1] bg-white">
+          <div className="mt-3 overflow-x-auto rounded-2xl border border-[#d4e3e3] bg-white shadow-[0_1px_3px_rgba(16,41,43,0.06)]">
             {data.enquiries.latest.length === 0 ? (
-              <p className="px-4 py-8 text-center text-[#5b6b78]">ยังไม่มีข้อความติดต่อ</p>
+              <p className="px-4 py-8 text-center text-[#53696b]">ยังไม่มีข้อความติดต่อ</p>
             ) : (
               <table className="w-full min-w-[34rem] text-left">
                 <thead>
-                  <tr className="border-b border-[#d5dce1] text-sm text-[#5b6b78]">
+                  <tr className="border-b border-[#d4e3e3] bg-[#f6fbfb] text-sm text-[#53696b]">
                     <th scope="col" className="px-4 py-3 font-medium">ลูกค้า</th>
                     <th scope="col" className="px-4 py-3 font-medium">เรื่อง</th>
                     <th scope="col" className="px-4 py-3 font-medium">ขั้นตอน</th>
                     <th scope="col" className="px-4 py-3 font-medium">เวลา</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#e6ebee]">
+                <tbody className="divide-y divide-[#e3eded]">
                   {data.enquiries.latest.map((e) => (
-                    <tr key={e.id} className="hover:bg-[#f7f9fa]">
+                    <tr key={e.id} className="hover:bg-[#f3f9f9]">
                       <td className="px-4 py-3">
                         <Link href={`/ab-admin/enquiries?id=${e.id}`} className={`hover:underline ${e.status === "new" ? "font-semibold" : ""}`}>
                           {e.name}
                         </Link>
-                        {e.files > 0 && <span className="ml-2 text-sm text-[#5b6b78]">📎 {e.files}</span>}
+                        {e.files > 0 && <span className="ml-2 text-sm text-[#53696b]">📎 {e.files}</span>}
                       </td>
-                      <td className="px-4 py-3 text-sm text-[#5b6b78]">{e.topic || "–"}</td>
+                      <td className="px-4 py-3 text-sm text-[#53696b]">{e.topic || "–"}</td>
                       <td className="px-4 py-3">
                         <span className={`inline-block rounded px-2 py-0.5 text-sm ${ENQUIRY_STATUS[e.status].cls}`}>{ENQUIRY_STATUS[e.status].label}</span>
                       </td>
-                      <td className="px-4 py-3 text-sm text-[#5b6b78]">{e.time}</td>
+                      <td className="px-4 py-3 text-sm text-[#53696b]">{e.time}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -244,27 +262,28 @@ async function Overview() {
 
 
         {/* ตัวเลขหลัก */}
-        <dl className="grid grid-cols-2 overflow-hidden rounded-lg border border-[#d5dce1] bg-white lg:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           {data.stats.map((s, i) => (
             <div
               key={s.label}
-              className={`p-5 ${i % 2 === 1 ? "border-l" : ""} ${
-                i >= 2 ? "border-t lg:border-t-0" : ""
-              } ${i > 0 ? "lg:border-l" : ""} border-[#d5dce1]`}
+              className="relative overflow-hidden rounded-2xl border border-[#d4e3e3] bg-white p-5 shadow-[0_1px_3px_rgba(16,41,43,0.06)]"
             >
-              <dt className="text-sm text-[#5b6b78]">{s.label}</dt>
-              <dd className="mt-2 text-3xl font-semibold tabular-nums">
+              <span
+                className={`absolute inset-x-0 top-0 h-1 ${["bg-[#008080]", "bg-[#2a9d8f]", "bg-[#ffd866]", "bg-[#e07a5f]"][i % 4]}`}
+                aria-hidden="true"
+              />
+              <dt className="text-sm text-[#53696b]">{s.label}</dt>
+              <dd className="mt-2 text-3xl font-semibold tabular-nums text-[#10292b]">
                 {s.value}
               </dd>
-              <p className="mt-2 text-sm text-[#5b6b78]">
+              <p className="mt-2 text-sm text-[#53696b]">
                 {s.change !== 0 && (
                   <span
-                    className={`font-medium ${
-                      s.change > 0 ? "text-[#1b6e3c]" : "text-[#b3261e]"
+                    className={`mr-1 inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
+                      s.change > 0 ? "bg-[#ddf3e5] text-[#1b6e3c]" : "bg-[#fdecea] text-[#b3261e]"
                     }`}
                   >
-                    {s.change > 0 ? "เพิ่มขึ้น" : "ลดลง"}{" "}
-                    {Math.abs(s.change).toLocaleString("th-TH")}%{" "}
+                    {s.change > 0 ? "▲" : "▼"} {Math.abs(s.change).toLocaleString("th-TH")}%
                   </span>
                 )}
                 {s.note}
@@ -280,12 +299,12 @@ async function Overview() {
               <h2 id="sales-h" className="text-lg font-semibold">
                 ยอดขาย 7 วันล่าสุด
               </h2>
-              <p className="text-sm text-[#5b6b78]">
-                รวม <span className="font-medium text-[#15222c]">{baht(total)}</span>
+              <p className="text-sm text-[#53696b]">
+                รวม <span className="font-medium text-[#10292b]">{baht(total)}</span>
               </p>
             </div>
             <ul
-              className="mt-5 flex h-56 items-end gap-2 border-b border-[#9fb0bc] sm:gap-4"
+              className="mt-5 flex h-56 items-end gap-2 border-b border-[#9cbfbf] sm:gap-4"
               aria-label="กราฟแท่งยอดขายรายวัน"
             >
               {data.sales.map((s, i) => {
@@ -295,11 +314,11 @@ async function Overview() {
                     key={i}
                     className="flex h-full flex-1 flex-col justify-end"
                   >
-                    <span className="mb-1.5 text-center text-xs tabular-nums text-[#5b6b78]">
+                    <span className="mb-1.5 text-center text-xs tabular-nums text-[#53696b]">
                       {Math.round(s.value / 1000)}k
                     </span>
                     <div
-                      className={`rounded-t ${last ? "bg-[#1d5fbf]" : "bg-[#b7c9e4]"}`}
+                      className={`rounded-t ${last ? "bg-[#008080]" : "bg-[#b3dede]"}`}
                       style={{ height: `${(s.value / max) * 82}%` }}
                       title={`${s.label} ${baht(s.value)}`}
                     />
@@ -309,7 +328,7 @@ async function Overview() {
             </ul>
             <ul className="mt-2 flex gap-2 sm:gap-4" aria-hidden="true">
               {data.sales.map((s, i) => (
-                <li key={i} className="flex-1 text-center text-sm text-[#5b6b78]">
+                <li key={i} className="flex-1 text-center text-sm text-[#53696b]">
                   {s.label}
                 </li>
               ))}
@@ -321,15 +340,15 @@ async function Overview() {
             <h2 id="todo-h" className="text-lg font-semibold">
               งานที่รอดำเนินการ
             </h2>
-            <ul className="mt-3 divide-y divide-[#d5dce1] border-y border-[#d5dce1]">
+            <ul className="mt-3 divide-y divide-[#d4e3e3] border-y border-[#d4e3e3]">
               {data.todo.map((t) => (
                 <li key={t.label}>
                   <Link
                     href={t.href}
-                    className="flex items-center justify-between gap-4 py-3.5 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d5fbf]"
+                    className="flex items-center justify-between gap-4 py-3.5 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#008080]"
                   >
                     <span>{t.label}</span>
-                    <span className="min-w-8 rounded-full bg-[#0f2a3a] px-2.5 py-0.5 text-center text-sm font-medium tabular-nums text-white">
+                    <span className={`min-w-8 rounded-full px-2.5 py-0.5 text-center text-sm font-semibold tabular-nums ${t.count > 0 ? "bg-[#ffd866] text-[#10292b]" : "bg-[#e3eded] text-[#53696b]"}`}>
                       {t.count}
                     </span>
                   </Link>
@@ -347,15 +366,15 @@ async function Overview() {
             </h2>
             <Link
               href="/ab-admin/orders"
-              className="text-sm font-medium text-[#1d5fbf] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d5fbf]"
+              className="text-sm font-medium text-[#008080] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#008080]"
             >
               ดูคำสั่งซื้อทั้งหมด
             </Link>
           </div>
-          <div className="mt-3 overflow-x-auto rounded-lg border border-[#d5dce1] bg-white">
+          <div className="mt-3 overflow-x-auto rounded-2xl border border-[#d4e3e3] bg-white shadow-[0_1px_3px_rgba(16,41,43,0.06)]">
             <table className="w-full min-w-[34rem] text-left">
               <thead>
-                <tr className="border-b border-[#d5dce1] text-sm text-[#5b6b78]">
+                <tr className="border-b border-[#d4e3e3] bg-[#f6fbfb] text-sm text-[#53696b]">
                   <th scope="col" className="px-4 py-3 font-medium">เลขที่</th>
                   <th scope="col" className="px-4 py-3 font-medium">ลูกค้า</th>
                   <th scope="col" className="px-4 py-3 text-right font-medium">ยอดรวม</th>
@@ -363,7 +382,7 @@ async function Overview() {
                   <th scope="col" className="px-4 py-3 font-medium">เวลา</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#e6ebee]">
+              <tbody className="divide-y divide-[#e3eded]">
                 {data.orders.map((o) => (
                   <tr key={o.id}>
                     <td className="px-4 py-3 font-medium tabular-nums">{o.id}</td>
@@ -376,7 +395,7 @@ async function Overview() {
                         {statusMap[o.status].label}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-sm text-[#5b6b78]">{o.time}</td>
+                    <td className="px-4 py-3 text-sm text-[#53696b]">{o.time}</td>
                   </tr>
                 ))}
               </tbody>

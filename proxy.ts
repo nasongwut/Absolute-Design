@@ -40,5 +40,5 @@ export function proxy(req: NextRequest) {
 
 export const config = {
   // ทุก path ยกเว้น API, หน้าเข้าสู่ระบบ, ไฟล์ของ Next.js และไฟล์ใน public ที่ใช้อยู่
-  matcher: ["/((?!api/|admin-login|media/|_next/|site/|favicon\\.ico).*)"],
+  matcher: ["/((?!api/|admin-login|media/|_next/|site/|favicon\\.ico|sitemap\\.xml|robots\\.txt).*)"],
 };

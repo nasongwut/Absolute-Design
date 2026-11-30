@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { SLUG_HINT, slugify } from "@/lib/slug";
-import { IBM_Plex_Sans_Thai } from "next/font/google";
+import { adminFont as plex } from "@/components/admin/font";
 import {
   AVAILABILITY_LABEL,
   CONDITION_LABEL,
@@ -20,10 +20,6 @@ import {
   type StockState,
 } from "@/lib/products";
 
-const plex = IBM_Plex_Sans_Thai({
-  subsets: ["thai", "latin"],
-  weight: ["400", "500", "600"],
-});
 
 type Form = {
   slug: string;
@@ -110,12 +106,12 @@ const stockBadge: Record<StockState, string> = {
 };
 
 const inputCls =
-  "h-11 w-full rounded-md border border-[#c9d2d9] bg-white px-3.5 text-[#15222c] placeholder:text-[#8a98a3] " +
-  "focus-visible:border-[#1d5fbf] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30";
+  "h-11 w-full rounded-lg border border-[#c4d7d7] bg-white px-3.5 text-[#10292b] placeholder:text-[#8aa0a2] " +
+  "focus-visible:border-[#008080] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30";
 
 const btnSecondary =
-  "h-9 rounded-md border border-[#c9d2d9] px-3 text-sm font-medium text-[#15222c] hover:bg-[#f7f9fa] " +
-  "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30";
+  "h-9 rounded-lg border border-[#c4d7d7] px-3 text-sm font-medium text-[#10292b] hover:bg-[#f3f9f9] " +
+  "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30";
 
 async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url);
@@ -126,11 +122,11 @@ async function getJson<T>(url: string): Promise<T> {
 function Thumb({ src, name }: { src: string; name: string }) {
   return src ? (
     // eslint-disable-next-line @next/next/no-img-element -- รูปอาจเป็น data URL หรือโดเมนใดก็ได้
-    <img src={src} alt="" className="h-11 w-11 shrink-0 rounded-md border border-[#e6ebee] object-cover" />
+    <img src={src} alt="" className="h-11 w-11 shrink-0 rounded-lg border border-[#e3eded] object-cover" />
   ) : (
     <span
       aria-hidden="true"
-      className="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-[#dfe7ee] font-semibold text-[#0f2a3a]"
+      className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-[#dcebeb] font-semibold text-[#064f4f]"
     >
       {name.trim().charAt(0)}
     </span>
@@ -393,12 +389,12 @@ export default function ProductsManager() {
   }
 
   return (
-    <main className={`${plex.className} min-h-dvh text-[#15222c]`}>
+    <main className={`${plex.className} min-h-dvh text-[#10292b]`}>
       <div className="mx-auto max-w-6xl px-5 pb-16 pt-8 md:px-8 md:pt-10">
         <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-3xl font-semibold">รายการสินค้า</h1>
-            <p className="mt-2 text-[#5b6b78]">
+            <p className="mt-2 text-[#53696b]">
               {loading
                 ? "กำลังโหลด..."
                 : `สินค้าทั้งหมด ${products.length} รายการ ใกล้หมด ${counts.low} หมดสต็อก ${counts.out} ปิดการขาย ${counts.hidden}`}
@@ -407,14 +403,14 @@ export default function ProductsManager() {
           <div className="flex gap-2">
             <Link
               href="/ab-admin/products/categories"
-              className="inline-flex h-11 items-center rounded-md border border-[#c9d2d9] bg-white px-4 font-medium hover:bg-[#f7f9fa] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30"
+              className="inline-flex h-11 items-center rounded-lg border border-[#c4d7d7] bg-white px-4 font-medium hover:bg-[#f3f9f9] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30"
             >
               จัดกลุ่มสินค้า
             </Link>
             <button
               type="button"
               onClick={openNew}
-              className="h-11 rounded-md bg-[#1d5fbf] px-5 font-semibold text-white hover:bg-[#174d9c] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/40"
+              className="h-11 rounded-lg bg-[#008080] px-5 font-semibold text-white hover:bg-[#006666] shadow-[0_6px_16px_-8px_rgba(0,128,128,0.7)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/40"
             >
               เพิ่มสินค้า
             </button>
@@ -424,7 +420,7 @@ export default function ProductsManager() {
         {notice && (
           <div
             role="status"
-            className={`mb-4 rounded-md border px-3.5 py-3 text-sm ${
+            className={`mb-4 rounded-lg border px-3.5 py-3 text-sm ${
               notice.ok
                 ? "border-[#b9e2c8] bg-[#ddf3e5] text-[#1b6e3c]"
                 : "border-[#f2b8b5] bg-[#fdecea] text-[#b3261e]"
@@ -482,10 +478,10 @@ export default function ProductsManager() {
         </div>
 
         {/* ตารางสินค้า */}
-        <div className="overflow-x-auto rounded-lg border border-[#d5dce1] bg-white">
+        <div className="overflow-x-auto rounded-2xl border border-[#d4e3e3] bg-white shadow-[0_1px_3px_rgba(16,41,43,0.06)]">
           <table className="w-full min-w-[52rem] text-left">
             <thead>
-              <tr className="border-b border-[#d5dce1] text-sm text-[#5b6b78]">
+              <tr className="border-b border-[#d4e3e3] bg-[#f6fbfb] text-sm text-[#53696b]">
                 <th scope="col" className="px-4 py-3 font-medium">สินค้า</th>
                 <th scope="col" className="px-4 py-3 font-medium">กลุ่ม</th>
                 <th scope="col" className="px-4 py-3 text-right font-medium">ราคา</th>
@@ -494,17 +490,17 @@ export default function ProductsManager() {
                 <th scope="col" className="px-4 py-3"><span className="sr-only">จัดการ</span></th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#e6ebee]">
+            <tbody className="divide-y divide-[#e3eded]">
               {filtered.map((p) => {
                 const st = stockState(p);
                 return (
-                  <tr key={p.id} className={p.isActive ? "" : "text-[#6f7e8a]"}>
+                  <tr key={p.id} className={p.isActive ? "" : "text-[#667c7e]"}>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         <Thumb src={p.imageUrl} name={p.name} />
                         <div className="min-w-0">
-                          <p className={`truncate font-medium ${p.isActive ? "text-[#15222c]" : ""}`}>{p.name}</p>
-                          <p className="truncate text-sm text-[#5b6b78]">
+                          <p className={`truncate font-medium ${p.isActive ? "text-[#10292b]" : ""}`}>{p.name}</p>
+                          <p className="truncate text-sm text-[#53696b]">
                           {p.sku}
                           {!p.nameEn && <span className="text-[#7a5300]"> · ยังไม่มีภาษาอังกฤษ</span>}
                         </p>
@@ -512,7 +508,7 @@ export default function ProductsManager() {
                       </div>
                     </td>
                     <td className="px-4 py-3 text-sm">
-                      {p.categoryId ? catName.get(p.categoryId) ?? "–" : <span className="text-[#8a98a3]">ไม่มีกลุ่ม</span>}
+                      {p.categoryId ? catName.get(p.categoryId) ?? "–" : <span className="text-[#8aa0a2]">ไม่มีกลุ่ม</span>}
                     </td>
                     <td className="px-4 py-3 text-right tabular-nums">{baht(p.price)}</td>
                     <td className="px-4 py-3 text-right">
@@ -531,12 +527,12 @@ export default function ProductsManager() {
                           aria-label={`เปิดขาย ${p.name}`}
                           checked={p.isActive}
                           onChange={() => toggleActive(p)}
-                          className="h-5 w-5 accent-[#1d5fbf]"
+                          className="h-5 w-5 accent-[#008080]"
                         />
                         {p.isActive ? "เปิด" : "ปิด"}
                       </label>
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
                       {p.isActive && (
                         <a href={`/th/products/${p.slug}`} target="_blank" rel="noreferrer" className={`${btnSecondary} inline-flex items-center mr-2`} aria-label={`ดูบนเว็บ: ${p.name}`}>
                           ดู ↗
@@ -551,14 +547,14 @@ export default function ProductsManager() {
               })}
               {!loading && filtered.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-12 text-center text-[#5b6b78]">
+                  <td colSpan={6} className="px-4 py-12 text-center text-[#53696b]">
                     <p>{filtering ? "ไม่พบสินค้าที่ตรงกับตัวกรอง" : "ยังไม่มีสินค้า"}</p>
                     {filtering ? (
-                      <button type="button" onClick={clearFilters} className="mt-2 text-sm font-medium text-[#1d5fbf] hover:underline">
+                      <button type="button" onClick={clearFilters} className="mt-2 text-sm font-medium text-[#008080] hover:underline">
                         ล้างตัวกรอง
                       </button>
                     ) : (
-                      <button type="button" onClick={openNew} className="mt-2 text-sm font-medium text-[#1d5fbf] hover:underline">
+                      <button type="button" onClick={openNew} className="mt-2 text-sm font-medium text-[#008080] hover:underline">
                         เพิ่มสินค้าชิ้นแรก
                       </button>
                     )}
@@ -569,9 +565,9 @@ export default function ProductsManager() {
           </table>
         </div>
         {!loading && filtering && filtered.length > 0 && (
-          <p className="mt-3 text-sm text-[#5b6b78]">
+          <p className="mt-3 text-sm text-[#53696b]">
             แสดง {filtered.length} จาก {products.length} รายการ ·{" "}
-            <button type="button" onClick={clearFilters} className="font-medium text-[#1d5fbf] hover:underline">
+            <button type="button" onClick={clearFilters} className="font-medium text-[#008080] hover:underline">
               ล้างตัวกรอง
             </button>
           </p>
@@ -588,16 +584,16 @@ export default function ProductsManager() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="drawer-title"
-            className={`${plex.className} absolute inset-y-0 right-0 flex w-full max-w-2xl flex-col bg-white text-[#15222c]`}
+            className={`${plex.className} absolute inset-y-0 right-0 flex w-full max-w-2xl flex-col bg-white text-[#10292b]`}
           >
-            <div className="flex items-center justify-between border-b border-[#d5dce1] px-6 py-4">
+            <div className="flex items-center justify-between border-b border-[#d4e3e3] px-6 py-4">
               <h2 id="drawer-title" className="text-xl font-semibold">
                 {editing === "new" ? "เพิ่มสินค้า" : "แก้ไขสินค้า"}
               </h2>
               <button
                 type="button"
                 onClick={closeDrawer}
-                className="h-9 rounded-md px-3 text-sm text-[#5b6b78] hover:bg-[#f1f4f6] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30"
+                className="h-9 rounded-lg px-3 text-sm text-[#53696b] hover:bg-[#eef5f5] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30"
               >
                 ปิด
               </button>
@@ -605,7 +601,7 @@ export default function ProductsManager() {
 
             <div className="flex-1 overflow-y-auto px-6 py-6">
               {formError && (
-                <div role="alert" className="mb-5 rounded-md border border-[#f2b8b5] bg-[#fdecea] px-3.5 py-3 text-sm text-[#b3261e]">
+                <div role="alert" className="mb-5 rounded-lg border border-[#f2b8b5] bg-[#fdecea] px-3.5 py-3 text-sm text-[#b3261e]">
                   {formError}
                 </div>
               )}
@@ -636,13 +632,14 @@ export default function ProductsManager() {
                     onChange={(e) => set("sku", e.target.value)}
                   />
                 </div>
-                <div className="flex flex-col sm:col-span-2">
+                <div className="flex flex-col">
                   <label htmlFor="p-slug" className="mb-1.5 text-sm font-medium">ลิงก์ (slug)</label>
                   <input
                     id="p-slug"
                     lang="en"
                     className={inputCls}
                     placeholder="สร้างจากชื่ออัตโนมัติ"
+                    title={SLUG_HINT}
                     value={form.slug}
                     aria-describedby="p-slug-hint"
                     onChange={(e) => {
@@ -650,8 +647,9 @@ export default function ProductsManager() {
                       setFormError("");
                     }}
                   />
-                  <p id="p-slug-hint" className="mt-1.5 text-sm text-[#5b6b78]">
-                    ลิงก์บนเว็บ: /th/products/{form.slug || "…"} · {SLUG_HINT}
+                  <p id="p-slug-hint" className="mt-1.5 text-sm text-[#53696b]">
+                    /th/products/{form.slug || "…"}
+                    <span className="sr-only"> · {SLUG_HINT}</span>
                   </p>
                 </div>
                 <div className="flex flex-col">
@@ -704,7 +702,7 @@ export default function ProductsManager() {
                     onChange={(e) => set("lowStockAt", e.target.value)}
                     aria-describedby="p-low-hint"
                   />
-                  <p id="p-low-hint" className="mt-1.5 text-sm text-[#5b6b78]">ชิ้นหรือน้อยกว่า</p>
+                  <p id="p-low-hint" className="mt-1.5 text-sm text-[#53696b]">ชิ้นหรือน้อยกว่า</p>
                 </div>
                 <div className="flex flex-col justify-center">
                   <label className="inline-flex cursor-pointer items-center gap-3 sm:mt-6">
@@ -713,7 +711,7 @@ export default function ProductsManager() {
                       role="switch"
                       checked={form.isActive}
                       onChange={(e) => set("isActive", e.target.checked)}
-                      className="h-5 w-5 accent-[#1d5fbf]"
+                      className="h-5 w-5 accent-[#008080]"
                     />
                     <span className="text-sm font-medium">เปิดขายสินค้านี้</span>
                   </label>
@@ -741,14 +739,14 @@ export default function ProductsManager() {
                 </div>
               </div>
 
-              <div className="mt-8 border-t border-[#d5dce1] pt-6">
+              <div className="mt-8 border-t border-[#d4e3e3] pt-6">
                 <h3 className="mb-3 text-sm font-medium">รูปสินค้า</h3>
                 <div className="flex flex-wrap items-start gap-4">
                   {form.imageUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element -- พรีวิวรูปที่เลือก
-                    <img src={form.imageUrl} alt="ตัวอย่างรูปสินค้า" className="h-28 w-28 rounded-lg border border-[#d5dce1] object-cover" />
+                    <img src={form.imageUrl} alt="ตัวอย่างรูปสินค้า" className="h-28 w-28 rounded-lg border border-[#d4e3e3] object-cover" />
                   ) : (
-                    <div className="grid h-28 w-28 place-items-center rounded-lg border border-dashed border-[#c9d2d9] text-sm text-[#8a98a3]">
+                    <div className="grid h-28 w-28 place-items-center rounded-lg border border-dashed border-[#c4d7d7] text-sm text-[#8aa0a2]">
                       ไม่มีรูป
                     </div>
                   )}
@@ -764,7 +762,7 @@ export default function ProductsManager() {
                         </button>
                       )}
                     </div>
-                    <label htmlFor="p-img" className="text-sm text-[#5b6b78]">หรือวางลิงก์รูป</label>
+                    <label htmlFor="p-img" className="text-sm text-[#53696b]">หรือวางลิงก์รูป</label>
                     <input
                       id="p-img"
                       type="text"
@@ -773,30 +771,30 @@ export default function ProductsManager() {
                       value={form.imageUrl.startsWith("data:") ? "" : form.imageUrl}
                       onChange={(e) => set("imageUrl", e.target.value)}
                     />
-                    <p className="text-sm text-[#5b6b78]">PNG, JPG หรือ WebP ไม่เกิน 8 MB</p>
+                    <p className="text-sm text-[#53696b]">PNG, JPG หรือ WebP ไม่เกิน 8 MB</p>
                   </div>
                 </div>
               </div>
 
               {/* ───── รูปเพิ่มเติม ───── */}
-              <div className="mt-8 border-t border-[#d5dce1] pt-6">
+              <div className="mt-8 border-t border-[#d4e3e3] pt-6">
                 <h3 className="mb-1 text-sm font-medium">รูปเพิ่มเติม (แสดงในหน้าต่างรายละเอียดบนเว็บ)</h3>
-                <p className="mb-3 text-sm text-[#5b6b78]">ได้สูงสุด {MAX_GALLERY} รูป · ใช้ลูกศรเพื่อเรียงลำดับ</p>
+                <p className="mb-3 text-sm text-[#53696b]">ได้สูงสุด {MAX_GALLERY} รูป · ใช้ลูกศรเพื่อเรียงลำดับ</p>
                 <ul className="flex flex-wrap gap-3">
                   {form.gallery.map((src, i) => (
                     <li key={src + i} className="w-28">
                       {/* eslint-disable-next-line @next/next/no-img-element -- พรีวิวรูป */}
-                      <img src={src} alt={`รูปเพิ่มเติม ${i + 1}`} className="h-28 w-28 rounded-lg border border-[#d5dce1] object-cover" />
+                      <img src={src} alt={`รูปเพิ่มเติม ${i + 1}`} className="h-28 w-28 rounded-lg border border-[#d4e3e3] object-cover" />
                       <div className="mt-1 flex justify-between">
-                        <button type="button" className="h-8 w-8 rounded text-sm hover:bg-[#f1f4f6] disabled:opacity-30" aria-label="เลื่อนไปก่อนหน้า" disabled={i === 0} onClick={() => moveGallery(i, -1)}>←</button>
+                        <button type="button" className="h-8 w-8 rounded text-sm hover:bg-[#eef5f5] disabled:opacity-30" aria-label="เลื่อนไปก่อนหน้า" disabled={i === 0} onClick={() => moveGallery(i, -1)}>←</button>
                         <button type="button" className="h-8 rounded px-2 text-sm text-[#b3261e] hover:bg-[#fdecea]" onClick={() => setForm((x) => ({ ...x, gallery: x.gallery.filter((_, j) => j !== i) }))}>ลบ</button>
-                        <button type="button" className="h-8 w-8 rounded text-sm hover:bg-[#f1f4f6] disabled:opacity-30" aria-label="เลื่อนไปถัดไป" disabled={i === form.gallery.length - 1} onClick={() => moveGallery(i, 1)}>→</button>
+                        <button type="button" className="h-8 w-8 rounded text-sm hover:bg-[#eef5f5] disabled:opacity-30" aria-label="เลื่อนไปถัดไป" disabled={i === form.gallery.length - 1} onClick={() => moveGallery(i, 1)}>→</button>
                       </div>
                     </li>
                   ))}
                   {form.gallery.length < MAX_GALLERY && (
                     <li>
-                      <label className={`grid h-28 w-28 cursor-pointer place-items-center rounded-lg border border-dashed border-[#c9d2d9] text-center text-sm text-[#5b6b78] hover:bg-[#f7f9fa] ${uploading ? "pointer-events-none opacity-50" : ""}`}>
+                      <label className={`grid h-28 w-28 cursor-pointer place-items-center rounded-lg border border-dashed border-[#c4d7d7] text-center text-sm text-[#53696b] hover:bg-[#f3f9f9] ${uploading ? "pointer-events-none opacity-50" : ""}`}>
                         {uploading ? "กำลังอัปโหลด..." : "+ เพิ่มรูป"}
                         <input type="file" multiple accept="image/png,image/jpeg,image/webp" onChange={onGallery} className="sr-only" />
                       </label>
@@ -806,9 +804,9 @@ export default function ProductsManager() {
               </div>
 
               {/* ───── ข้อมูลบนหน้าเว็บ ───── */}
-              <div className="mt-8 border-t border-[#d5dce1] pt-6">
+              <div className="mt-8 border-t border-[#d4e3e3] pt-6">
                 <h3 className="mb-1 text-sm font-medium">ข้อมูลที่แสดงบนหน้าเว็บ (หน้าสินค้า)</h3>
-                <p className="mb-4 text-sm text-[#5b6b78]">สินค้าที่ “เปิดขาย” จะแสดงบนเว็บ · รหัสสินค้า (SKU) แสดงเป็น Part No. · กลุ่มสินค้าแสดงเป็นหมวดหมู่</p>
+                <p className="mb-4 text-sm text-[#53696b]">สินค้าที่ “เปิดขาย” จะแสดงบนเว็บ · รหัสสินค้า (SKU) แสดงเป็น Part No. · กลุ่มสินค้าแสดงเป็นหมวดหมู่</p>
                 <div className="grid gap-5 sm:grid-cols-2">
                   <div className="flex flex-col">
                     <label htmlFor="p-brand" className="mb-1.5 text-sm font-medium">แบรนด์</label>
@@ -844,8 +842,8 @@ export default function ProductsManager() {
                   </div>
 
                   <label className="inline-flex cursor-pointer items-center gap-3 sm:col-span-2">
-                    <input type="checkbox" className="h-5 w-5 accent-[#1d5fbf]" checked={form.showPrice} onChange={(e) => set("showPrice", e.target.checked)} />
-                    <span className="text-sm font-medium">แสดงราคาบนเว็บ <span className="font-normal text-[#5b6b78]">(ไม่เลือก = “ติดต่อสอบถามราคา”)</span></span>
+                    <input type="checkbox" className="h-5 w-5 accent-[#008080]" checked={form.showPrice} onChange={(e) => set("showPrice", e.target.checked)} />
+                    <span className="text-sm font-medium">แสดงราคาบนเว็บ <span className="font-normal text-[#53696b]">(ไม่เลือก = “ติดต่อสอบถามราคา”)</span></span>
                   </label>
                   <div className="flex flex-col">
                     <label htmlFor="p-pn" className="mb-1.5 text-sm font-medium">หมายเหตุราคา (ไทย)</label>
@@ -856,8 +854,8 @@ export default function ProductsManager() {
                     <input id="p-pn-en" lang="en" className={inputCls} value={form.priceNoteEn} maxLength={200} onChange={(e) => set("priceNoteEn", e.target.value)} />
                   </div>
                   <label className="inline-flex cursor-pointer items-center gap-3 sm:col-span-2">
-                    <input type="checkbox" className="h-5 w-5 accent-[#1d5fbf]" checked={form.showStock} onChange={(e) => set("showStock", e.target.checked)} />
-                    <span className="text-sm font-medium">แสดงจำนวนในสต็อกบนเว็บ <span className="font-normal text-[#5b6b78]">(ไม่เลือก = “สอบถามจำนวนกับทีมงาน”)</span></span>
+                    <input type="checkbox" className="h-5 w-5 accent-[#008080]" checked={form.showStock} onChange={(e) => set("showStock", e.target.checked)} />
+                    <span className="text-sm font-medium">แสดงจำนวนในสต็อกบนเว็บ <span className="font-normal text-[#53696b]">(ไม่เลือก = “สอบถามจำนวนกับทีมงาน”)</span></span>
                   </label>
 
                   <div className="flex flex-col">
@@ -879,19 +877,19 @@ export default function ProductsManager() {
                   <div className="flex flex-col">
                     <label htmlFor="p-sort" className="mb-1.5 text-sm font-medium">ลำดับการแสดง</label>
                     <input id="p-sort" inputMode="numeric" className={inputCls} value={form.sortOrder} onChange={(e) => set("sortOrder", e.target.value)} />
-                    <span className="mt-1 text-xs text-[#5b6b78]">เลขน้อยแสดงก่อน (เท่ากันเรียงตามวันที่เพิ่มล่าสุด)</span>
+                    <span className="mt-1 text-xs text-[#53696b]">เลขน้อยแสดงก่อน (เท่ากันเรียงตามวันที่เพิ่มล่าสุด)</span>
                   </div>
                 </div>
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-3 border-t border-[#d5dce1] px-6 py-4">
+            <div className="flex items-center justify-between gap-3 border-t border-[#d4e3e3] px-6 py-4">
               {editing !== "new" ? (
                 <button
                   type="button"
                   onClick={() => remove(editing)}
                   disabled={saving}
-                  className="h-11 rounded-md px-4 text-[#b3261e] hover:bg-[#fdecea] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#b3261e]/25 disabled:opacity-50"
+                  className="h-11 rounded-lg px-4 text-[#b3261e] hover:bg-[#fdecea] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#b3261e]/25 disabled:opacity-50"
                 >
                   ลบสินค้า
                 </button>
@@ -903,14 +901,14 @@ export default function ProductsManager() {
                   type="button"
                   onClick={closeDrawer}
                   disabled={saving}
-                  className="h-11 rounded-md border border-[#c9d2d9] px-5 font-medium hover:bg-[#f7f9fa] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30 disabled:opacity-50"
+                  className="h-11 rounded-lg border border-[#c4d7d7] px-5 font-medium hover:bg-[#f3f9f9] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30 disabled:opacity-50"
                 >
                   ยกเลิก
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="h-11 rounded-md bg-[#1d5fbf] px-6 font-semibold text-white hover:bg-[#174d9c] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/40 disabled:cursor-not-allowed disabled:bg-[#9fb4d3]"
+                  className="h-11 rounded-lg bg-[#008080] px-6 font-semibold text-white hover:bg-[#006666] shadow-[0_6px_16px_-8px_rgba(0,128,128,0.7)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/40 disabled:cursor-not-allowed disabled:bg-[#8fc7c7]"
                 >
                   {saving ? "กำลังบันทึก..." : "บันทึกข้อมูล"}
                 </button>

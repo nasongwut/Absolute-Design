@@ -288,19 +288,24 @@ export const servicesPage = {
   scope: group("ขอบเขตบริการ", {
     title: text("หัวข้อ", "ขอบเขตบริการ", "Service Scope", { max: 80 }),
     nextPhoto: text("คำอธิบายปุ่มดูรูปถัดไป", "ดูภาพถัดไป", "View next photo", { max: 60 }),
+    details: text("ลิงก์ไปหน้าบริการ (ใต้การ์ด)", "ดูรายละเอียดบริการ ↗", "View service details ↗", { max: 60 }),
     cards: list(
       "การ์ดบริการ",
       "การ์ด",
       {
         icon: icon("settings"),
         title: text("หัวข้อ", "", ""),
+        slug: text("ลิงก์หน้าบริการ /services/<slug> (ใส่เฉพาะช่องไทย, ว่าง = สร้างจากหัวข้อภาษาอังกฤษ)", "", "", { max: 80 }),
         photos: list("รูปภาพ", "รูป", photo, [], { max: 12 }),
         text: textarea("คำอธิบาย", "", "", { max: 600, rows: 3 }),
         bullets: textarea("รายการ (1 บรรทัด = 1 ข้อ)", "", "", { max: 1500, rows: 5 }),
+        detail: textarea("รายละเอียดเพิ่มเติม (แสดงเฉพาะหน้าบริการ, เว้นบรรทัดว่าง = ขึ้นย่อหน้าใหม่)", "", "", { max: 6000, rows: 8 }),
       },
       [
         {
           icon: "settings",
+          slug: { th: "mechanical-maintenance", en: "" },
+          detail: { th: "", en: "" },
           title: { th: "ซ่อมบำรุงและฟื้นฟูระบบเครื่องกล", en: "Mechanical Maintenance and Restoration" },
           photos: [
             ph("/site/img/services-d5c8f693c1.jpg", "งานระบบเครื่องกลและชิ้นส่วนเครื่องจักร", "Mechanical service and machine components"),
@@ -318,6 +323,8 @@ export const servicesPage = {
         },
         {
           icon: "zap",
+          slug: { th: "electrical-control-systems", en: "" },
+          detail: { th: "", en: "" },
           title: { th: "ซ่อมบำรุงและอัปเกรดระบบไฟฟ้า–ระบบควบคุม", en: "Electrical and Control System Maintenance and Upgrades" },
           photos: [
             ph("/site/img/services-ddc56ad37d.svg", "ระบบควบคุมก่อนและหลังปรับปรุง", "Control system before and after upgrade"),
@@ -334,6 +341,8 @@ export const servicesPage = {
         },
         {
           icon: "wrench",
+          slug: { th: "electronics-motor-repair", en: "" },
+          detail: { th: "", en: "" },
           title: { th: "ตรวจสอบ ซ่อมอุปกรณ์อิเล็กทรอนิกส์ และมอเตอร์", en: "Electronics and Motor Inspection and Repair" },
           photos: [
             ph("/site/img/services-0114a040a3.jpg", "งานซ่อม HMI และ Controller", "HMI and controller repair"),
@@ -352,6 +361,8 @@ export const servicesPage = {
         },
         {
           icon: "package",
+          slug: { th: "spare-parts", en: "" },
+          detail: { th: "", en: "" },
           title: { th: "จัดหาอะไหล่และอุปกรณ์เครื่องจักร", en: "Spare Parts and Machine Components" },
           photos: [ph("/site/img/services-bc6ceb3e17.jpg", "อุปกรณ์พร้อมส่งมอบ", "Equipment prepared for delivery")],
           text: {
@@ -421,6 +432,8 @@ export const servicesPage = {
     contactButton: text("ปุ่มติดต่อ", "สอบถามบริการนี้", "Ask about this service", { max: 60 }),
     related: text("หัวข้อบริการอื่น", "บริการอื่นในกลุ่มเดียวกัน", "More services in this group", { max: 80 }),
     groupTitle: text("คำนำหน้าชื่อกลุ่ม (หน้ากลุ่มบริการ)", "กลุ่มบริการ:", "Service group:", { max: 40 }),
+    scopeTitle: text("หัวข้อขอบเขตงาน (หน้าบริการหลัก)", "ขอบเขตงาน", "Scope of Work", { max: 60 }),
+    others: text("หัวข้อบริการอื่น (หน้าบริการหลัก)", "บริการอื่นของเรา", "Our Other Services", { max: 80 }),
   }),
 } satisfies Fields;
 
@@ -571,7 +584,7 @@ export const contactPage = {
     success: text("ส่งสำเร็จ", "ส่งข้อความเรียบร้อยแล้ว ทีมงานจะติดต่อกลับโดยเร็วที่สุด", "Your message has been sent. Our team will contact you shortly.", { max: 300 }),
     error: text("ส่งไม่สำเร็จ", "ไม่สามารถส่งข้อมูลได้ กรุณาลองใหม่หรือติดต่อทางโทรศัพท์", "Unable to send your message. Please try again or contact us by phone.", { max: 300 }),
     remove: text("ปุ่มเอาไฟล์ออก", "เอาออก", "Remove", { max: 30 }),
-    servicePrefix: text("ข้อความเริ่มต้นเมื่อกดสอบถามจากหน้าบริการ (ตามด้วยรหัสบริการ)", "สอบถามบริการ รหัส:", "Service enquiry, code:", { max: 80 }),
+    servicePrefix: text("ข้อความเริ่มต้นเมื่อกดสอบถามจากหน้าบริการ (ตามด้วยชื่อ/รหัสบริการ)", "สอบถามบริการ:", "Service enquiry:", { max: 80 }),
     productPrefix: text("ข้อความเริ่มต้นเมื่อกดสอบถามจากหน้าสินค้า (ตามด้วย Part No.)", "สอบถามสินค้า Part No.:", "Product enquiry, Part No.:", { max: 80 }),
     fileError: text("ไฟล์ไม่รองรับหรือเกินกำหนด", "ไฟล์ไม่รองรับหรือเกินจำนวน/ขนาดที่กำหนด", "Unsupported file or file limit exceeded", { max: 200 }),
   }),

@@ -8,22 +8,37 @@ import { getSitePage } from "@/lib/cms/store";
 import { decodeSlug } from "@/lib/slug";
 import { href } from "@/lib/site/dictionary";
 import { listServices, serviceSlugs } from "@/lib/site/services";
+import { serviceCardSlugs } from "@/lib/site/service-cards";
+import ServiceCardPage from "@/components/site/ServiceCardPage";
 import { ServiceCards } from "@/components/site/ServiceCards";
 import SiteMain from "@/components/site/SiteMain";
 
-// บริการแต่ละรายการ /services/<slug> (slug แก้ได้ที่ หลังบ้าน > บริการ > รายการบริการ)
+// บริการแต่ละรายการ /services/<slug>
+// 1) การ์ดบริการหลัก 4 ใบ (หลังบ้าน > เว็บไซต์ > บริการ) ถ้า slug ตรงกัน
+// 2) ไม่งั้นเป็นบริการจาก หลังบ้าน > บริการ > รายการบริการ
 const c = { "data-astro-cid-vi4kiwfv": "" };
 type Props = PageProps<"/[lang]/services/[slug]">;
 
 export async function generateStaticParams() {
-  const { services } = await serviceSlugs();
-  return LOCALES.flatMap((lang) => (services.length ? services : ["_"]).map((slug) => ({ lang, slug })));
+  const [{ services }, cards] = await Promise.all([serviceSlugs(), serviceCardSlugs()]);
+  const all = [...new Set([...cards, ...services])];
+  return LOCALES.flatMap((lang) => (all.length ? all : ["_"]).map((slug) => ({ lang, slug })));
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { lang, slug } = await params;
   if (!isLocale(lang)) return {};
-  const [{ services }, { seo }] = await Promise.all([listServices(lang), getSitePage("services", lang)]);
+  const [{ services }, page, cards] = await Promise.all([listServices(lang), getSitePage("services", lang), serviceCardSlugs()]);
+  const { seo } = page;
+  const ci = cards.indexOf(decodeSlug(slug));
+  if (ci >= 0) {
+    const card = page.scope.cards[ci];
+    return {
+      title: `${card.title} | ${seo.title.split("|").pop()?.trim() ?? ""}`,
+      description: (card.text || seo.description).slice(0, 200),
+      alternates: { languages: { th: `/th/services/${cards[ci]}`, en: `/en/services/${cards[ci]}` } },
+    };
+  }
   const s = services.find((x) => x.slug === decodeSlug(slug));
   if (!s) return {};
   return {
@@ -46,6 +61,10 @@ export default function ServicePage({ params }: Props) {
 async function ServicePageContent({ params }: { params: Props["params"] }) {
   const { lang, slug } = await params;
   if (!isLocale(lang)) notFound();
+  const cards = await serviceCardSlugs();
+  const ci = cards.indexOf(decodeSlug(slug));
+  if (ci >= 0) return <ServiceCardPage lang={lang} index={ci} slugs={cards} />;
+
   const t = await getSitePage("services", lang);
   let { services } = await listServices(lang);
   let s = services.find((x) => x.slug === decodeSlug(slug));
@@ -53,6 +72,11 @@ async function ServicePageContent({ params }: { params: Props["params"] }) {
     await connection(); // ไม่เจอในแคช (เช่น เพิ่งเพิ่ม/เปลี่ยน slug) → อ่านจากฐานข้อมูลตรงอีกครั้งก่อนตอบ 404
     ({ services } = await listServices(lang, true));
     s = services.find((x) => x.slug === decodeSlug(slug));
+    if (!s) {
+      const fresh = await serviceCardSlugs(true);
+      const fi = fresh.indexOf(decodeSlug(slug));
+      if (fi >= 0) return <ServiceCardPage lang={lang} index={fi} slugs={fresh} fresh />;
+    }
   }
   if (!s) notFound();
   const d = t.detail;

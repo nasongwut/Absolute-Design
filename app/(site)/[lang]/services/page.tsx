@@ -5,6 +5,7 @@ import { isLocale } from "@/lib/i18n";
 import { lines } from "@/lib/cms/fields";
 import { getSitePage } from "@/lib/cms/store";
 import { listServices } from "@/lib/site/services";
+import { serviceCardSlugs } from "@/lib/site/service-cards";
 import { ServiceCards, ServiceGroupChips } from "@/components/site/ServiceCards";
 import { href } from "@/lib/site/dictionary";
 import { Lucide } from "@/components/site/icons";
@@ -24,7 +25,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/services">
 export default async function ServicesPage({ params }: PageProps<"/[lang]/services">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
-  const [t, list] = await Promise.all([getSitePage("services", lang), listServices(lang)]);
+  const [t, list, cardSlugs] = await Promise.all([getSitePage("services", lang), listServices(lang), serviceCardSlugs()]);
   const base = href(lang, "services");
   const intro = lines(t.hero.intro);
 
@@ -70,13 +71,15 @@ export default async function ServicesPage({ params }: PageProps<"/[lang]/servic
           </h2>
           <div className="grid md:grid-cols-2 items-stretch gap-5 sm:gap-6" {...c}>
             {t.scope.cards.map((card, i) => (
-              <article key={i} className="service-card rounded-2xl border border-slate-200 bg-slate-50/50 p-5 sm:p-7" {...c}>
+              <article key={i} className="service-card flex flex-col rounded-2xl border border-slate-200 bg-slate-50/50 p-5 sm:p-7" {...c}>
                 <div className="flex items-start gap-4 mb-4" {...c}>
                   <div className="shrink-0 w-11 h-11 rounded-xl bg-[#008080]/10 text-[#008080] flex items-center justify-center" {...c}>
                     <Lucide name={card.icon} cid="vi4kiwfv" className="w-5 h-5" />
                   </div>
                   <h3 className="text-lg sm:text-xl font-bold text-slate-900" {...c}>
-                    {card.title}
+                    <Link href={`${base}/${cardSlugs[i]}`} className="hover:text-[#008080] transition-colors" {...c}>
+                      {card.title}
+                    </Link>
                   </h3>
                 </div>
                 <PhotoGallery photos={card.photos} nextLabel={t.scope.nextPhoto} />
@@ -91,6 +94,15 @@ export default async function ServicesPage({ params }: PageProps<"/[lang]/servic
                       </li>
                     ))}
                   </ul>
+                )}
+                {t.scope.details && (
+                  <Link
+                    href={`${base}/${cardSlugs[i]}`}
+                    className="mt-auto pt-5 inline-flex items-center gap-1 text-sm font-bold text-[#008080] hover:underline"
+                    {...c}
+                  >
+                    {t.scope.details}
+                  </Link>
                 )}
               </article>
             ))}

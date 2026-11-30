@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
-import { IBM_Plex_Sans_Thai } from "next/font/google";
+import { adminFont as plex } from "@/components/admin/font";
 import {
   DAYS,
   defaultHours,
@@ -10,10 +10,6 @@ import {
   type DayHours,
 } from "@/lib/business-hours";
 
-const plex = IBM_Plex_Sans_Thai({
-  subsets: ["thai", "latin"],
-  weight: ["400", "500", "600"],
-});
 
 type Company = {
   nameTh: string;
@@ -123,8 +119,8 @@ function parseMapLink(input: string): { lat: string; lng: string } | null {
 }
 
 const inputBase =
-  "h-11 w-full rounded-md border bg-white px-3.5 text-[#15222c] placeholder:text-[#8a98a3] " +
-  "focus-visible:border-[#1d5fbf] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30";
+  "h-11 w-full rounded-lg border bg-white px-3.5 text-[#10292b] placeholder:text-[#8aa0a2] " +
+  "focus-visible:border-[#008080] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30";
 
 function Field({
   label,
@@ -150,7 +146,7 @@ function Field({
           {error}
         </p>
       ) : hint ? (
-        <p className="mt-1.5 text-sm text-[#5b6b78]">{hint}</p>
+        <p className="mt-1.5 text-sm text-[#53696b]">{hint}</p>
       ) : null}
     </div>
   );
@@ -166,10 +162,10 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section className="grid gap-6 border-t border-[#d5dce1] py-8 md:grid-cols-[1fr_2fr] md:gap-12">
+    <section className="grid gap-6 border-t border-[#d4e3e3] py-8 md:grid-cols-[1fr_2fr] md:gap-12">
       <div>
         <h2 className="text-lg font-semibold">{title}</h2>
-        <p className="mt-1 max-w-[32ch] text-sm leading-relaxed text-[#5b6b78]">
+        <p className="mt-1 max-w-[32ch] text-sm leading-relaxed text-[#53696b]">
           {desc}
         </p>
       </div>
@@ -320,14 +316,14 @@ export default function CompanySettingsPage() {
   }
 
   const cls = (k: keyof Company) =>
-    `${inputBase} ${errors[k] ? "border-[#b3261e]" : "border-[#c9d2d9]"}`;
+    `${inputBase} ${errors[k] ? "border-[#b3261e]" : "border-[#c4d7d7]"}`;
   const aria = (k: keyof Company) => ({
     "aria-invalid": errors[k] ? true : undefined,
     "aria-describedby": errors[k] ? `${k}-error` : undefined,
   });
 
   return (
-    <main className={`${plex.className} min-h-dvh bg-[#f1f4f6] text-[#15222c]`}>
+    <main className={`${plex.className} min-h-dvh bg-[#eef5f5] text-[#10292b]`}>
       <form
         onSubmit={onSubmit}
         noValidate
@@ -335,7 +331,7 @@ export default function CompanySettingsPage() {
       >
         <header className="mb-8">
           <h1 className="text-3xl font-semibold">ตั้งค่าบริษัท</h1>
-          <p className="mt-2 text-[#5b6b78]">
+          <p className="mt-2 text-[#53696b]">
             ข้อมูลนี้จะแสดงบนใบเสนอราคา ใบกำกับภาษี และอีเมลที่ระบบส่งออก
           </p>
         </header>
@@ -346,7 +342,7 @@ export default function CompanySettingsPage() {
             desc="ใช้แสดงบนเอกสารและหน้าเข้าสู่ระบบ ไฟล์ไม่เกิน 1 MB"
           >
             <div className="flex items-center gap-5 sm:col-span-2">
-              <div className="grid h-24 w-24 shrink-0 place-items-center overflow-hidden rounded-lg border border-dashed border-[#9fb0bc] bg-white">
+              <div className="grid h-24 w-24 shrink-0 place-items-center overflow-hidden rounded-lg border border-dashed border-[#9cbfbf] bg-white">
                 {form.logo ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
@@ -355,14 +351,14 @@ export default function CompanySettingsPage() {
                     className="h-full w-full object-contain"
                   />
                 ) : (
-                  <span className="text-sm text-[#8a98a3]">ไม่มีโลโก้</span>
+                  <span className="text-sm text-[#8aa0a2]">ไม่มีโลโก้</span>
                 )}
               </div>
               <div className="flex flex-col items-start gap-2">
                 <div className="flex gap-2">
                   <label
                     htmlFor="logo"
-                    className="inline-flex h-10 cursor-pointer items-center rounded-md border border-[#c9d2d9] bg-white px-4 text-sm font-medium hover:bg-[#f7f9fa] focus-within:ring-4 focus-within:ring-[#1d5fbf]/30"
+                    className="inline-flex h-10 cursor-pointer items-center rounded-lg border border-[#c4d7d7] bg-white px-4 text-sm font-medium hover:bg-[#f3f9f9] focus-within:ring-4 focus-within:ring-[#008080]/30"
                   >
                     เลือกรูปโลโก้
                     <input
@@ -377,7 +373,7 @@ export default function CompanySettingsPage() {
                     <button
                       type="button"
                       onClick={() => set("logo", "")}
-                      className="h-10 rounded-md px-3 text-sm text-[#b3261e] hover:bg-[#fdecea] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#b3261e]/25"
+                      className="h-10 rounded-lg px-3 text-sm text-[#b3261e] hover:bg-[#fdecea] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#b3261e]/25"
                     >
                       ลบรูป
                     </button>
@@ -576,7 +572,7 @@ export default function CompanySettingsPage() {
               >
                 <input
                   id="mapLink"
-                  className={`${inputBase} ${mapNote ? "border-[#b3261e]" : "border-[#c9d2d9]"}`}
+                  className={`${inputBase} ${mapNote ? "border-[#b3261e]" : "border-[#c4d7d7]"}`}
                   placeholder="https://www.google.com/maps/..."
                   value={mapLink}
                   onChange={(e) => onMapLink(e.target.value)}
@@ -610,7 +606,7 @@ export default function CompanySettingsPage() {
               <button
                 type="button"
                 onClick={locateMe}
-                className="h-10 rounded-md border border-[#c9d2d9] bg-white px-4 text-sm font-medium hover:bg-[#f7f9fa] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30"
+                className="h-10 rounded-lg border border-[#c4d7d7] bg-white px-4 text-sm font-medium hover:bg-[#f3f9f9] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30"
               >
                 ใช้ตำแหน่งปัจจุบันของฉัน
               </button>
@@ -620,14 +616,14 @@ export default function CompanySettingsPage() {
                     href={`https://www.google.com/maps/search/?api=1&query=${form.latitude},${form.longitude}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex h-10 items-center rounded-md px-3 text-sm font-medium text-[#1d5fbf] hover:underline focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30"
+                    className="inline-flex h-10 items-center rounded-lg px-3 text-sm font-medium text-[#008080] hover:underline focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30"
                   >
                     เปิดใน Google Maps
                   </a>
                   <button
                     type="button"
                     onClick={clearPin}
-                    className="h-10 rounded-md px-3 text-sm text-[#b3261e] hover:bg-[#fdecea] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#b3261e]/25"
+                    className="h-10 rounded-lg px-3 text-sm text-[#b3261e] hover:bg-[#fdecea] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#b3261e]/25"
                   >
                     ลบหมุด
                   </button>
@@ -635,7 +631,7 @@ export default function CompanySettingsPage() {
               )}
             </div>
 
-            <div className="overflow-hidden rounded-lg border border-[#d5dce1] bg-white sm:col-span-2">
+            <div className="overflow-hidden rounded-2xl border border-[#d4e3e3] bg-white shadow-[0_1px_3px_rgba(16,41,43,0.06)] sm:col-span-2">
               {pinned ? (
                 <iframe
                   title="ตำแหน่งบริษัทบนแผนที่"
@@ -645,7 +641,7 @@ export default function CompanySettingsPage() {
                   className="block h-72 w-full border-0"
                 />
               ) : (
-                <div className="grid h-40 place-items-center px-4 text-center text-sm text-[#5b6b78]">
+                <div className="grid h-40 place-items-center px-4 text-center text-sm text-[#53696b]">
                   ยังไม่ได้ปักหมุด วางลิงก์ Google Maps หรือกรอกพิกัดเพื่อดูตัวอย่างแผนที่
                 </div>
               )}
@@ -657,7 +653,7 @@ export default function CompanySettingsPage() {
             desc="วันและเวลาที่ลูกค้าติดต่อหรือมารับบริการได้ ใช้แสดงบนเอกสารและหน้าเว็บไซต์"
           >
             <div className="sm:col-span-2">
-              <ul className="divide-y divide-[#e6ebee] rounded-lg border border-[#d5dce1] bg-white">
+              <ul className="divide-y divide-[#e3eded] rounded-2xl border border-[#d4e3e3] bg-white shadow-[0_1px_3px_rgba(16,41,43,0.06)]">
                 {DAYS.map((day, i) => {
                   const h = form.hours[i];
                   return (
@@ -668,7 +664,7 @@ export default function CompanySettingsPage() {
                           type="checkbox"
                           checked={h.open}
                           onChange={(e) => setDay(i, { open: e.target.checked })}
-                          className="h-5 w-5 accent-[#1d5fbf]"
+                          className="h-5 w-5 accent-[#008080]"
                         />
                         เปิดทำการ
                       </label>
@@ -679,19 +675,19 @@ export default function CompanySettingsPage() {
                             aria-label={`${day} เวลาเปิด`}
                             value={h.from}
                             onChange={(e) => setDay(i, { from: e.target.value })}
-                            className="h-10 w-[7.5rem] rounded-md border border-[#c9d2d9] bg-white px-2.5 text-[#15222c] focus-visible:border-[#1d5fbf] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30"
+                            className="h-10 w-[7.5rem] rounded-lg border border-[#c4d7d7] bg-white px-2.5 text-[#10292b] focus-visible:border-[#008080] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30"
                           />
-                          <span aria-hidden="true" className="text-sm text-[#5b6b78]">ถึง</span>
+                          <span aria-hidden="true" className="text-sm text-[#53696b]">ถึง</span>
                           <input
                             type="time"
                             aria-label={`${day} เวลาปิด`}
                             value={h.to}
                             onChange={(e) => setDay(i, { to: e.target.value })}
-                            className="h-10 w-[7.5rem] rounded-md border border-[#c9d2d9] bg-white px-2.5 text-[#15222c] focus-visible:border-[#1d5fbf] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30"
+                            className="h-10 w-[7.5rem] rounded-lg border border-[#c4d7d7] bg-white px-2.5 text-[#10292b] focus-visible:border-[#008080] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30"
                           />
                         </div>
                       ) : (
-                        <span className="ml-auto text-sm text-[#5b6b78]">ปิดทำการ</span>
+                        <span className="ml-auto text-sm text-[#53696b]">ปิดทำการ</span>
                       )}
                     </li>
                   );
@@ -709,7 +705,7 @@ export default function CompanySettingsPage() {
                 type="button"
                 onClick={copyMonday}
                 disabled={!form.hours[0].open}
-                className="h-10 rounded-md border border-[#c9d2d9] bg-white px-4 text-sm font-medium hover:bg-[#f7f9fa] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30 disabled:cursor-not-allowed disabled:opacity-50"
+                className="h-10 rounded-lg border border-[#c4d7d7] bg-white px-4 text-sm font-medium hover:bg-[#f3f9f9] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 ใช้เวลาของวันจันทร์กับทุกวันที่เปิดทำการ
               </button>
@@ -752,18 +748,18 @@ export default function CompanySettingsPage() {
             </div>
 
             {!validateHours(form.hours) && (
-              <div className="rounded-lg bg-[#e9eef2] px-4 py-3 text-sm sm:col-span-2">
+              <div className="rounded-lg bg-[#e5efef] px-4 py-3 text-sm sm:col-span-2">
                 <p className="mb-1 font-medium">ข้อความที่จะแสดง</p>
                 {summarizeHours(form.hours).map((line) => (
-                  <p key={line} className="text-[#44535f]">{line}</p>
+                  <p key={line} className="text-[#3d5456]">{line}</p>
                 ))}
-                {form.hoursNote && <p className="mt-1 text-[#44535f]">{form.hoursNote}</p>}
+                {form.hoursNote && <p className="mt-1 text-[#3d5456]">{form.hoursNote}</p>}
               </div>
             )}
           </Section>
         </fieldset>
 
-        <div className="fixed inset-x-0 bottom-0 md:left-64 border-t border-[#d5dce1] bg-white/95 backdrop-blur">
+        <div className="fixed inset-x-0 bottom-0 md:left-64 border-t border-[#d4e3e3] bg-white/95 backdrop-blur">
           <div className="mx-auto flex max-w-4xl items-center justify-between gap-4 px-5 py-3 md:px-8">
             <p
               role="status"
@@ -772,7 +768,7 @@ export default function CompanySettingsPage() {
                   ? notice.ok
                     ? "text-[#1b6e3c]"
                     : "text-[#b3261e]"
-                  : "text-[#5b6b78]"
+                  : "text-[#53696b]"
               }`}
             >
               {notice?.text ?? (dirty ? "มีการแก้ไขที่ยังไม่ได้บันทึก" : "")}
@@ -786,14 +782,14 @@ export default function CompanySettingsPage() {
                   setErrors({});
                   setNotice(null);
                 }}
-                className="h-11 rounded-md border border-[#c9d2d9] px-5 font-medium hover:bg-[#f7f9fa] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30 disabled:cursor-not-allowed disabled:opacity-50"
+                className="h-11 rounded-lg border border-[#c4d7d7] px-5 font-medium hover:bg-[#f3f9f9] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 ยกเลิกการแก้ไข
               </button>
               <button
                 type="submit"
                 disabled={!dirty || saving || loading}
-                className="h-11 rounded-md bg-[#1d5fbf] px-6 font-semibold text-white hover:bg-[#174d9c] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/40 disabled:cursor-not-allowed disabled:bg-[#9fb4d3]"
+                className="h-11 rounded-lg bg-[#008080] px-6 font-semibold text-white hover:bg-[#006666] shadow-[0_6px_16px_-8px_rgba(0,128,128,0.7)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/40 disabled:cursor-not-allowed disabled:bg-[#8fc7c7]"
               >
                 {saving ? "กำลังบันทึก..." : "บันทึกข้อมูล"}
               </button>

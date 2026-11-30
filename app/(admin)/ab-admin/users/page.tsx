@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { IBM_Plex_Sans_Thai } from "next/font/google";
+import { adminFont as plex } from "@/components/admin/font";
 import {
   ACTIONS,
   MODULES,
@@ -16,10 +16,6 @@ import {
   type RoleKey,
 } from "@/lib/permissions";
 
-const plex = IBM_Plex_Sans_Thai({
-  subsets: ["thai", "latin"],
-  weight: ["400", "500", "600"],
-});
 
 type Form = {
   name: string;
@@ -40,16 +36,16 @@ const blank: Form = {
 };
 
 const roleBadge: Record<RoleKey, string> = {
-  owner: "bg-[#0f2a3a] text-white",
-  manager: "bg-[#dfeafb] text-[#174d9c]",
+  owner: "bg-[#064f4f] text-white",
+  manager: "bg-[#dfeafb] text-[#006666]",
   staff: "bg-[#ddf3e5] text-[#1b6e3c]",
-  viewer: "bg-[#eceff1] text-[#44535f]",
+  viewer: "bg-[#eceff1] text-[#3d5456]",
   custom: "bg-[#fff4d6] text-[#7a5300]",
 };
 
 const inputCls =
-  "h-11 w-full rounded-md border border-[#c9d2d9] bg-white px-3.5 text-[#15222c] placeholder:text-[#8a98a3] " +
-  "focus-visible:border-[#1d5fbf] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30";
+  "h-11 w-full rounded-lg border border-[#c4d7d7] bg-white px-3.5 text-[#10292b] placeholder:text-[#8aa0a2] " +
+  "focus-visible:border-[#008080] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30";
 
 const fmtDate = new Intl.DateTimeFormat("th-TH", {
   dateStyle: "medium",
@@ -223,12 +219,12 @@ export default function UsersPage() {
   const activeCount = users.filter((u) => u.status === "active").length;
 
   return (
-    <main className={`${plex.className} min-h-dvh text-[#15222c]`}>
+    <main className={`${plex.className} min-h-dvh text-[#10292b]`}>
       <div className="mx-auto max-w-6xl px-5 pb-16 pt-8 md:px-8 md:pt-10">
         <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-3xl font-semibold">ผู้ใช้งานและสิทธิ์</h1>
-            <p className="mt-2 text-[#5b6b78]">
+            <p className="mt-2 text-[#53696b]">
               {loading
                 ? "กำลังโหลด..."
                 : `ผู้ใช้งานทั้งหมด ${users.length} คน เปิดใช้งานอยู่ ${activeCount} คน`}
@@ -237,7 +233,7 @@ export default function UsersPage() {
           <button
             type="button"
             onClick={openNew}
-            className="h-11 rounded-md bg-[#1d5fbf] px-5 font-semibold text-white hover:bg-[#174d9c] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/40"
+            className="h-11 rounded-lg bg-[#008080] px-5 font-semibold text-white hover:bg-[#006666] shadow-[0_6px_16px_-8px_rgba(0,128,128,0.7)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/40"
           >
             เพิ่มผู้ใช้งาน
           </button>
@@ -246,7 +242,7 @@ export default function UsersPage() {
         {notice && (
           <div
             role="status"
-            className={`mb-4 rounded-md border px-3.5 py-3 text-sm ${
+            className={`mb-4 rounded-lg border px-3.5 py-3 text-sm ${
               notice.ok
                 ? "border-[#b9e2c8] bg-[#ddf3e5] text-[#1b6e3c]"
                 : "border-[#f2b8b5] bg-[#fdecea] text-[#b3261e]"
@@ -292,10 +288,10 @@ export default function UsersPage() {
         </div>
 
         {/* ตารางผู้ใช้งาน */}
-        <div className="overflow-x-auto rounded-lg border border-[#d5dce1] bg-white">
+        <div className="overflow-x-auto rounded-2xl border border-[#d4e3e3] bg-white shadow-[0_1px_3px_rgba(16,41,43,0.06)]">
           <table className="w-full min-w-[46rem] text-left">
             <thead>
-              <tr className="border-b border-[#d5dce1] text-sm text-[#5b6b78]">
+              <tr className="border-b border-[#d4e3e3] bg-[#f6fbfb] text-sm text-[#53696b]">
                 <th scope="col" className="px-4 py-3 font-medium">ผู้ใช้งาน</th>
                 <th scope="col" className="px-4 py-3 font-medium">บทบาท</th>
                 <th scope="col" className="px-4 py-3 font-medium">เมนูที่เข้าถึงได้</th>
@@ -304,22 +300,22 @@ export default function UsersPage() {
                 <th scope="col" className="px-4 py-3"><span className="sr-only">จัดการ</span></th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#e6ebee]">
+            <tbody className="divide-y divide-[#e3eded]">
               {filtered.map((u) => {
                 const n = MODULES.filter((m) => u.permissions[m.key]?.length).length;
                 return (
-                  <tr key={u.id} className={u.status === "suspended" ? "text-[#6f7e8a]" : ""}>
+                  <tr key={u.id} className={u.status === "suspended" ? "text-[#667c7e]" : ""}>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         <span
                           aria-hidden="true"
-                          className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#dfe7ee] font-semibold text-[#0f2a3a]"
+                          className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#dcebeb] font-semibold text-[#064f4f]"
                         >
                           {u.name.trim().charAt(0)}
                         </span>
                         <div className="min-w-0">
-                          <p className="truncate font-medium text-[#15222c]">{u.name}</p>
-                          <p className="truncate text-sm text-[#5b6b78]">{u.email}</p>
+                          <p className="truncate font-medium text-[#10292b]">{u.name}</p>
+                          <p className="truncate text-sm text-[#53696b]">{u.email}</p>
                         </div>
                       </div>
                     </td>
@@ -338,7 +334,7 @@ export default function UsersPage() {
                         <span className="text-[#b3261e]">ระงับการใช้งาน</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-sm text-[#5b6b78]">
+                    <td className="px-4 py-3 text-sm text-[#53696b]">
                       {u.lastLogin ? fmtDate.format(new Date(u.lastLogin)) : "ยังไม่เคยเข้าสู่ระบบ"}
                       {!u.hasPassword && (
                         <span className="mt-0.5 block text-[#7a5300]">ยังไม่ได้ตั้งรหัสผ่าน</span>
@@ -348,7 +344,7 @@ export default function UsersPage() {
                       <button
                         type="button"
                         onClick={() => openEdit(u)}
-                        className="h-9 rounded-md border border-[#c9d2d9] px-3 text-sm font-medium text-[#15222c] hover:bg-[#f7f9fa] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30"
+                        className="h-9 rounded-lg border border-[#c4d7d7] px-3 text-sm font-medium text-[#10292b] hover:bg-[#f3f9f9] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30"
                       >
                         จัดการสิทธิ์
                       </button>
@@ -358,7 +354,7 @@ export default function UsersPage() {
               })}
               {!loading && filtered.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-12 text-center text-[#5b6b78]">
+                  <td colSpan={6} className="px-4 py-12 text-center text-[#53696b]">
                     <p>{filtering ? "ไม่พบผู้ใช้งานที่ตรงกับตัวกรอง" : "ยังไม่มีผู้ใช้งาน"}</p>
                     {filtering && (
                       <button
@@ -368,7 +364,7 @@ export default function UsersPage() {
                           setRoleFilter("all");
                           setStatusFilter("all");
                         }}
-                        className="mt-2 text-sm font-medium text-[#1d5fbf] hover:underline"
+                        className="mt-2 text-sm font-medium text-[#008080] hover:underline"
                       >
                         ล้างตัวกรอง
                       </button>
@@ -396,16 +392,16 @@ export default function UsersPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="drawer-title"
-            className={`${plex.className} absolute inset-y-0 right-0 flex w-full max-w-2xl flex-col bg-white text-[#15222c]`}
+            className={`${plex.className} absolute inset-y-0 right-0 flex w-full max-w-2xl flex-col bg-white text-[#10292b]`}
           >
-            <div className="flex items-center justify-between border-b border-[#d5dce1] px-6 py-4">
+            <div className="flex items-center justify-between border-b border-[#d4e3e3] px-6 py-4">
               <h2 id="drawer-title" className="text-xl font-semibold">
                 {editing === "new" ? "เพิ่มผู้ใช้งาน" : "จัดการสิทธิ์ผู้ใช้งาน"}
               </h2>
               <button
                 type="button"
                 onClick={closeDrawer}
-                className="h-9 rounded-md px-3 text-sm text-[#5b6b78] hover:bg-[#f1f4f6] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30"
+                className="h-9 rounded-lg px-3 text-sm text-[#53696b] hover:bg-[#eef5f5] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30"
               >
                 ปิด
               </button>
@@ -415,7 +411,7 @@ export default function UsersPage() {
               {formError && (
                 <div
                   role="alert"
-                  className="mb-5 rounded-md border border-[#f2b8b5] bg-[#fdecea] px-3.5 py-3 text-sm text-[#b3261e]"
+                  className="mb-5 rounded-lg border border-[#f2b8b5] bg-[#fdecea] px-3.5 py-3 text-sm text-[#b3261e]"
                 >
                   {formError}
                 </div>
@@ -469,7 +465,7 @@ export default function UsersPage() {
                     onChange={(e) => setForm({ ...form, password: e.target.value })}
                     aria-describedby="u-password-hint"
                   />
-                  <p id="u-password-hint" className="mt-1.5 text-sm text-[#5b6b78]">
+                  <p id="u-password-hint" className="mt-1.5 text-sm text-[#53696b]">
                     {editing !== "new" && editing.hasPassword
                       ? "เว้นว่างไว้ถ้าไม่ต้องการเปลี่ยน เปลี่ยนแล้วผู้ใช้จะถูกออกจากระบบทุกเครื่อง"
                       : "อย่างน้อย 8 ตัวอักษร ถ้าเว้นว่าง ผู้ใช้จะยังเข้าสู่ระบบไม่ได้"}
@@ -477,7 +473,7 @@ export default function UsersPage() {
                 </div>
               </div>
 
-              <div className="mt-8 border-t border-[#d5dce1] pt-6">
+              <div className="mt-8 border-t border-[#d4e3e3] pt-6">
                 <div className="flex flex-col">
                   <label htmlFor="u-role" className="mb-1.5 text-sm font-medium">บทบาท</label>
                   <select
@@ -492,14 +488,14 @@ export default function UsersPage() {
                       </option>
                     ))}
                   </select>
-                  <p className="mt-1.5 text-sm text-[#5b6b78]">{ROLES[form.role].desc}</p>
+                  <p className="mt-1.5 text-sm text-[#53696b]">{ROLES[form.role].desc}</p>
                 </div>
 
                 <h3 className="mb-2 mt-6 text-sm font-medium">สิทธิ์รายเมนู</h3>
-                <div className="overflow-x-auto rounded-lg border border-[#d5dce1]">
+                <div className="overflow-x-auto rounded-lg border border-[#d4e3e3]">
                   <table className="w-full min-w-[30rem] text-left">
                     <thead>
-                      <tr className="border-b border-[#d5dce1] bg-[#f7f9fa] text-sm text-[#5b6b78]">
+                      <tr className="border-b border-[#d4e3e3] bg-[#f3f9f9] text-sm text-[#53696b]">
                         <th scope="col" className="px-4 py-2.5 font-medium">เมนู</th>
                         {ACTIONS.map((a) => (
                           <th key={a.key} scope="col" className="px-2 py-2.5 text-center font-medium">
@@ -509,7 +505,7 @@ export default function UsersPage() {
                         <th scope="col" className="px-2 py-2.5 text-center font-medium">ทั้งหมด</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#e6ebee]">
+                    <tbody className="divide-y divide-[#e3eded]">
                       {MODULES.map((m) => {
                         const cur = form.permissions[m.key] ?? [];
                         const allowed = m.actions as readonly Action[];
@@ -524,10 +520,10 @@ export default function UsersPage() {
                                     aria-label={`${m.label}: ${a.label}`}
                                     checked={cur.includes(a.key)}
                                     onChange={(e) => toggle(m.key, a.key, e.target.checked)}
-                                    className="h-5 w-5 accent-[#1d5fbf]"
+                                    className="h-5 w-5 accent-[#008080]"
                                   />
                                 ) : (
-                                  <span aria-hidden="true" className="text-[#b6c1ca]">–</span>
+                                  <span aria-hidden="true" className="text-[#b5cfcf]">–</span>
                                 )}
                               </td>
                             ))}
@@ -537,7 +533,7 @@ export default function UsersPage() {
                                 aria-label={`${m.label}: ทุกสิทธิ์`}
                                 checked={cur.length === allowed.length}
                                 onChange={() => toggleRow(m.key, allowed)}
-                                className="h-5 w-5 accent-[#1d5fbf]"
+                                className="h-5 w-5 accent-[#008080]"
                               />
                             </td>
                           </tr>
@@ -546,19 +542,19 @@ export default function UsersPage() {
                     </tbody>
                   </table>
                 </div>
-                <p className="mt-2 text-sm text-[#5b6b78]">
+                <p className="mt-2 text-sm text-[#53696b]">
                   ต้องมีสิทธิ์ “ดู” จึงจะเพิ่ม แก้ไข หรือลบในเมนูนั้นได้ และเมื่อปรับสิทธิ์เอง บทบาทจะเปลี่ยนเป็น “กำหนดเอง” โดยอัตโนมัติ
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-3 border-t border-[#d5dce1] px-6 py-4">
+            <div className="flex items-center justify-between gap-3 border-t border-[#d4e3e3] px-6 py-4">
               {editing !== "new" ? (
                 <button
                   type="button"
                   onClick={() => remove(editing)}
                   disabled={saving}
-                  className="h-11 rounded-md px-4 text-[#b3261e] hover:bg-[#fdecea] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#b3261e]/25 disabled:opacity-50"
+                  className="h-11 rounded-lg px-4 text-[#b3261e] hover:bg-[#fdecea] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#b3261e]/25 disabled:opacity-50"
                 >
                   ลบผู้ใช้งาน
                 </button>
@@ -570,14 +566,14 @@ export default function UsersPage() {
                   type="button"
                   onClick={closeDrawer}
                   disabled={saving}
-                  className="h-11 rounded-md border border-[#c9d2d9] px-5 font-medium hover:bg-[#f7f9fa] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30 disabled:opacity-50"
+                  className="h-11 rounded-lg border border-[#c4d7d7] px-5 font-medium hover:bg-[#f3f9f9] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30 disabled:opacity-50"
                 >
                   ยกเลิก
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="h-11 rounded-md bg-[#1d5fbf] px-6 font-semibold text-white hover:bg-[#174d9c] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/40 disabled:cursor-not-allowed disabled:bg-[#9fb4d3]"
+                  className="h-11 rounded-lg bg-[#008080] px-6 font-semibold text-white hover:bg-[#006666] shadow-[0_6px_16px_-8px_rgba(0,128,128,0.7)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/40 disabled:cursor-not-allowed disabled:bg-[#8fc7c7]"
                 >
                   {saving ? "กำลังบันทึก..." : "บันทึกข้อมูล"}
                 </button>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { IBM_Plex_Sans_Thai } from "next/font/google";
+import { adminFont as plex } from "@/components/admin/font";
 import {
   CARRIERS,
   STATUS,
@@ -14,16 +14,12 @@ import {
   type OrderStatus,
 } from "@/lib/orders";
 
-const plex = IBM_Plex_Sans_Thai({
-  subsets: ["thai", "latin"],
-  weight: ["400", "500", "600"],
-});
 
 const PAGE_SIZE = 10;
 
 const inputCls =
-  "h-11 w-full rounded-md border border-[#c9d2d9] bg-white px-3.5 text-[#15222c] placeholder:text-[#8a98a3] " +
-  "focus-visible:border-[#1d5fbf] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30";
+  "h-11 w-full rounded-lg border border-[#c4d7d7] bg-white px-3.5 text-[#10292b] placeholder:text-[#8aa0a2] " +
+  "focus-visible:border-[#008080] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30";
 
 const fmt = new Intl.DateTimeFormat("th-TH", {
   dateStyle: "medium",
@@ -126,26 +122,26 @@ export default function OrdersPage() {
   ];
 
   const primaryBtn =
-    "h-11 rounded-md bg-[#1d5fbf] px-5 font-semibold text-white hover:bg-[#174d9c] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/40 disabled:cursor-not-allowed disabled:bg-[#9fb4d3]";
+    "h-11 rounded-lg bg-[#008080] px-5 font-semibold text-white hover:bg-[#006666] shadow-[0_6px_16px_-8px_rgba(0,128,128,0.7)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/40 disabled:cursor-not-allowed disabled:bg-[#8fc7c7]";
 
   return (
-    <main className={`${plex.className} min-h-dvh text-[#15222c]`}>
+    <main className={`${plex.className} min-h-dvh text-[#10292b]`}>
       <div className="mx-auto max-w-6xl px-5 pb-16 pt-8 md:px-8 md:pt-10">
         <header className="mb-6">
           <h1 className="text-3xl font-semibold">คำสั่งซื้อ</h1>
-          <p className="mt-2 text-[#5b6b78]">
+          <p className="mt-2 text-[#53696b]">
             {loading ? "กำลังโหลด..." : `คำสั่งซื้อทั้งหมด ${orders.length} รายการ`}
           </p>
         </header>
 
         {loadError && (
-          <div role="alert" className="mb-4 rounded-md border border-[#f2b8b5] bg-[#fdecea] px-3.5 py-3 text-sm text-[#b3261e]">
+          <div role="alert" className="mb-4 rounded-lg border border-[#f2b8b5] bg-[#fdecea] px-3.5 py-3 text-sm text-[#b3261e]">
             {loadError}
           </div>
         )}
 
         {/* แท็บสถานะ */}
-        <div className="-mx-1 mb-4 flex gap-1 overflow-x-auto border-b border-[#d5dce1] px-1" role="group" aria-label="กรองตามสถานะ">
+        <div className="-mx-1 mb-4 flex gap-1 overflow-x-auto border-b border-[#d4e3e3] px-1" role="group" aria-label="กรองตามสถานะ">
           {tabs.map((t) => {
             const active = tab === t.key;
             return (
@@ -157,14 +153,14 @@ export default function OrdersPage() {
                   setTab(t.key);
                   setPage(1);
                 }}
-                className={`-mb-px flex h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-[0.95rem] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d5fbf] ${
+                className={`-mb-px flex h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-[0.95rem] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#008080] ${
                   active
-                    ? "border-[#1d5fbf] font-semibold text-[#15222c]"
-                    : "border-transparent text-[#5b6b78] hover:text-[#15222c]"
+                    ? "border-[#008080] font-semibold text-[#10292b]"
+                    : "border-transparent text-[#53696b] hover:text-[#10292b]"
                 }`}
               >
                 {t.label}
-                <span className="rounded-full bg-[#e3e9ed] px-2 text-sm tabular-nums">
+                <span className="rounded-full bg-[#e0ebeb] px-2 text-sm tabular-nums">
                   {counts[t.key] ?? 0}
                 </span>
               </button>
@@ -184,10 +180,10 @@ export default function OrdersPage() {
           className={`${inputCls} mb-4 sm:max-w-sm`}
         />
 
-        <div className="overflow-x-auto rounded-lg border border-[#d5dce1] bg-white">
+        <div className="overflow-x-auto rounded-2xl border border-[#d4e3e3] bg-white shadow-[0_1px_3px_rgba(16,41,43,0.06)]">
           <table className="w-full min-w-[46rem] text-left">
             <thead>
-              <tr className="border-b border-[#d5dce1] text-sm text-[#5b6b78]">
+              <tr className="border-b border-[#d4e3e3] bg-[#f6fbfb] text-sm text-[#53696b]">
                 <th scope="col" className="px-4 py-3 font-medium">เลขที่</th>
                 <th scope="col" className="px-4 py-3 font-medium">ลูกค้า</th>
                 <th scope="col" className="px-4 py-3 font-medium">วันที่สั่งซื้อ</th>
@@ -196,22 +192,22 @@ export default function OrdersPage() {
                 <th scope="col" className="px-4 py-3"><span className="sr-only">จัดการ</span></th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#e6ebee]">
+            <tbody className="divide-y divide-[#e3eded]">
               {rows.map((o) => (
                 <tr key={o.id}>
                   <td className="px-4 py-3 font-medium tabular-nums">#{o.id}</td>
                   <td className="px-4 py-3">
                     <p>{o.customer.name}</p>
-                    <p className="text-sm text-[#5b6b78]">{o.items.reduce((n, i) => n + i.qty, 0)} ชิ้น</p>
+                    <p className="text-sm text-[#53696b]">{o.items.reduce((n, i) => n + i.qty, 0)} ชิ้น</p>
                   </td>
-                  <td className="px-4 py-3 text-sm text-[#5b6b78]">{fmt.format(new Date(o.createdAt))}</td>
+                  <td className="px-4 py-3 text-sm text-[#53696b]">{fmt.format(new Date(o.createdAt))}</td>
                   <td className="px-4 py-3 text-right tabular-nums">{baht(orderTotal(o))}</td>
                   <td className="px-4 py-3"><Badge status={o.status} /></td>
                   <td className="px-4 py-3 text-right">
                     <button
                       type="button"
                       onClick={() => open(o)}
-                      className="h-9 rounded-md border border-[#c9d2d9] px-3 text-sm font-medium hover:bg-[#f7f9fa] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30"
+                      className="h-9 rounded-lg border border-[#c4d7d7] px-3 text-sm font-medium hover:bg-[#f3f9f9] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30"
                     >
                       ดูรายละเอียด
                     </button>
@@ -220,7 +216,7 @@ export default function OrdersPage() {
               ))}
               {!loading && rows.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-12 text-center text-[#5b6b78]">
+                  <td colSpan={6} className="px-4 py-12 text-center text-[#53696b]">
                     {q || tab !== "all" ? "ไม่พบคำสั่งซื้อที่ตรงกับตัวกรอง" : "ยังไม่มีคำสั่งซื้อ"}
                   </td>
                 </tr>
@@ -230,7 +226,7 @@ export default function OrdersPage() {
         </div>
 
         {filtered.length > PAGE_SIZE && (
-          <div className="mt-4 flex items-center justify-between gap-3 text-sm text-[#5b6b78]">
+          <div className="mt-4 flex items-center justify-between gap-3 text-sm text-[#53696b]">
             <p>
               แสดง {(current - 1) * PAGE_SIZE + 1}–{Math.min(current * PAGE_SIZE, filtered.length)} จาก{" "}
               {filtered.length} รายการ
@@ -240,7 +236,7 @@ export default function OrdersPage() {
                 type="button"
                 disabled={current <= 1}
                 onClick={() => setPage(current - 1)}
-                className="h-10 rounded-md border border-[#c9d2d9] bg-white px-4 text-[#15222c] hover:bg-[#f7f9fa] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30 disabled:opacity-50"
+                className="h-10 rounded-lg border border-[#c4d7d7] bg-white px-4 text-[#10292b] hover:bg-[#f3f9f9] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30 disabled:opacity-50"
               >
                 ก่อนหน้า
               </button>
@@ -248,7 +244,7 @@ export default function OrdersPage() {
                 type="button"
                 disabled={current >= pages}
                 onClick={() => setPage(current + 1)}
-                className="h-10 rounded-md border border-[#c9d2d9] bg-white px-4 text-[#15222c] hover:bg-[#f7f9fa] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30 disabled:opacity-50"
+                className="h-10 rounded-lg border border-[#c4d7d7] bg-white px-4 text-[#10292b] hover:bg-[#f3f9f9] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30 disabled:opacity-50"
               >
                 ถัดไป
               </button>
@@ -265,9 +261,9 @@ export default function OrdersPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="order-title"
-            className={`${plex.className} absolute inset-y-0 right-0 flex w-full max-w-2xl flex-col bg-white text-[#15222c]`}
+            className={`${plex.className} absolute inset-y-0 right-0 flex w-full max-w-2xl flex-col bg-white text-[#10292b]`}
           >
-            <div className="flex items-center justify-between gap-3 border-b border-[#d5dce1] px-6 py-4">
+            <div className="flex items-center justify-between gap-3 border-b border-[#d4e3e3] px-6 py-4">
               <div className="flex flex-wrap items-center gap-3">
                 <h2 id="order-title" className="text-xl font-semibold">คำสั่งซื้อ #{selected.id}</h2>
                 <Badge status={selected.status} />
@@ -276,7 +272,7 @@ export default function OrdersPage() {
                 ref={closeRef}
                 type="button"
                 onClick={close}
-                className="h-9 shrink-0 rounded-md px-3 text-sm text-[#5b6b78] hover:bg-[#f1f4f6] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30"
+                className="h-9 shrink-0 rounded-lg px-3 text-sm text-[#53696b] hover:bg-[#eef5f5] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30"
               >
                 ปิด
               </button>
@@ -286,7 +282,7 @@ export default function OrdersPage() {
               {msg && (
                 <div
                   role={msg.ok ? "status" : "alert"}
-                  className={`rounded-md border px-3.5 py-3 text-sm ${
+                  className={`rounded-lg border px-3.5 py-3 text-sm ${
                     msg.ok
                       ? "border-[#b9e2c8] bg-[#ddf3e5] text-[#1b6e3c]"
                       : "border-[#f2b8b5] bg-[#fdecea] text-[#b3261e]"
@@ -299,23 +295,23 @@ export default function OrdersPage() {
               <section aria-labelledby="o-customer">
                 <h3 id="o-customer" className="mb-2 font-semibold">ลูกค้า</h3>
                 <p>{selected.customer.name}</p>
-                <p className="text-[#5b6b78]">{selected.customer.phone}</p>
-                <p className="mt-1 max-w-[52ch] leading-relaxed text-[#5b6b78]">{selected.customer.address}</p>
+                <p className="text-[#53696b]">{selected.customer.phone}</p>
+                <p className="mt-1 max-w-[52ch] leading-relaxed text-[#53696b]">{selected.customer.address}</p>
               </section>
 
               <section aria-labelledby="o-items">
                 <h3 id="o-items" className="mb-2 font-semibold">รายการสินค้า</h3>
-                <div className="overflow-x-auto rounded-lg border border-[#d5dce1]">
+                <div className="overflow-x-auto rounded-lg border border-[#d4e3e3]">
                   <table className="w-full min-w-[26rem] text-left">
                     <thead>
-                      <tr className="border-b border-[#d5dce1] bg-[#f7f9fa] text-sm text-[#5b6b78]">
+                      <tr className="border-b border-[#d4e3e3] bg-[#f3f9f9] text-sm text-[#53696b]">
                         <th scope="col" className="px-4 py-2.5 font-medium">สินค้า</th>
                         <th scope="col" className="px-4 py-2.5 text-right font-medium">ราคา</th>
                         <th scope="col" className="px-4 py-2.5 text-right font-medium">จำนวน</th>
                         <th scope="col" className="px-4 py-2.5 text-right font-medium">รวม</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#e6ebee]">
+                    <tbody className="divide-y divide-[#e3eded]">
                       {selected.items.map((i) => (
                         <tr key={i.name}>
                           <td className="px-4 py-3">{i.name}</td>
@@ -328,16 +324,16 @@ export default function OrdersPage() {
                   </table>
                 </div>
                 <dl className="ml-auto mt-3 grid max-w-xs grid-cols-[1fr_auto] gap-x-6 gap-y-1.5 tabular-nums">
-                  <dt className="text-[#5b6b78]">ยอดสินค้า</dt>
+                  <dt className="text-[#53696b]">ยอดสินค้า</dt>
                   <dd className="text-right">{baht(itemsTotal(selected))}</dd>
-                  <dt className="text-[#5b6b78]">ค่าจัดส่ง</dt>
+                  <dt className="text-[#53696b]">ค่าจัดส่ง</dt>
                   <dd className="text-right">{selected.shippingFee ? baht(selected.shippingFee) : "ฟรี"}</dd>
-                  <dt className="border-t border-[#d5dce1] pt-2 font-semibold">ยอดรวม</dt>
-                  <dd className="border-t border-[#d5dce1] pt-2 text-right text-lg font-semibold">
+                  <dt className="border-t border-[#d4e3e3] pt-2 font-semibold">ยอดรวม</dt>
+                  <dd className="border-t border-[#d4e3e3] pt-2 text-right text-lg font-semibold">
                     {baht(orderTotal(selected))}
                   </dd>
                 </dl>
-                <p className="mt-2 text-sm text-[#5b6b78]">ชำระเงินด้วย {selected.payment}</p>
+                <p className="mt-2 text-sm text-[#53696b]">ชำระเงินด้วย {selected.payment}</p>
               </section>
 
               {/* การจัดส่ง */}
@@ -364,17 +360,17 @@ export default function OrdersPage() {
                 <section aria-labelledby="o-track">
                   <h3 id="o-track" className="mb-2 font-semibold">การจัดส่ง</h3>
                   <p>{selected.carrier}</p>
-                  <p className="tabular-nums text-[#5b6b78]">เลขพัสดุ {selected.trackingNo}</p>
+                  <p className="tabular-nums text-[#53696b]">เลขพัสดุ {selected.trackingNo}</p>
                 </section>
               )}
 
               <section aria-labelledby="o-history">
                 <h3 id="o-history" className="mb-2 font-semibold">ประวัติสถานะ</h3>
-                <ol className="divide-y divide-[#e6ebee] border-y border-[#e6ebee]">
+                <ol className="divide-y divide-[#e3eded] border-y border-[#e3eded]">
                   {[...selected.history].reverse().map((h, i) => (
                     <li key={i} className="flex items-center justify-between gap-4 py-2.5">
                       <Badge status={h.status} />
-                      <span className="text-sm text-[#5b6b78]">{fmt.format(new Date(h.at))}</span>
+                      <span className="text-sm text-[#53696b]">{fmt.format(new Date(h.at))}</span>
                     </li>
                   ))}
                 </ol>
@@ -382,7 +378,7 @@ export default function OrdersPage() {
             </div>
 
             {(selected.status === "pending" || selected.status === "paid" || selected.status === "shipping") && (
-              <div className="flex items-center justify-between gap-3 border-t border-[#d5dce1] px-6 py-4">
+              <div className="flex items-center justify-between gap-3 border-t border-[#d4e3e3] px-6 py-4">
                 {selected.status !== "shipping" ? (
                   <button
                     type="button"
@@ -391,7 +387,7 @@ export default function OrdersPage() {
                       window.confirm(`ยกเลิกคำสั่งซื้อ #${selected.id}?`) &&
                       act(selected, "cancel", "ยกเลิกคำสั่งซื้อแล้ว")
                     }
-                    className="h-11 rounded-md px-4 text-[#b3261e] hover:bg-[#fdecea] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#b3261e]/25 disabled:opacity-50"
+                    className="h-11 rounded-lg px-4 text-[#b3261e] hover:bg-[#fdecea] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#b3261e]/25 disabled:opacity-50"
                   >
                     ยกเลิกคำสั่งซื้อ
                   </button>

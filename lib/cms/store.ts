@@ -26,3 +26,9 @@ export async function getSitePage<K extends PageKey>(key: K, locale: Locale): Pr
   const stored = await getStoredPage(key).catch(() => defaults(fields));
   return resolve(fields, stored, locale);
 }
+
+// อ่านตรงจากฐานข้อมูล (ไม่ผ่านแคช) ใช้เมื่อหาในแคชไม่เจอ เช่น เพิ่งเปลี่ยน slug ในหลังบ้าน
+export async function getSitePageFresh<K extends PageKey>(key: K, locale: Locale): Promise<PageContent<K>> {
+  const fields = SITE_PAGES[key].fields as PageFields<K>;
+  return resolve(fields, await getStoredPage(key), locale);
+}

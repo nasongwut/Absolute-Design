@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { IBM_Plex_Sans_Thai } from "next/font/google";
+import { adminFont as plex } from "@/components/admin/font";
 import { baht } from "@/lib/products";
 import { SLUG_HINT, slugify } from "@/lib/slug";
 import {
@@ -13,10 +13,6 @@ import {
   type ServiceGroupWithCount,
 } from "@/lib/services";
 
-const plex = IBM_Plex_Sans_Thai({
-  subsets: ["thai", "latin"],
-  weight: ["400", "500", "600"],
-});
 
 type Form = {
   slug: string;
@@ -53,12 +49,12 @@ const blank: Form = {
 type StatusFilter = "all" | "active" | "hidden";
 
 const inputCls =
-  "h-11 w-full rounded-md border border-[#c9d2d9] bg-white px-3.5 text-[#15222c] placeholder:text-[#8a98a3] " +
-  "focus-visible:border-[#1d5fbf] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30";
+  "h-11 w-full rounded-lg border border-[#c4d7d7] bg-white px-3.5 text-[#10292b] placeholder:text-[#8aa0a2] " +
+  "focus-visible:border-[#008080] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30";
 
 const btnSecondary =
-  "h-9 rounded-md border border-[#c9d2d9] px-3 text-sm font-medium text-[#15222c] hover:bg-[#f7f9fa] " +
-  "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30";
+  "h-9 rounded-lg border border-[#c4d7d7] px-3 text-sm font-medium text-[#10292b] hover:bg-[#f3f9f9] " +
+  "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30";
 
 async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url);
@@ -75,11 +71,11 @@ const fetchAll = () =>
 function Thumb({ src, name }: { src: string; name: string }) {
   return src ? (
     // eslint-disable-next-line @next/next/no-img-element -- รูปอาจเป็น data URL หรือโดเมนใดก็ได้
-    <img src={src} alt="" className="h-11 w-11 shrink-0 rounded-md border border-[#e6ebee] object-cover" />
+    <img src={src} alt="" className="h-11 w-11 shrink-0 rounded-lg border border-[#e3eded] object-cover" />
   ) : (
     <span
       aria-hidden="true"
-      className="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-[#e1f0ef] font-semibold text-[#14585a]"
+      className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-[#e1f0ef] font-semibold text-[#14585a]"
     >
       {name.trim().charAt(0)}
     </span>
@@ -284,12 +280,12 @@ export default function ServicesManager() {
   }
 
   return (
-    <main className={`${plex.className} min-h-dvh text-[#15222c]`}>
+    <main className={`${plex.className} min-h-dvh text-[#10292b]`}>
       <div className="mx-auto max-w-6xl px-5 pb-16 pt-8 md:px-8 md:pt-10">
         <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-3xl font-semibold">รายการบริการ</h1>
-            <p className="mt-2 text-[#5b6b78]">
+            <p className="mt-2 text-[#53696b]">
               {loading
                 ? "กำลังโหลด..."
                 : `บริการทั้งหมด ${services.length} รายการ เปิดให้บริการ ${services.length - hiddenCount} ปิดชั่วคราว ${hiddenCount}`}
@@ -298,14 +294,14 @@ export default function ServicesManager() {
           <div className="flex gap-2">
             <Link
               href="/ab-admin/services/groups"
-              className="inline-flex h-11 items-center rounded-md border border-[#c9d2d9] bg-white px-4 font-medium hover:bg-[#f7f9fa] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30"
+              className="inline-flex h-11 items-center rounded-lg border border-[#c4d7d7] bg-white px-4 font-medium hover:bg-[#f3f9f9] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30"
             >
               กลุ่มการให้บริการ
             </Link>
             <button
               type="button"
               onClick={openNew}
-              className="h-11 rounded-md bg-[#1d5fbf] px-5 font-semibold text-white hover:bg-[#174d9c] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/40"
+              className="h-11 rounded-lg bg-[#008080] px-5 font-semibold text-white hover:bg-[#006666] shadow-[0_6px_16px_-8px_rgba(0,128,128,0.7)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/40"
             >
               เพิ่มบริการ
             </button>
@@ -315,7 +311,7 @@ export default function ServicesManager() {
         {notice && (
           <div
             role="status"
-            className={`mb-4 rounded-md border px-3.5 py-3 text-sm ${
+            className={`mb-4 rounded-lg border px-3.5 py-3 text-sm ${
               notice.ok
                 ? "border-[#b9e2c8] bg-[#ddf3e5] text-[#1b6e3c]"
                 : "border-[#f2b8b5] bg-[#fdecea] text-[#b3261e]"
@@ -362,10 +358,10 @@ export default function ServicesManager() {
         </div>
 
         {/* ตารางบริการ */}
-        <div className="overflow-x-auto rounded-lg border border-[#d5dce1] bg-white">
+        <div className="overflow-x-auto rounded-2xl border border-[#d4e3e3] bg-white shadow-[0_1px_3px_rgba(16,41,43,0.06)]">
           <table className="w-full min-w-[50rem] text-left">
             <thead>
-              <tr className="border-b border-[#d5dce1] text-sm text-[#5b6b78]">
+              <tr className="border-b border-[#d4e3e3] bg-[#f6fbfb] text-sm text-[#53696b]">
                 <th scope="col" className="px-4 py-3 font-medium">บริการ</th>
                 <th scope="col" className="px-4 py-3 font-medium">กลุ่ม</th>
                 <th scope="col" className="px-4 py-3 text-right font-medium">ค่าบริการ</th>
@@ -374,15 +370,15 @@ export default function ServicesManager() {
                 <th scope="col" className="px-4 py-3"><span className="sr-only">จัดการ</span></th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#e6ebee]">
+            <tbody className="divide-y divide-[#e3eded]">
               {filtered.map((s) => (
-                <tr key={s.id} className={s.isActive ? "" : "text-[#6f7e8a]"}>
+                <tr key={s.id} className={s.isActive ? "" : "text-[#667c7e]"}>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
                       <Thumb src={s.imageUrl} name={s.name} />
                       <div className="min-w-0">
-                        <p className={`truncate font-medium ${s.isActive ? "text-[#15222c]" : ""}`}>{s.name}</p>
-                        <p className="truncate text-sm text-[#5b6b78]">
+                        <p className={`truncate font-medium ${s.isActive ? "text-[#10292b]" : ""}`}>{s.name}</p>
+                        <p className="truncate text-sm text-[#53696b]">
                           {s.code}
                           {!s.nameEn && <span className="text-[#7a5300]"> · ยังไม่มีภาษาอังกฤษ</span>}
                         </p>
@@ -390,7 +386,7 @@ export default function ServicesManager() {
                     </div>
                   </td>
                   <td className="px-4 py-3 text-sm">
-                    {s.groupId ? groupName.get(s.groupId) ?? "–" : <span className="text-[#8a98a3]">ไม่มีกลุ่ม</span>}
+                    {s.groupId ? groupName.get(s.groupId) ?? "–" : <span className="text-[#8aa0a2]">ไม่มีกลุ่ม</span>}
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums">{baht(s.price)}</td>
                   <td className="px-4 py-3 text-sm">{formatDuration(s.durationMin)}</td>
@@ -402,12 +398,12 @@ export default function ServicesManager() {
                         aria-label={`เปิดให้บริการ ${s.name}`}
                         checked={s.isActive}
                         onChange={() => toggleActive(s)}
-                        className="h-5 w-5 accent-[#1d5fbf]"
+                        className="h-5 w-5 accent-[#008080]"
                       />
                       {s.isActive ? "เปิด" : "ปิด"}
                     </label>
                   </td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="px-4 py-3 text-right whitespace-nowrap">
                     {s.isActive && (
                       <a href={`/th/services/${s.slug}`} target="_blank" rel="noreferrer" className={`${btnSecondary} inline-flex items-center mr-2`} aria-label={`ดูบนเว็บ: ${s.name}`}>
                         ดู ↗
@@ -421,14 +417,14 @@ export default function ServicesManager() {
               ))}
               {!loading && filtered.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-12 text-center text-[#5b6b78]">
+                  <td colSpan={6} className="px-4 py-12 text-center text-[#53696b]">
                     <p>{filtering ? "ไม่พบบริการที่ตรงกับตัวกรอง" : "ยังไม่มีบริการ"}</p>
                     {filtering ? (
-                      <button type="button" onClick={clearFilters} className="mt-2 text-sm font-medium text-[#1d5fbf] hover:underline">
+                      <button type="button" onClick={clearFilters} className="mt-2 text-sm font-medium text-[#008080] hover:underline">
                         ล้างตัวกรอง
                       </button>
                     ) : (
-                      <button type="button" onClick={openNew} className="mt-2 text-sm font-medium text-[#1d5fbf] hover:underline">
+                      <button type="button" onClick={openNew} className="mt-2 text-sm font-medium text-[#008080] hover:underline">
                         เพิ่มบริการแรก
                       </button>
                     )}
@@ -439,9 +435,9 @@ export default function ServicesManager() {
           </table>
         </div>
         {!loading && filtering && filtered.length > 0 && (
-          <p className="mt-3 text-sm text-[#5b6b78]">
+          <p className="mt-3 text-sm text-[#53696b]">
             แสดง {filtered.length} จาก {services.length} รายการ ·{" "}
-            <button type="button" onClick={clearFilters} className="font-medium text-[#1d5fbf] hover:underline">
+            <button type="button" onClick={clearFilters} className="font-medium text-[#008080] hover:underline">
               ล้างตัวกรอง
             </button>
           </p>
@@ -458,16 +454,16 @@ export default function ServicesManager() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="drawer-title"
-            className={`${plex.className} absolute inset-y-0 right-0 flex w-full max-w-2xl flex-col bg-white text-[#15222c]`}
+            className={`${plex.className} absolute inset-y-0 right-0 flex w-full max-w-2xl flex-col bg-white text-[#10292b]`}
           >
-            <div className="flex items-center justify-between border-b border-[#d5dce1] px-6 py-4">
+            <div className="flex items-center justify-between border-b border-[#d4e3e3] px-6 py-4">
               <h2 id="drawer-title" className="text-xl font-semibold">
                 {editing === "new" ? "เพิ่มบริการ" : "แก้ไขบริการ"}
               </h2>
               <button
                 type="button"
                 onClick={closeDrawer}
-                className="h-9 rounded-md px-3 text-sm text-[#5b6b78] hover:bg-[#f1f4f6] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30"
+                className="h-9 rounded-lg px-3 text-sm text-[#53696b] hover:bg-[#eef5f5] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30"
               >
                 ปิด
               </button>
@@ -475,7 +471,7 @@ export default function ServicesManager() {
 
             <div className="flex-1 overflow-y-auto px-6 py-6">
               {formError && (
-                <div role="alert" className="mb-5 rounded-md border border-[#f2b8b5] bg-[#fdecea] px-3.5 py-3 text-sm text-[#b3261e]">
+                <div role="alert" className="mb-5 rounded-lg border border-[#f2b8b5] bg-[#fdecea] px-3.5 py-3 text-sm text-[#b3261e]">
                   {formError}
                 </div>
               )}
@@ -506,13 +502,14 @@ export default function ServicesManager() {
                     onChange={(e) => set("code", e.target.value)}
                   />
                 </div>
-                <div className="flex flex-col sm:col-span-2">
+                <div className="flex flex-col">
                   <label htmlFor="s-slug" className="mb-1.5 text-sm font-medium">ลิงก์ (slug)</label>
                   <input
                     id="s-slug"
                     lang="en"
                     className={inputCls}
                     placeholder="สร้างจากชื่ออัตโนมัติ"
+                    title={SLUG_HINT}
                     value={form.slug}
                     aria-describedby="s-slug-hint"
                     onChange={(e) => {
@@ -520,8 +517,9 @@ export default function ServicesManager() {
                       setFormError("");
                     }}
                   />
-                  <p id="s-slug-hint" className="mt-1.5 text-sm text-[#5b6b78]">
-                    ลิงก์บนเว็บ: /th/services/{form.slug || "…"} · {SLUG_HINT}
+                  <p id="s-slug-hint" className="mt-1.5 text-sm text-[#53696b]">
+                    /th/services/{form.slug || "…"}
+                    <span className="sr-only"> · {SLUG_HINT}</span>
                   </p>
                 </div>
                 <div className="flex flex-col">
@@ -561,7 +559,7 @@ export default function ServicesManager() {
                       value={form.hours}
                       onChange={(e) => set("hours", e.target.value)}
                     />
-                    <span className="shrink-0 text-sm text-[#5b6b78]">ชม.</span>
+                    <span className="shrink-0 text-sm text-[#53696b]">ชม.</span>
                     <input
                       type="number"
                       inputMode="numeric"
@@ -573,9 +571,9 @@ export default function ServicesManager() {
                       value={form.minutes}
                       onChange={(e) => set("minutes", e.target.value)}
                     />
-                    <span className="shrink-0 text-sm text-[#5b6b78]">นาที</span>
+                    <span className="shrink-0 text-sm text-[#53696b]">นาที</span>
                   </div>
-                  <p className="mt-1.5 text-sm text-[#5b6b78]">ใส่ 0 ทั้งสองช่องถ้าไม่ระบุ</p>
+                  <p className="mt-1.5 text-sm text-[#53696b]">ใส่ 0 ทั้งสองช่องถ้าไม่ระบุ</p>
                 </fieldset>
                 <div className="flex flex-col sm:col-span-2">
                   <label className="inline-flex cursor-pointer items-center gap-3">
@@ -584,7 +582,7 @@ export default function ServicesManager() {
                       role="switch"
                       checked={form.isActive}
                       onChange={(e) => set("isActive", e.target.checked)}
-                      className="h-5 w-5 accent-[#1d5fbf]"
+                      className="h-5 w-5 accent-[#008080]"
                     />
                     <span className="text-sm font-medium">เปิดให้บริการ</span>
                   </label>
@@ -612,14 +610,14 @@ export default function ServicesManager() {
                 </div>
               </div>
 
-              <div className="mt-8 border-t border-[#d5dce1] pt-6">
+              <div className="mt-8 border-t border-[#d4e3e3] pt-6">
                 <h3 className="mb-3 text-sm font-medium">รูปบริการ</h3>
                 <div className="flex flex-wrap items-start gap-4">
                   {form.imageUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element -- พรีวิวรูปที่เลือก
-                    <img src={form.imageUrl} alt="ตัวอย่างรูปบริการ" className="h-28 w-28 rounded-lg border border-[#d5dce1] object-cover" />
+                    <img src={form.imageUrl} alt="ตัวอย่างรูปบริการ" className="h-28 w-28 rounded-lg border border-[#d4e3e3] object-cover" />
                   ) : (
-                    <div className="grid h-28 w-28 place-items-center rounded-lg border border-dashed border-[#c9d2d9] text-sm text-[#8a98a3]">
+                    <div className="grid h-28 w-28 place-items-center rounded-lg border border-dashed border-[#c4d7d7] text-sm text-[#8aa0a2]">
                       ไม่มีรูป
                     </div>
                   )}
@@ -635,7 +633,7 @@ export default function ServicesManager() {
                         </button>
                       )}
                     </div>
-                    <label htmlFor="s-img" className="text-sm text-[#5b6b78]">หรือวางลิงก์รูป</label>
+                    <label htmlFor="s-img" className="text-sm text-[#53696b]">หรือวางลิงก์รูป</label>
                     <input
                       id="s-img"
                       type="url"
@@ -644,19 +642,19 @@ export default function ServicesManager() {
                       value={form.imageUrl.startsWith("data:") ? "" : form.imageUrl}
                       onChange={(e) => set("imageUrl", e.target.value)}
                     />
-                    <p className="text-sm text-[#5b6b78]">PNG, JPG หรือ WebP ไม่เกิน 8 MB</p>
+                    <p className="text-sm text-[#53696b]">PNG, JPG หรือ WebP ไม่เกิน 8 MB</p>
                   </div>
                 </div>
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-3 border-t border-[#d5dce1] px-6 py-4">
+            <div className="flex items-center justify-between gap-3 border-t border-[#d4e3e3] px-6 py-4">
               {editing !== "new" ? (
                 <button
                   type="button"
                   onClick={() => remove(editing)}
                   disabled={saving}
-                  className="h-11 rounded-md px-4 text-[#b3261e] hover:bg-[#fdecea] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#b3261e]/25 disabled:opacity-50"
+                  className="h-11 rounded-lg px-4 text-[#b3261e] hover:bg-[#fdecea] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#b3261e]/25 disabled:opacity-50"
                 >
                   ลบบริการ
                 </button>
@@ -668,14 +666,14 @@ export default function ServicesManager() {
                   type="button"
                   onClick={closeDrawer}
                   disabled={saving}
-                  className="h-11 rounded-md border border-[#c9d2d9] px-5 font-medium hover:bg-[#f7f9fa] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30 disabled:opacity-50"
+                  className="h-11 rounded-lg border border-[#c4d7d7] px-5 font-medium hover:bg-[#f3f9f9] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30 disabled:opacity-50"
                 >
                   ยกเลิก
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="h-11 rounded-md bg-[#1d5fbf] px-6 font-semibold text-white hover:bg-[#174d9c] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/40 disabled:cursor-not-allowed disabled:bg-[#9fb4d3]"
+                  className="h-11 rounded-lg bg-[#008080] px-6 font-semibold text-white hover:bg-[#006666] shadow-[0_6px_16px_-8px_rgba(0,128,128,0.7)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/40 disabled:cursor-not-allowed disabled:bg-[#8fc7c7]"
                 >
                   {saving ? "กำลังบันทึก..." : "บันทึกข้อมูล"}
                 </button>

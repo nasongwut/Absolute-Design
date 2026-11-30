@@ -7,7 +7,7 @@ export const metadata = { title: "ระบบจัดการหลังบ�
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-dvh bg-[#f1f4f6] md:pl-64">
+    <div className="min-h-dvh bg-[#eef5f5] md:pl-64">
       {/* ตรวจ session จริง (อ่าน cookie → ต้องอยู่ใน Suspense) */}
       <Suspense fallback={null}>
         <AdminGuard />

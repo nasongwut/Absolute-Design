@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { IBM_Plex_Sans_Thai } from "next/font/google";
+import { adminFont as plex } from "@/components/admin/font";
 import {
   ENQUIRY_OPEN,
   ENQUIRY_STATUS,
@@ -16,14 +16,13 @@ import {
 // ข้อความจากแบบฟอร์ม "ติดต่อเรา" บนเว็บไซต์ + ติดตามขั้นตอนงาน
 // ใหม่ → กำลังพิจารณา → ติดต่อลูกค้าแล้ว → เสนอราคาแล้ว → กำลังดำเนินงาน → เสร็จสิ้น (หรือ ยกเลิก)
 
-const plex = IBM_Plex_Sans_Thai({ subsets: ["thai", "latin"], weight: ["400", "500", "600"] });
 const fmt = new Intl.DateTimeFormat("th-TH", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Bangkok" });
 const mb = (n: number) => (n / 1024 / 1024).toFixed(1) + " MB";
 const btn =
-  "h-9 rounded-md border border-[#c9d2d9] bg-white px-3 text-sm font-medium text-[#15222c] hover:bg-[#f7f9fa] disabled:opacity-40 " +
-  "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30";
+  "h-9 rounded-lg border border-[#c4d7d7] bg-white px-3 text-sm font-medium text-[#10292b] hover:bg-[#f3f9f9] disabled:opacity-40 " +
+  "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30";
 const primary =
-  "h-9 rounded-md bg-[#1d5fbf] px-4 text-sm font-semibold text-white hover:bg-[#174d9c] disabled:opacity-40 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30";
+  "h-9 rounded-lg bg-[#008080] px-4 text-sm font-semibold text-white hover:bg-[#006666] shadow-[0_6px_16px_-8px_rgba(0,128,128,0.7)] disabled:opacity-40 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30";
 
 type Filter = "all" | "open" | EnquiryStatus;
 
@@ -40,7 +39,7 @@ function MiniProgress({ status }: { status: EnquiryStatus }) {
   return (
     <span className="hidden items-center gap-1 sm:flex" aria-hidden="true">
       {ENQUIRY_STEPS.map((s, i) => (
-        <span key={s} className={`h-1.5 w-4 rounded-full ${i <= at ? "bg-[#008080]" : "bg-[#d5dce1]"}`} />
+        <span key={s} className={`h-1.5 w-4 rounded-full ${i <= at ? "bg-[#008080]" : "bg-[#d4e3e3]"}`} />
       ))}
     </span>
   );
@@ -62,12 +61,12 @@ function Stepper({ status, busy, onPick }: { status: EnquiryStatus; busy: boolea
               onClick={() => onPick(s)}
               aria-current={current ? "step" : undefined}
               title={ENQUIRY_STATUS[s].hint}
-              className={`flex h-full w-full flex-col items-start gap-1 rounded-md border px-2.5 py-2 text-left text-xs transition-colors disabled:cursor-default ${
+              className={`flex h-full w-full flex-col items-start gap-1 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors disabled:cursor-default ${
                 current
                   ? "border-[#008080] bg-[#008080] text-white"
                   : done
                     ? "border-[#9ccfcf] bg-[#eef8f8] text-[#005c5c] hover:bg-[#e0f2f2]"
-                    : "border-[#d5dce1] bg-white text-[#5b6b78] hover:bg-[#f7f9fa]"
+                    : "border-[#d4e3e3] bg-white text-[#53696b] hover:bg-[#f3f9f9]"
               }`}
             >
               <span className="font-semibold tabular-nums">{done ? "✓" : i + 1}</span>
@@ -187,16 +186,16 @@ export default function EnquiriesManager() {
   ];
 
   return (
-    <main className={`${plex.className} min-h-dvh text-[#15222c]`}>
+    <main className={`${plex.className} min-h-dvh text-[#10292b]`}>
       <div className="mx-auto max-w-5xl px-5 pb-16 pt-8 md:px-8 md:pt-10">
         <header className="mb-6">
           <h1 className="text-3xl font-semibold">ข้อความติดต่อ</h1>
-          <p className="mt-2 text-[#5b6b78]">
+          <p className="mt-2 text-[#53696b]">
             {loading ? "กำลังโหลด..." : `ทั้งหมด ${list.length} ข้อความ · ใหม่ ${count("new")} · กำลังติดตาม ${openCount}`}
           </p>
         </header>
         {error && (
-          <div role="alert" className="mb-4 rounded-md border border-[#f2b8b5] bg-[#fdecea] px-3.5 py-3 text-sm text-[#b3261e]">
+          <div role="alert" className="mb-4 rounded-lg border border-[#f2b8b5] bg-[#fdecea] px-3.5 py-3 text-sm text-[#b3261e]">
             {error}
           </div>
         )}
@@ -208,8 +207,8 @@ export default function EnquiriesManager() {
               type="button"
               aria-pressed={filter === c.key}
               onClick={() => setFilter(c.key)}
-              className={`h-9 rounded-md border px-3 text-sm font-medium ${
-                filter === c.key ? "border-[#1d5fbf] bg-[#1d5fbf] text-white" : "border-[#c9d2d9] bg-white hover:bg-[#f7f9fa]"
+              className={`h-9 rounded-lg border px-3 text-sm font-medium ${
+                filter === c.key ? "border-[#008080] bg-[#008080] text-white" : "border-[#c4d7d7] bg-white hover:bg-[#f3f9f9]"
               }`}
             >
               {c.label} <span className="tabular-nums opacity-80">({c.n})</span>
@@ -222,7 +221,7 @@ export default function EnquiriesManager() {
           onChange={(e) => setQuery(e.target.value)}
           placeholder="ค้นหาชื่อ เบอร์โทร เรื่อง หรือข้อความ"
           aria-label="ค้นหาข้อความ"
-          className="mb-5 h-10 w-full rounded-md border border-[#c9d2d9] bg-white px-3 text-sm focus:border-[#1d5fbf] focus:outline-none focus:ring-4 focus:ring-[#1d5fbf]/20"
+          className="mb-5 h-10 w-full rounded-lg border border-[#c4d7d7] bg-white px-3 text-sm focus:border-[#008080] focus:outline-none focus:ring-4 focus:ring-[#008080]/20"
         />
 
         <ul className="grid gap-3">
@@ -230,7 +229,7 @@ export default function EnquiriesManager() {
             const open = openId === e.id;
             const st = ENQUIRY_STATUS[e.status];
             return (
-              <li key={e.id} className={`rounded-lg border bg-white ${e.status === "new" ? "border-[#e0b450]" : "border-[#d5dce1]"}`}>
+              <li key={e.id} className={`rounded-2xl border bg-white shadow-[0_1px_3px_rgba(16,41,43,0.06)] ${e.status === "new" ? "border-[#e0b450]" : "border-[#d4e3e3]"}`}>
                 <button
                   type="button"
                   onClick={() => toggle(e)}
@@ -240,37 +239,37 @@ export default function EnquiriesManager() {
                   <span className={`shrink-0 rounded px-2 py-0.5 text-sm ${st.cls}`}>{st.label}</span>
                   <span className={`min-w-0 flex-1 truncate ${e.status === "new" ? "font-semibold" : "font-medium"}`}>
                     {e.name}
-                    {e.topic && <span className="font-normal text-[#5b6b78]"> · {e.topic}</span>}
+                    {e.topic && <span className="font-normal text-[#53696b]"> · {e.topic}</span>}
                   </span>
                   <MiniProgress status={e.status} />
-                  {e.files.length > 0 && <span className="text-sm text-[#5b6b78]">📎 {e.files.length}</span>}
-                  <span className="text-sm text-[#5b6b78]">{fmt.format(new Date(e.createdAt))}</span>
+                  {e.files.length > 0 && <span className="text-sm text-[#53696b]">📎 {e.files.length}</span>}
+                  <span className="text-sm text-[#53696b]">{fmt.format(new Date(e.createdAt))}</span>
                 </button>
                 {open && (
-                  <div className="space-y-6 border-t border-[#e6ebee] px-5 py-5">
+                  <div className="space-y-6 border-t border-[#e3eded] px-5 py-5">
                     {/* ขั้นตอนงาน */}
                     <section aria-labelledby={`step-${e.id}`}>
                       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
                         <h3 id={`step-${e.id}`} className="text-sm font-semibold">
                           ขั้นตอนการดำเนินงาน
                         </h3>
-                        <p className="text-xs text-[#5b6b78]">
-                          ตอนนี้: <span className="font-medium text-[#15222c]">{st.label}</span> — {st.hint}
+                        <p className="text-xs text-[#53696b]">
+                          ตอนนี้: <span className="font-medium text-[#10292b]">{st.label}</span> — {st.hint}
                         </p>
                       </div>
                       {e.status === "cancelled" && (
-                        <p className="mb-2 rounded-md bg-[#eceff1] px-3 py-2 text-sm text-[#5b6b78]">งานนี้ถูกยกเลิก กดขั้นตอนด้านล่างเพื่อเปิดงานอีกครั้ง</p>
+                        <p className="mb-2 rounded-lg bg-[#eceff1] px-3 py-2 text-sm text-[#53696b]">งานนี้ถูกยกเลิก กดขั้นตอนด้านล่างเพื่อเปิดงานอีกครั้ง</p>
                       )}
                       <Stepper status={e.status} busy={busy} onPick={(s) => changeStatus(e, s)} />
                       <label className="mt-3 block text-sm">
-                        <span className="mb-1 block text-[#5b6b78]">ความเห็น (บันทึกพร้อมการเปลี่ยนขั้นตอน หรือกด “เพิ่มในประวัติ”)</span>
+                        <span className="mb-1 block text-[#53696b]">ความเห็น (บันทึกพร้อมการเปลี่ยนขั้นตอน หรือกด “เพิ่มในประวัติ”)</span>
                         <textarea
                           value={comment}
                           onChange={(ev) => setComment(ev.target.value)}
                           rows={2}
                           maxLength={1000}
                           placeholder="เช่น โทรคุยแล้ว นัดเข้าดูหน้างานวันพฤหัส"
-                          className="w-full rounded-md border border-[#c9d2d9] px-3 py-2 text-sm focus:border-[#1d5fbf] focus:outline-none focus:ring-4 focus:ring-[#1d5fbf]/20"
+                          className="w-full rounded-lg border border-[#c4d7d7] px-3 py-2 text-sm focus:border-[#008080] focus:outline-none focus:ring-4 focus:ring-[#008080]/20"
                         />
                       </label>
                       <div className="mt-2 flex flex-wrap justify-end gap-2">
@@ -288,28 +287,28 @@ export default function EnquiriesManager() {
                     {/* ข้อมูลลูกค้า */}
                     <section>
                       <dl className="grid gap-2 text-sm sm:grid-cols-[8rem_1fr]">
-                        <dt className="text-[#5b6b78]">ชื่อ / บริษัท</dt>
+                        <dt className="text-[#53696b]">ชื่อ / บริษัท</dt>
                         <dd>{e.name}</dd>
-                        <dt className="text-[#5b6b78]">เบอร์โทร</dt>
+                        <dt className="text-[#53696b]">เบอร์โทร</dt>
                         <dd>
-                          <a href={`tel:${e.phone.replace(/[^\d+]/g, "")}`} className="text-[#1d5fbf] hover:underline">
+                          <a href={`tel:${e.phone.replace(/[^\d+]/g, "")}`} className="text-[#008080] hover:underline">
                             {e.phone}
                           </a>
                         </dd>
-                        <dt className="text-[#5b6b78]">เรื่อง</dt>
+                        <dt className="text-[#53696b]">เรื่อง</dt>
                         <dd>{e.topic || "–"}</dd>
-                        <dt className="text-[#5b6b78]">ส่งจากหน้า</dt>
+                        <dt className="text-[#53696b]">ส่งจากหน้า</dt>
                         <dd>{e.locale === "en" ? "ภาษาอังกฤษ" : "ภาษาไทย"}</dd>
-                        <dt className="text-[#5b6b78]">ได้รับเมื่อ</dt>
+                        <dt className="text-[#53696b]">ได้รับเมื่อ</dt>
                         <dd>{fmt.format(new Date(e.createdAt))}</dd>
                       </dl>
-                      <p className="mt-4 whitespace-pre-wrap rounded-md bg-[#f7f9fa] p-4 leading-relaxed">{e.message}</p>
+                      <p className="mt-4 whitespace-pre-wrap rounded-lg bg-[#f3f9f9] p-4 leading-relaxed">{e.message}</p>
                       {e.files.length > 0 && (
                         <div className="mt-4">
                           <p className="mb-2 text-sm font-medium">ไฟล์แนบ</p>
                           <ul className="grid gap-2">
                             {e.files.map((f) => (
-                              <li key={f.id} className="flex flex-wrap items-center gap-3 rounded-md border border-[#e6ebee] p-2.5">
+                              <li key={f.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-[#e3eded] p-2.5">
                                 {f.mime.startsWith("image/") && (
                                   // eslint-disable-next-line @next/next/no-img-element -- ตัวอย่างรูปแนบ
                                   <img src={`/api/admin/enquiries/files/${f.id}?inline=1`} alt="" className="h-14 w-14 rounded object-cover" />
@@ -334,13 +333,13 @@ export default function EnquiriesManager() {
                     <section>
                       <label className="block text-sm">
                         <span className="mb-1 block font-semibold">บันทึกภายใน</span>
-                        <span className="mb-2 block text-xs text-[#5b6b78]">เช่น เลขใบเสนอราคา ราคาที่เสนอ ผู้รับผิดชอบ (ลูกค้าไม่เห็น)</span>
+                        <span className="mb-2 block text-xs text-[#53696b]">เช่น เลขใบเสนอราคา ราคาที่เสนอ ผู้รับผิดชอบ (ลูกค้าไม่เห็น)</span>
                         <textarea
                           value={note}
                           onChange={(ev) => setNote(ev.target.value)}
                           rows={3}
                           maxLength={4000}
-                          className="w-full rounded-md border border-[#c9d2d9] px-3 py-2 text-sm focus:border-[#1d5fbf] focus:outline-none focus:ring-4 focus:ring-[#1d5fbf]/20"
+                          className="w-full rounded-lg border border-[#c4d7d7] px-3 py-2 text-sm focus:border-[#008080] focus:outline-none focus:ring-4 focus:ring-[#008080]/20"
                         />
                       </label>
                       <div className="mt-2 flex justify-end">
@@ -353,13 +352,13 @@ export default function EnquiriesManager() {
                     {/* ประวัติ */}
                     <section>
                       <h3 className="mb-2 text-sm font-semibold">ประวัติการดำเนินงาน</h3>
-                      <ol className="space-y-3 border-l-2 border-[#d5dce1] pl-4">
+                      <ol className="space-y-3 border-l-2 border-[#d4e3e3] pl-4">
                         {e.events.map((v) => (
                           <li key={v.id} className="relative text-sm">
                             <span className="absolute -left-[1.4rem] top-1.5 h-2.5 w-2.5 rounded-full bg-[#008080]" aria-hidden="true" />
                             <p>
                               <span className={`mr-2 rounded px-1.5 py-0.5 text-xs ${ENQUIRY_STATUS[v.status].cls}`}>{ENQUIRY_STATUS[v.status].label}</span>
-                              <span className="text-[#5b6b78]">
+                              <span className="text-[#53696b]">
                                 {fmt.format(new Date(v.createdAt))}
                                 {v.byName && ` · ${v.byName}`}
                               </span>
@@ -368,14 +367,14 @@ export default function EnquiriesManager() {
                           </li>
                         ))}
                         <li className="relative text-sm">
-                          <span className="absolute -left-[1.4rem] top-1.5 h-2.5 w-2.5 rounded-full bg-[#c9d2d9]" aria-hidden="true" />
-                          <span className="text-[#5b6b78]">{fmt.format(new Date(e.createdAt))} · ได้รับข้อความจากหน้าเว็บ</span>
+                          <span className="absolute -left-[1.4rem] top-1.5 h-2.5 w-2.5 rounded-full bg-[#c4d7d7]" aria-hidden="true" />
+                          <span className="text-[#53696b]">{fmt.format(new Date(e.createdAt))} · ได้รับข้อความจากหน้าเว็บ</span>
                         </li>
                       </ol>
                     </section>
 
-                    <div className="flex justify-start border-t border-[#e6ebee] pt-4">
-                      <button type="button" className="h-9 rounded-md px-3 text-sm text-[#b3261e] hover:bg-[#fdecea]" onClick={() => remove(e)}>
+                    <div className="flex justify-start border-t border-[#e3eded] pt-4">
+                      <button type="button" className="h-9 rounded-lg px-3 text-sm text-[#b3261e] hover:bg-[#fdecea]" onClick={() => remove(e)}>
                         ลบข้อความ
                       </button>
                     </div>
@@ -385,7 +384,7 @@ export default function EnquiriesManager() {
             );
           })}
         </ul>
-        {!loading && shown.length === 0 && <p className="py-12 text-center text-[#5b6b78]">ไม่มีข้อความในหมวดนี้</p>}
+        {!loading && shown.length === 0 && <p className="py-12 text-center text-[#53696b]">ไม่มีข้อความในหมวดนี้</p>}
       </div>
     </main>
   );

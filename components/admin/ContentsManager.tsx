@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { IBM_Plex_Sans_Thai } from "next/font/google";
+import { adminFont as plex } from "@/components/admin/font";
 import { MAX_IMAGE_BYTES } from "@/lib/products";
 import { LOCALE_LABEL, LOCALES, type Locale } from "@/lib/i18n";
 import {
@@ -15,10 +15,6 @@ import {
   type ContentStatus,
 } from "@/lib/contents";
 
-const plex = IBM_Plex_Sans_Thai({
-  subsets: ["thai", "latin"],
-  weight: ["400", "500", "600"],
-});
 
 type Form = {
   title: string;
@@ -49,12 +45,12 @@ const blank: Form = {
 };
 
 const inputCls =
-  "h-11 w-full rounded-md border border-[#c9d2d9] bg-white px-3.5 text-[#15222c] placeholder:text-[#8a98a3] " +
-  "focus-visible:border-[#1d5fbf] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30";
+  "h-11 w-full rounded-lg border border-[#c4d7d7] bg-white px-3.5 text-[#10292b] placeholder:text-[#8aa0a2] " +
+  "focus-visible:border-[#008080] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30";
 
 const btnSecondary =
-  "h-9 rounded-md border border-[#c9d2d9] px-3 text-sm font-medium text-[#15222c] hover:bg-[#f7f9fa] " +
-  "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30";
+  "h-9 rounded-lg border border-[#c4d7d7] px-3 text-sm font-medium text-[#10292b] hover:bg-[#f3f9f9] " +
+  "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30";
 
 const fmtDate = new Intl.DateTimeFormat("th-TH", {
   dateStyle: "medium",
@@ -250,12 +246,12 @@ export default function ContentsManager() {
   }
 
   return (
-    <main className={`${plex.className} min-h-dvh text-[#15222c]`}>
+    <main className={`${plex.className} min-h-dvh text-[#10292b]`}>
       <div className="mx-auto max-w-6xl px-5 pb-16 pt-8 md:px-8 md:pt-10">
         <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-3xl font-semibold">รายการเนื้อหา</h1>
-            <p className="mt-2 text-[#5b6b78]">
+            <p className="mt-2 text-[#53696b]">
               {loading
                 ? "กำลังโหลด..."
                 : `เนื้อหาทั้งหมด ${contents.length} เรื่อง เผยแพร่แล้ว ${publishedCount} ฉบับร่าง ${contents.length - publishedCount}`}
@@ -264,14 +260,14 @@ export default function ContentsManager() {
           <div className="flex gap-2">
             <Link
               href="/ab-admin/contents/categories"
-              className="inline-flex h-11 items-center rounded-md border border-[#c9d2d9] bg-white px-4 font-medium hover:bg-[#f7f9fa] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30"
+              className="inline-flex h-11 items-center rounded-lg border border-[#c4d7d7] bg-white px-4 font-medium hover:bg-[#f3f9f9] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30"
             >
               จัดกลุ่มเนื้อหา
             </Link>
             <button
               type="button"
               onClick={openNew}
-              className="h-11 rounded-md bg-[#1d5fbf] px-5 font-semibold text-white hover:bg-[#174d9c] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/40"
+              className="h-11 rounded-lg bg-[#008080] px-5 font-semibold text-white hover:bg-[#006666] shadow-[0_6px_16px_-8px_rgba(0,128,128,0.7)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/40"
             >
               เขียนเนื้อหาใหม่
             </button>
@@ -281,7 +277,7 @@ export default function ContentsManager() {
         {notice && (
           <div
             role="status"
-            className={`mb-4 rounded-md border px-3.5 py-3 text-sm ${
+            className={`mb-4 rounded-lg border px-3.5 py-3 text-sm ${
               notice.ok
                 ? "border-[#b9e2c8] bg-[#ddf3e5] text-[#1b6e3c]"
                 : "border-[#f2b8b5] bg-[#fdecea] text-[#b3261e]"
@@ -328,10 +324,10 @@ export default function ContentsManager() {
         </div>
 
         {/* ตารางเนื้อหา */}
-        <div className="overflow-x-auto rounded-lg border border-[#d5dce1] bg-white">
+        <div className="overflow-x-auto rounded-2xl border border-[#d4e3e3] bg-white shadow-[0_1px_3px_rgba(16,41,43,0.06)]">
           <table className="w-full min-w-[48rem] text-left">
             <thead>
-              <tr className="border-b border-[#d5dce1] text-sm text-[#5b6b78]">
+              <tr className="border-b border-[#d4e3e3] bg-[#f6fbfb] text-sm text-[#53696b]">
                 <th scope="col" className="px-4 py-3 font-medium">หัวข้อ</th>
                 <th scope="col" className="px-4 py-3 font-medium">กลุ่ม</th>
                 <th scope="col" className="px-4 py-3 font-medium">สถานะ</th>
@@ -339,28 +335,28 @@ export default function ContentsManager() {
                 <th scope="col" className="px-4 py-3"><span className="sr-only">จัดการ</span></th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#e6ebee]">
+            <tbody className="divide-y divide-[#e3eded]">
               {filtered.map((c) => (
                 <tr key={c.id}>
                   <td className="max-w-md px-4 py-3">
                     <p className="truncate font-medium">{c.title}</p>
                     {c.titleEn ? (
-                      <p className="truncate text-sm text-[#5b6b78]" lang="en">EN: {c.titleEn}</p>
+                      <p className="truncate text-sm text-[#53696b]" lang="en">EN: {c.titleEn}</p>
                     ) : (
                       <p className="text-sm text-[#7a5300]">ยังไม่มีภาษาอังกฤษ</p>
                     )}
-                    <p className="truncate text-sm text-[#5b6b78]">/{c.slug}</p>
+                    <p className="truncate text-sm text-[#53696b]">/{c.slug}</p>
                   </td>
                   <td className="px-4 py-3 text-sm">
-                    {c.categoryId ? catName.get(c.categoryId) ?? "–" : <span className="text-[#8a98a3]">ไม่มีกลุ่ม</span>}
+                    {c.categoryId ? catName.get(c.categoryId) ?? "–" : <span className="text-[#8aa0a2]">ไม่มีกลุ่ม</span>}
                   </td>
                   <td className="px-4 py-3">
                     <span className={`inline-block rounded px-2 py-0.5 text-sm ${CONTENT_STATUS[c.status].cls}`}>
                       {CONTENT_STATUS[c.status].label}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-sm text-[#5b6b78]">{fmtDate.format(new Date(c.updatedAt))}</td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="px-4 py-3 text-sm text-[#53696b]">{fmtDate.format(new Date(c.updatedAt))}</td>
+                  <td className="px-4 py-3 text-right whitespace-nowrap">
                     {c.status === "published" && (
                       <a href={`/th/news/${c.slug}`} target="_blank" rel="noreferrer" className={`${btnSecondary} inline-flex items-center mr-2`} aria-label={`ดูบนเว็บ: ${c.title}`}>
                         ดู ↗
@@ -374,14 +370,14 @@ export default function ContentsManager() {
               ))}
               {!loading && filtered.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-4 py-12 text-center text-[#5b6b78]">
+                  <td colSpan={5} className="px-4 py-12 text-center text-[#53696b]">
                     <p>{filtering ? "ไม่พบเนื้อหาที่ตรงกับตัวกรอง" : "ยังไม่มีเนื้อหา"}</p>
                     {filtering ? (
-                      <button type="button" onClick={clearFilters} className="mt-2 text-sm font-medium text-[#1d5fbf] hover:underline">
+                      <button type="button" onClick={clearFilters} className="mt-2 text-sm font-medium text-[#008080] hover:underline">
                         ล้างตัวกรอง
                       </button>
                     ) : (
-                      <button type="button" onClick={openNew} className="mt-2 text-sm font-medium text-[#1d5fbf] hover:underline">
+                      <button type="button" onClick={openNew} className="mt-2 text-sm font-medium text-[#008080] hover:underline">
                         เขียนเนื้อหาแรก
                       </button>
                     )}
@@ -403,9 +399,9 @@ export default function ContentsManager() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="drawer-title"
-            className={`${plex.className} absolute inset-y-0 right-0 flex w-full max-w-3xl flex-col bg-white text-[#15222c]`}
+            className={`${plex.className} absolute inset-y-0 right-0 flex w-full max-w-3xl flex-col bg-white text-[#10292b]`}
           >
-            <div className="flex items-center justify-between border-b border-[#d5dce1] px-6 py-4">
+            <div className="flex items-center justify-between border-b border-[#d4e3e3] px-6 py-4">
               <div className="flex items-center gap-3">
                 <h2 id="drawer-title" className="text-xl font-semibold">
                   {editing === "new" ? "เขียนเนื้อหาใหม่" : "แก้ไขเนื้อหา"}
@@ -419,7 +415,7 @@ export default function ContentsManager() {
               <button
                 type="button"
                 onClick={closeDrawer}
-                className="h-9 rounded-md px-3 text-sm text-[#5b6b78] hover:bg-[#f1f4f6] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30"
+                className="h-9 rounded-lg px-3 text-sm text-[#53696b] hover:bg-[#eef5f5] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30"
               >
                 ปิด
               </button>
@@ -427,7 +423,7 @@ export default function ContentsManager() {
 
             <div className="flex-1 overflow-y-auto px-6 py-6">
               {formError && (
-                <div role="alert" className="mb-5 rounded-md border border-[#f2b8b5] bg-[#fdecea] px-3.5 py-3 text-sm text-[#b3261e]">
+                <div role="alert" className="mb-5 rounded-lg border border-[#f2b8b5] bg-[#fdecea] px-3.5 py-3 text-sm text-[#b3261e]">
                   {formError}
                 </div>
               )}
@@ -443,7 +439,7 @@ export default function ContentsManager() {
                     onChange={(e) => setForm((f) => ({ ...f, slug: e.target.value, slugTouched: true }))}
                     aria-describedby="c-slug-hint"
                   />
-                  <p id="c-slug-hint" className="mt-1.5 text-sm text-[#5b6b78]">
+                  <p id="c-slug-hint" className="mt-1.5 text-sm text-[#53696b]">
                     ลิงก์บนเว็บ: /th/news/{form.slug || "…"} (ใช้ร่วมกันทั้ง 2 ภาษา) · สร้างจากหัวข้ออัตโนมัติ แก้เองได้ · แสดงบนเว็บเมื่อสถานะ “เผยแพร่”
                   </p>
                 </div>
@@ -461,7 +457,7 @@ export default function ContentsManager() {
               </div>
 
               {/* แท็บภาษา: หัวข้อ คำโปรย และเนื้อหา แยกกันแต่ละภาษา */}
-              <div role="tablist" aria-label="ภาษา" className="mt-8 flex gap-1 border-b border-[#d5dce1]">
+              <div role="tablist" aria-label="ภาษา" className="mt-8 flex gap-1 border-b border-[#d4e3e3]">
                 {LOCALES.map((l) => {
                   const filled = l === "th" ? form.title.trim() : form.titleEn.trim();
                   return (
@@ -473,8 +469,8 @@ export default function ContentsManager() {
                       aria-selected={lang === l}
                       aria-controls="lang-panel"
                       onClick={() => setLang(l)}
-                      className={`-mb-px border-b-2 px-4 py-2.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30 ${
-                        lang === l ? "border-[#1d5fbf] text-[#1d5fbf]" : "border-transparent text-[#5b6b78] hover:text-[#15222c]"
+                      className={`-mb-px border-b-2 px-4 py-2.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30 ${
+                        lang === l ? "border-[#008080] text-[#008080]" : "border-transparent text-[#53696b] hover:text-[#10292b]"
                       }`}
                     >
                       {LOCALE_LABEL[l]}
@@ -486,7 +482,7 @@ export default function ContentsManager() {
 
               <div id="lang-panel" role="tabpanel" aria-labelledby={`tab-${lang}`} lang={lang} className="grid gap-5 pt-5">
                 {lang === "en" && (
-                  <p className="rounded-md bg-[#e9eef2] px-3.5 py-2.5 text-sm text-[#44535f]">
+                  <p className="rounded-lg bg-[#e5efef] px-3.5 py-2.5 text-sm text-[#3d5456]">
                     ไม่บังคับ ถ้าเว้นว่าง หน้าเว็บภาษาอังกฤษจะแสดงเนื้อหาภาษาไทยแทน
                   </p>
                 )}
@@ -512,7 +508,7 @@ export default function ContentsManager() {
                     value={lang === "th" ? form.excerpt : form.excerptEn}
                     onChange={(e) => set(lang === "th" ? "excerpt" : "excerptEn", e.target.value)}
                   />
-                  <p className="mt-1.5 text-right text-sm tabular-nums text-[#5b6b78]">
+                  <p className="mt-1.5 text-right text-sm tabular-nums text-[#53696b]">
                     {(lang === "th" ? form.excerpt : form.excerptEn).length}/300
                   </p>
                 </div>
@@ -528,14 +524,14 @@ export default function ContentsManager() {
                 </div>
               </div>
 
-              <div className="mt-8 border-t border-[#d5dce1] pt-6">
+              <div className="mt-8 border-t border-[#d4e3e3] pt-6">
                 <h3 className="mb-3 text-sm font-medium">รูปปก</h3>
                 <div className="flex flex-wrap items-start gap-4">
                   {form.coverUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element -- พรีวิวรูปที่เลือก
-                    <img src={form.coverUrl} alt="ตัวอย่างรูปปก" className="h-28 w-48 rounded-lg border border-[#d5dce1] object-cover" />
+                    <img src={form.coverUrl} alt="ตัวอย่างรูปปก" className="h-28 w-48 rounded-lg border border-[#d4e3e3] object-cover" />
                   ) : (
-                    <div className="grid h-28 w-48 place-items-center rounded-lg border border-dashed border-[#c9d2d9] text-sm text-[#8a98a3]">
+                    <div className="grid h-28 w-48 place-items-center rounded-lg border border-dashed border-[#c4d7d7] text-sm text-[#8aa0a2]">
                       ไม่มีรูปปก
                     </div>
                   )}
@@ -551,7 +547,7 @@ export default function ContentsManager() {
                         </button>
                       )}
                     </div>
-                    <label htmlFor="c-cover" className="text-sm text-[#5b6b78]">หรือวางลิงก์รูป</label>
+                    <label htmlFor="c-cover" className="text-sm text-[#53696b]">หรือวางลิงก์รูป</label>
                     <input
                       id="c-cover"
                       type="url"
@@ -560,25 +556,25 @@ export default function ContentsManager() {
                       value={form.coverUrl.startsWith("data:") ? "" : form.coverUrl}
                       onChange={(e) => set("coverUrl", e.target.value)}
                     />
-                    <p className="text-sm text-[#5b6b78]">PNG, JPG หรือ WebP ไม่เกิน 1 MB</p>
+                    <p className="text-sm text-[#53696b]">PNG, JPG หรือ WebP ไม่เกิน 1 MB</p>
                   </div>
                 </div>
               </div>
 
               {editing !== "new" && editing.publishedAt && (
-                <p className="mt-6 text-sm text-[#5b6b78]">
+                <p className="mt-6 text-sm text-[#53696b]">
                   เผยแพร่เมื่อ {fmtDate.format(new Date(editing.publishedAt))}
                 </p>
               )}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#d5dce1] px-6 py-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#d4e3e3] px-6 py-4">
               {editing !== "new" ? (
                 <button
                   type="button"
                   onClick={() => remove(editing)}
                   disabled={saving}
-                  className="h-11 rounded-md px-4 text-[#b3261e] hover:bg-[#fdecea] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#b3261e]/25 disabled:opacity-50"
+                  className="h-11 rounded-lg px-4 text-[#b3261e] hover:bg-[#fdecea] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#b3261e]/25 disabled:opacity-50"
                 >
                   ลบเนื้อหา
                 </button>
@@ -590,7 +586,7 @@ export default function ContentsManager() {
                   type="button"
                   onClick={closeDrawer}
                   disabled={saving}
-                  className="h-11 rounded-md border border-[#c9d2d9] px-5 font-medium hover:bg-[#f7f9fa] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30 disabled:opacity-50"
+                  className="h-11 rounded-lg border border-[#c4d7d7] px-5 font-medium hover:bg-[#f3f9f9] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30 disabled:opacity-50"
                 >
                   ยกเลิก
                 </button>
@@ -598,7 +594,7 @@ export default function ContentsManager() {
                   type="button"
                   onClick={() => save("draft")}
                   disabled={saving}
-                  className="h-11 rounded-md border border-[#c9d2d9] px-5 font-medium hover:bg-[#f7f9fa] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30 disabled:opacity-50"
+                  className="h-11 rounded-lg border border-[#c4d7d7] px-5 font-medium hover:bg-[#f3f9f9] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/30 disabled:opacity-50"
                 >
                   {editing !== "new" && editing.status === "published" ? "เลิกเผยแพร่" : "บันทึกฉบับร่าง"}
                 </button>
@@ -606,7 +602,7 @@ export default function ContentsManager() {
                   type="button"
                   onClick={() => save("published")}
                   disabled={saving}
-                  className="h-11 rounded-md bg-[#1d5fbf] px-6 font-semibold text-white hover:bg-[#174d9c] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/40 disabled:cursor-not-allowed disabled:bg-[#9fb4d3]"
+                  className="h-11 rounded-lg bg-[#008080] px-6 font-semibold text-white hover:bg-[#006666] shadow-[0_6px_16px_-8px_rgba(0,128,128,0.7)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#008080]/40 disabled:cursor-not-allowed disabled:bg-[#8fc7c7]"
                 >
                   {saving ? "กำลังบันทึก..." : editing !== "new" && editing.status === "published" ? "บันทึกการแก้ไข" : "เผยแพร่"}
                 </button>
