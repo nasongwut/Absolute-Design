@@ -28,6 +28,10 @@ export async function POST(req: Request) {
   if (input.categoryId && !(await prisma.category.findUnique({ where: { id: input.categoryId } })))
     return bad("ไม่พบกลุ่มสินค้าที่เลือก");
 
+  if (await prisma.product.findFirst({ where: { slug: input.slug } }))
+
+    return bad("ลิงก์ (slug) นี้ถูกใช้แล้ว กรุณาตั้งใหม่");
+
   const product = await prisma.product.create({ data: input });
   revalidateTag(PRODUCTS_TAG, { expire: 0 }); // หน้าเว็บ /products อัปเดตทันที
   return NextResponse.json(toProduct(product), { status: 201 });

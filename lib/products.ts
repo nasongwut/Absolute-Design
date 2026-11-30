@@ -1,8 +1,10 @@
 // ชนิดข้อมูลและการตรวจสอบสินค้า/กลุ่มสินค้า ใช้ร่วมกันทั้งหน้าเว็บ (client) และ API (server)
+import { parseSlug } from "./slug";
 
 export type Product = {
   id: string;
   sku: string;
+  slug: string; // ลิงก์หน้าเว็บ /th/products/<slug>
   name: string; // ภาษาไทย
   nameEn: string; // ภาษาอังกฤษ ("" = ยังไม่แปล)
   description: string;
@@ -72,6 +74,7 @@ const IMG_URL = /^(\/(site|media)\/[\w\-./]+|https?:\/\/[^\s"'<>]+)$/;
 export type Category = {
   id: string;
   name: string;
+  slug: string; // ลิงก์หน้าเว็บ /th/products/category/<slug>
   nameEn: string;
   description: string;
   descriptionEn: string;
@@ -99,7 +102,7 @@ export const MAX_IMAGE_BYTES = 1024 * 1024; // 1 MB
 // ข้อมูลที่ผู้ใช้แก้ไขได้
 export type ProductInput = Pick<
   Product,
-  "sku" | "name" | "nameEn" | "description" | "descriptionEn" | "price" | "stock" | "lowStockAt" | "imageUrl" | "isActive" | "categoryId"
+  "sku" | "slug" | "name" | "nameEn" | "description" | "descriptionEn" | "price" | "stock" | "lowStockAt" | "imageUrl" | "isActive" | "categoryId"
 > &
   ProductWeb;
 
@@ -144,11 +147,14 @@ export function parseProductInput(body: Record<string, unknown>): Result<Product
 
   const web = parseProductWeb(body);
   if (!web.ok) return web;
+  const slug = parseSlug(body.slug, nameEn, name, sku);
+  if (!slug.ok) return slug;
 
   return {
     ok: true,
     data: {
       ...web.data,
+      slug: slug.slug,
       name,
       nameEn,
       sku,
@@ -216,7 +222,7 @@ export function parseCategoryInput(
 }
 
 // กลุ่ม (สินค้า/บริการ/เนื้อหา) มีรูปแบบเดียวกัน: ชื่อ + คำอธิบาย 2 ภาษา
-export type GroupInput = { name: string; nameEn: string; description: string; descriptionEn: string };
+export type GroupInput = { name: string; slug: string; nameEn: string; description: string; descriptionEn: string };
 
 export function parseGroupInput(body: Record<string, unknown>, label: string): Result<GroupInput> {
   const name = String(body.name ?? "").trim();
@@ -227,7 +233,9 @@ export function parseGroupInput(body: Record<string, unknown>, label: string): R
   if (name.length > 60 || nameEn.length > 60) return { ok: false, message: "ชื่อกลุ่มยาวเกิน 60 ตัวอักษร" };
   if (description.length > 300 || descriptionEn.length > 300)
     return { ok: false, message: "คำอธิบายยาวเกิน 300 ตัวอักษร" };
-  return { ok: true, data: { name, nameEn, description, descriptionEn } };
+  const slug = parseSlug(body.slug, nameEn, name);
+  if (!slug.ok) return slug;
+  return { ok: true, data: { name, slug: slug.slug, nameEn, description, descriptionEn } };
 }
 
 export const baht = (n: number) =>

@@ -361,6 +361,11 @@ export default function ContentsManager() {
                   </td>
                   <td className="px-4 py-3 text-sm text-[#5b6b78]">{fmtDate.format(new Date(c.updatedAt))}</td>
                   <td className="px-4 py-3 text-right">
+                    {c.status === "published" && (
+                      <a href={`/th/news/${c.slug}`} target="_blank" rel="noreferrer" className={`${btnSecondary} inline-flex items-center mr-2`} aria-label={`ดูบนเว็บ: ${c.title}`}>
+                        ดู ↗
+                      </a>
+                    )}
                     <button type="button" onClick={() => openEdit(c)} className={btnSecondary}>
                       แก้ไข
                     </button>
@@ -439,7 +444,7 @@ export default function ContentsManager() {
                     aria-describedby="c-slug-hint"
                   />
                   <p id="c-slug-hint" className="mt-1.5 text-sm text-[#5b6b78]">
-                    ใช้ร่วมกันทั้ง 2 ภาษา สร้างจากหัวข้ออัตโนมัติ แก้เองได้
+                    ลิงก์บนเว็บ: /th/news/{form.slug || "…"} (ใช้ร่วมกันทั้ง 2 ภาษา) · สร้างจากหัวข้ออัตโนมัติ แก้เองได้ · แสดงบนเว็บเมื่อสถานะ “เผยแพร่”
                   </p>
                 </div>
                 <div className="flex flex-col">

@@ -30,6 +30,7 @@ export type ContactFormTexts = {
   remove: string;
   fileError: string;
   productPrefix: string;
+  servicePrefix: string;
 };
 
 const toBase64 = (f: File) =>
@@ -49,11 +50,14 @@ export default function ContactForm({ t, locale }: { t: ContactFormTexts; locale
   const picker = useRef<HTMLInputElement>(null);
   const messageRef = useRef<HTMLTextAreaElement>(null);
 
-  // มาจากปุ่ม "สอบถามสินค้า" ในหน้าสินค้า (?product=<Part No.>) → เติมข้อความให้
+  // มาจากปุ่ม "สอบถามสินค้า" (?product=<Part No.>) หรือ "สอบถามบริการนี้" (?service=<รหัส>) → เติมข้อความให้
   useEffect(() => {
-    const part = new URLSearchParams(window.location.search).get("product")?.trim().slice(0, 60);
-    if (part && messageRef.current && !messageRef.current.value) messageRef.current.value = `${t.productPrefix} ${part}\n`;
-  }, [t.productPrefix]);
+    const q = new URLSearchParams(window.location.search);
+    const part = q.get("product")?.trim().slice(0, 60);
+    const service = q.get("service")?.trim().slice(0, 60);
+    const text = part ? `${t.productPrefix} ${part}\n` : service ? `${t.servicePrefix} ${service}\n` : "";
+    if (text && messageRef.current && !messageRef.current.value) messageRef.current.value = text;
+  }, [t.productPrefix, t.servicePrefix]);
 
   function addFiles(list: FileList | null) {
     const next = [...files];

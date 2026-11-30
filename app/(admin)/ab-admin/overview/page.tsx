@@ -175,6 +175,74 @@ async function Overview() {
           <p className="mt-2 text-[#5b6b78]">{today}</p>
         </header>
 
+        {/* ข้อความติดต่อจากเว็บไซต์ */}
+        <section className="mb-10" aria-labelledby="enq-h">
+          <div className="flex items-baseline justify-between">
+            <h2 id="enq-h" className="text-lg font-semibold">
+              ข้อความติดต่อจากเว็บไซต์
+            </h2>
+            <Link
+              href="/ab-admin/enquiries"
+              className="text-sm font-medium text-[#1d5fbf] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d5fbf]"
+            >
+              ดูข้อความทั้งหมด ({data.enquiries.total.toLocaleString("th-TH")})
+            </Link>
+          </div>
+
+          {/* จำนวนตามขั้นตอนงาน */}
+          <ol className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-7" aria-label="จำนวนข้อความตามขั้นตอน">
+            {[...ENQUIRY_STEPS, "cancelled" as const].map((s, i) => (
+              <li key={s}>
+                <Link
+                  href={`/ab-admin/enquiries?status=${s}`}
+                  className="flex h-full flex-col rounded-lg border border-[#d5dce1] bg-white px-3 py-2.5 hover:border-[#1d5fbf] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d5fbf]"
+                >
+                  <span className="text-xs text-[#5b6b78]">
+                    {s === "cancelled" ? "" : `${i + 1}. `}
+                    {ENQUIRY_STATUS[s].label}
+                  </span>
+                  <span className="mt-1 text-2xl font-semibold tabular-nums">{data.enquiries.byStatus[s]}</span>
+                </Link>
+              </li>
+            ))}
+          </ol>
+
+          <div className="mt-3 overflow-x-auto rounded-lg border border-[#d5dce1] bg-white">
+            {data.enquiries.latest.length === 0 ? (
+              <p className="px-4 py-8 text-center text-[#5b6b78]">ยังไม่มีข้อความติดต่อ</p>
+            ) : (
+              <table className="w-full min-w-[34rem] text-left">
+                <thead>
+                  <tr className="border-b border-[#d5dce1] text-sm text-[#5b6b78]">
+                    <th scope="col" className="px-4 py-3 font-medium">ลูกค้า</th>
+                    <th scope="col" className="px-4 py-3 font-medium">เรื่อง</th>
+                    <th scope="col" className="px-4 py-3 font-medium">ขั้นตอน</th>
+                    <th scope="col" className="px-4 py-3 font-medium">เวลา</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#e6ebee]">
+                  {data.enquiries.latest.map((e) => (
+                    <tr key={e.id} className="hover:bg-[#f7f9fa]">
+                      <td className="px-4 py-3">
+                        <Link href={`/ab-admin/enquiries?id=${e.id}`} className={`hover:underline ${e.status === "new" ? "font-semibold" : ""}`}>
+                          {e.name}
+                        </Link>
+                        {e.files > 0 && <span className="ml-2 text-sm text-[#5b6b78]">📎 {e.files}</span>}
+                      </td>
+                      <td className="px-4 py-3 text-sm text-[#5b6b78]">{e.topic || "–"}</td>
+                      <td className="px-4 py-3">
+                        <span className={`inline-block rounded px-2 py-0.5 text-sm ${ENQUIRY_STATUS[e.status].cls}`}>{ENQUIRY_STATUS[e.status].label}</span>
+                      </td>
+                      <td className="px-4 py-3 text-sm text-[#5b6b78]">{e.time}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </section>
+
+
         {/* ตัวเลขหลัก */}
         <dl className="grid grid-cols-2 overflow-hidden rounded-lg border border-[#d5dce1] bg-white lg:grid-cols-4">
           {data.stats.map((s, i) => (
@@ -313,73 +381,6 @@ async function Overview() {
                 ))}
               </tbody>
             </table>
-          </div>
-        </section>
-
-        {/* ข้อความติดต่อจากเว็บไซต์ */}
-        <section className="mt-10" aria-labelledby="enq-h">
-          <div className="flex items-baseline justify-between">
-            <h2 id="enq-h" className="text-lg font-semibold">
-              ข้อความติดต่อจากเว็บไซต์
-            </h2>
-            <Link
-              href="/ab-admin/enquiries"
-              className="text-sm font-medium text-[#1d5fbf] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d5fbf]"
-            >
-              ดูข้อความทั้งหมด ({data.enquiries.total.toLocaleString("th-TH")})
-            </Link>
-          </div>
-
-          {/* จำนวนตามขั้นตอนงาน */}
-          <ol className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-7" aria-label="จำนวนข้อความตามขั้นตอน">
-            {[...ENQUIRY_STEPS, "cancelled" as const].map((s, i) => (
-              <li key={s}>
-                <Link
-                  href={`/ab-admin/enquiries?status=${s}`}
-                  className="flex h-full flex-col rounded-lg border border-[#d5dce1] bg-white px-3 py-2.5 hover:border-[#1d5fbf] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d5fbf]"
-                >
-                  <span className="text-xs text-[#5b6b78]">
-                    {s === "cancelled" ? "" : `${i + 1}. `}
-                    {ENQUIRY_STATUS[s].label}
-                  </span>
-                  <span className="mt-1 text-2xl font-semibold tabular-nums">{data.enquiries.byStatus[s]}</span>
-                </Link>
-              </li>
-            ))}
-          </ol>
-
-          <div className="mt-3 overflow-x-auto rounded-lg border border-[#d5dce1] bg-white">
-            {data.enquiries.latest.length === 0 ? (
-              <p className="px-4 py-8 text-center text-[#5b6b78]">ยังไม่มีข้อความติดต่อ</p>
-            ) : (
-              <table className="w-full min-w-[34rem] text-left">
-                <thead>
-                  <tr className="border-b border-[#d5dce1] text-sm text-[#5b6b78]">
-                    <th scope="col" className="px-4 py-3 font-medium">ลูกค้า</th>
-                    <th scope="col" className="px-4 py-3 font-medium">เรื่อง</th>
-                    <th scope="col" className="px-4 py-3 font-medium">ขั้นตอน</th>
-                    <th scope="col" className="px-4 py-3 font-medium">เวลา</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#e6ebee]">
-                  {data.enquiries.latest.map((e) => (
-                    <tr key={e.id} className="hover:bg-[#f7f9fa]">
-                      <td className="px-4 py-3">
-                        <Link href={`/ab-admin/enquiries?id=${e.id}`} className={`hover:underline ${e.status === "new" ? "font-semibold" : ""}`}>
-                          {e.name}
-                        </Link>
-                        {e.files > 0 && <span className="ml-2 text-sm text-[#5b6b78]">📎 {e.files}</span>}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-[#5b6b78]">{e.topic || "–"}</td>
-                      <td className="px-4 py-3">
-                        <span className={`inline-block rounded px-2 py-0.5 text-sm ${ENQUIRY_STATUS[e.status].cls}`}>{ENQUIRY_STATUS[e.status].label}</span>
-                      </td>
-                      <td className="px-4 py-3 text-sm text-[#5b6b78]">{e.time}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
           </div>
         </section>
       </div>

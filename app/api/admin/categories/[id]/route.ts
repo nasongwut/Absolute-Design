@@ -25,6 +25,10 @@ export async function PATCH(req: Request, { params }: Ctx) {
   if (await prisma.category.findFirst({ where: { ...nameTaken(parsed.data.name), id: { not: id } } }))
     return bad("มีกลุ่มสินค้าชื่อนี้แล้ว");
 
+  if (await prisma.category.findFirst({ where: { slug: parsed.data.slug, id: { not: id } } }))
+
+    return bad("ลิงก์ (slug) นี้ถูกใช้แล้ว กรุณาตั้งใหม่");
+
   const updated = await prisma.category.update({ where: { id }, data: parsed.data, include: withCount });
   revalidateTag(PRODUCTS_TAG, { expire: 0 }); // หน้าเว็บ /products อัปเดตทันที
   return NextResponse.json(toCategory(updated));

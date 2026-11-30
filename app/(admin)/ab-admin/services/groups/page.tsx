@@ -6,6 +6,7 @@ export default function ServiceGroupsPage() {
   return (
     <GroupManager
       api="/api/admin/service-groups"
+      publicPath="/th/services/group"
       countKey="serviceCount"
       itemsHref={(id) => `/ab-admin/services?group=${encodeURIComponent(id)}`}
       t={{ title: "กลุ่มการให้บริการ", group: "กลุ่มการให้บริการ", item: "บริการ", unit: "รายการ" }}

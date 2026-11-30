@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { IBM_Plex_Sans_Thai } from "next/font/google";
-import { MAX_IMAGE_BYTES, baht } from "@/lib/products";
+import { baht } from "@/lib/products";
+import { SLUG_HINT, slugify } from "@/lib/slug";
 import {
   formatDuration,
   parseServiceInput,
@@ -18,6 +19,8 @@ const plex = IBM_Plex_Sans_Thai({
 });
 
 type Form = {
+  slug: string;
+  slugTouched: boolean; // แก้ slug เองแล้ว = ไม่สร้างจากชื่ออัตโนมัติอีก
   name: string;
   nameEn: string;
   code: string;
@@ -32,6 +35,8 @@ type Form = {
 };
 
 const blank: Form = {
+  slug: "",
+  slugTouched: false,
   name: "",
   nameEn: "",
   code: "",
@@ -151,6 +156,8 @@ export default function ServicesManager() {
       name: s.name,
       nameEn: s.nameEn,
       code: s.code,
+      slug: s.slug,
+      slugTouched: true,
       groupId: s.groupId ?? "",
       price: String(s.price),
       hours: String(Math.floor(s.durationMin / 60)),
@@ -176,20 +183,34 @@ export default function ServicesManager() {
   }, [editing, saving]);
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => {
-    setForm((f) => ({ ...f, [key]: value }));
+    setForm((f) => {
+      const next = { ...f, [key]: value };
+      // พิมพ์ชื่อแล้วสร้าง slug ให้อัตโนมัติ (จนกว่าจะแก้ slug เอง)
+      if ((key === "name" || key === "nameEn") && !next.slugTouched) next.slug = slugify(next.nameEn.trim() || next.name);
+      return next;
+    });
     setFormError("");
   };
 
-  function onImage(e: ChangeEvent<HTMLInputElement>) {
+  // อัปโหลดรูปไปเก็บในฐานข้อมูล (/media/<id>)
+  const [uploading, setUploading] = useState(false);
+  async function onImage(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-    if (!/^image\/(png|jpeg|webp)$/.test(file.type))
-      return setFormError("รองรับไฟล์รูป PNG, JPG หรือ WebP");
-    if (file.size > MAX_IMAGE_BYTES) return setFormError("ไฟล์รูปต้องไม่เกิน 1 MB");
-    const reader = new FileReader();
-    reader.onload = () => set("imageUrl", String(reader.result));
-    reader.readAsDataURL(file);
+    setUploading(true);
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const res = await fetch("/api/admin/media", { method: "POST", body });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message ?? "อัปโหลดรูปไม่สำเร็จ");
+      set("imageUrl", data.url);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "อัปโหลดรูปไม่สำเร็จ");
+    } finally {
+      setUploading(false);
+    }
   }
 
   async function submit(e: FormEvent) {
@@ -387,6 +408,11 @@ export default function ServicesManager() {
                     </label>
                   </td>
                   <td className="px-4 py-3 text-right">
+                    {s.isActive && (
+                      <a href={`/th/services/${s.slug}`} target="_blank" rel="noreferrer" className={`${btnSecondary} inline-flex items-center mr-2`} aria-label={`ดูบนเว็บ: ${s.name}`}>
+                        ดู ↗
+                      </a>
+                    )}
                     <button type="button" onClick={() => openEdit(s)} className={btnSecondary}>
                       แก้ไข
                     </button>
@@ -479,6 +505,24 @@ export default function ServicesManager() {
                     value={form.code}
                     onChange={(e) => set("code", e.target.value)}
                   />
+                </div>
+                <div className="flex flex-col sm:col-span-2">
+                  <label htmlFor="s-slug" className="mb-1.5 text-sm font-medium">ลิงก์ (slug)</label>
+                  <input
+                    id="s-slug"
+                    lang="en"
+                    className={inputCls}
+                    placeholder="สร้างจากชื่ออัตโนมัติ"
+                    value={form.slug}
+                    aria-describedby="s-slug-hint"
+                    onChange={(e) => {
+                      setForm((f) => ({ ...f, slug: e.target.value, slugTouched: true }));
+                      setFormError("");
+                    }}
+                  />
+                  <p id="s-slug-hint" className="mt-1.5 text-sm text-[#5b6b78]">
+                    ลิงก์บนเว็บ: /th/services/{form.slug || "…"} · {SLUG_HINT}
+                  </p>
                 </div>
                 <div className="flex flex-col">
                   <label htmlFor="s-group" className="mb-1.5 text-sm font-medium">กลุ่มการให้บริการ</label>
@@ -581,8 +625,8 @@ export default function ServicesManager() {
                   )}
                   <div className="flex min-w-[14rem] flex-1 flex-col gap-2">
                     <div className="flex gap-2">
-                      <label className={`${btnSecondary} inline-flex cursor-pointer items-center`}>
-                        อัปโหลดรูป
+                      <label className={`${btnSecondary} inline-flex cursor-pointer items-center ${uploading ? "pointer-events-none opacity-50" : ""}`}>
+                        {uploading ? "กำลังอัปโหลด..." : "อัปโหลดรูป"}
                         <input type="file" accept="image/png,image/jpeg,image/webp" onChange={onImage} className="sr-only" />
                       </label>
                       {form.imageUrl && (
@@ -600,7 +644,7 @@ export default function ServicesManager() {
                       value={form.imageUrl.startsWith("data:") ? "" : form.imageUrl}
                       onChange={(e) => set("imageUrl", e.target.value)}
                     />
-                    <p className="text-sm text-[#5b6b78]">PNG, JPG หรือ WebP ไม่เกิน 1 MB</p>
+                    <p className="text-sm text-[#5b6b78]">PNG, JPG หรือ WebP ไม่เกิน 8 MB</p>
                   </div>
                 </div>
               </div>

@@ -24,7 +24,7 @@ export default function SiteFooter({
 }) {
   const c = contactInfo(locale, company);
   const f = layout.footer;
-  const quick: NavKey[] = ["about", "services", "products", "portfolio", "contact"];
+  const quick: NavKey[] = ["about", "services", "products", "portfolio", "news", "contact"];
 
   return (
     <footer className="brand-footer bg-[#008080] text-white pt-10 pb-8 relative overflow-hidden">

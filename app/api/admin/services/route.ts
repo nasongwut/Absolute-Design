@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
+import { SERVICES_TAG } from "@/lib/site/services";
 import { isAdmin } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 import { parseServiceInput } from "@/lib/services";
@@ -26,6 +28,11 @@ export async function POST(req: Request) {
   if (input.groupId && !(await prisma.serviceGroup.findUnique({ where: { id: input.groupId } })))
     return bad("ไม่พบกลุ่มการให้บริการที่เลือก");
 
+  if (await prisma.service.findFirst({ where: { slug: input.slug } }))
+
+    return bad("ลิงก์ (slug) นี้ถูกใช้แล้ว กรุณาตั้งใหม่");
+
   const service = await prisma.service.create({ data: input });
+  revalidateTag(SERVICES_TAG, { expire: 0 }); // หน้าเว็บอัปเดตทันที
   return NextResponse.json(toService(service), { status: 201 });
 }

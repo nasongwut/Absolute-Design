@@ -12,7 +12,7 @@ export type Content = {
   id: string;
   title: string; // ภาษาไทย
   titleEn: string; // ภาษาอังกฤษ ("" = ยังไม่แปล)
-  slug: string; // ใช้ร่วมกันทั้ง 2 ภาษา เช่น /th/blog/<slug>, /en/blog/<slug>
+  slug: string; // ใช้ร่วมกันทั้ง 2 ภาษา เช่น /th/news/<slug>, /en/news/<slug>
   excerpt: string;
   excerptEn: string;
   body: string;
@@ -28,6 +28,7 @@ export type Content = {
 export type ContentCategory = {
   id: string;
   name: string;
+  slug: string; // ลิงก์หน้าเว็บ /th/news/category/<slug>
   nameEn: string;
   description: string;
   descriptionEn: string;
@@ -92,7 +93,7 @@ export function parseContentInput(body: Record<string, unknown>): Result<Content
   if (text.length > 100_000) return { ok: false, message: "เนื้อหายาวเกิน 100,000 ตัวอักษร" };
   if (status === "published" && !text.trim())
     return { ok: false, message: "กรุณาเขียนเนื้อหาก่อนเผยแพร่" };
-  if (coverUrl && !/^(https?:\/\/|data:image\/(png|jpeg|webp);base64,)/.test(coverUrl))
+  if (coverUrl && !/^(https?:\/\/|\/(site|media)\/[\w\-./]+$|data:image\/(png|jpeg|webp);base64,)/.test(coverUrl))
     return { ok: false, message: "รูปปกต้องเป็นลิงก์ http(s) หรือไฟล์ PNG, JPG, WebP" };
   if (coverUrl.startsWith("data:") && coverUrl.length > MAX_IMAGE_BYTES * 1.37 + 100)
     return { ok: false, message: "รูปปกต้องไม่เกิน 1 MB" };

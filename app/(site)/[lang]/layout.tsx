@@ -30,7 +30,7 @@ export default async function SiteLayout({ children, params }: LayoutProps<"/[la
   const [{ company, year }, layout] = await Promise.all([getSiteCompany(lang), getSitePage("layout", lang)]);
 
   return (
-    <html lang={lang} className="scroll-smooth">
+    <html lang={lang} className="scroll-smooth" data-scroll-behavior="smooth">
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />

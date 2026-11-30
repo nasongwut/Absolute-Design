@@ -1,9 +1,11 @@
 // ชนิดข้อมูลและการตรวจสอบบริการ/กลุ่มการให้บริการ ใช้ร่วมกันทั้งหน้าเว็บ (client) และ API (server)
 import { MAX_IMAGE_BYTES, parseGroupInput, type GroupInput } from "./products";
+import { parseSlug } from "./slug";
 
 export type Service = {
   id: string;
   code: string; // รหัสบริการ เช่น SV-INSTALL
+  slug: string; // ลิงก์หน้าเว็บ /th/services/<slug>
   name: string; // ภาษาไทย
   nameEn: string; // ภาษาอังกฤษ ("" = ยังไม่แปล)
   description: string;
@@ -20,6 +22,7 @@ export type Service = {
 export type ServiceGroup = {
   id: string;
   name: string;
+  slug: string; // ลิงก์หน้าเว็บ /th/services/group/<slug>
   nameEn: string;
   description: string;
   descriptionEn: string;
@@ -30,7 +33,7 @@ export type ServiceGroupWithCount = ServiceGroup & { serviceCount: number };
 
 export type ServiceInput = Pick<
   Service,
-  "code" | "name" | "nameEn" | "description" | "descriptionEn" | "price" | "durationMin" | "imageUrl" | "isActive" | "groupId"
+  "code" | "slug" | "name" | "nameEn" | "description" | "descriptionEn" | "price" | "durationMin" | "imageUrl" | "isActive" | "groupId"
 >;
 
 type Result<T> = { ok: true; data: T } | { ok: false; message: string };
@@ -63,14 +66,18 @@ export function parseServiceInput(body: Record<string, unknown>): Result<Service
     return { ok: false, message: "ระยะเวลาต้องเป็นจำนวนนาทีเต็ม ตั้งแต่ 0 ถึง 43,200 (30 วัน)" };
   if (description.length > 2000) return { ok: false, message: "รายละเอียดยาวเกิน 2,000 ตัวอักษร" };
   if (descriptionEn.length > 2000) return { ok: false, message: "รายละเอียด (English) ยาวเกิน 2,000 ตัวอักษร" };
-  if (imageUrl && !/^(https?:\/\/|data:image\/(png|jpeg|webp);base64,)/.test(imageUrl))
+  if (imageUrl && !/^(https?:\/\/|\/(site|media)\/[\w\-./]+$|data:image\/(png|jpeg|webp);base64,)/.test(imageUrl))
     return { ok: false, message: "รูปบริการต้องเป็นลิงก์ http(s) หรือไฟล์ PNG, JPG, WebP" };
   if (imageUrl.startsWith("data:") && imageUrl.length > MAX_IMAGE_BYTES * 1.37 + 100)
     return { ok: false, message: "รูปบริการต้องไม่เกิน 1 MB" };
 
+  const slug = parseSlug(body.slug, nameEn, name, code);
+  if (!slug.ok) return slug;
+
   return {
     ok: true,
-    data: { name, nameEn, code, description, descriptionEn, price, durationMin, imageUrl, isActive: body.isActive !== false, groupId },
+    data: {
+      slug: slug.slug, name, nameEn, code, description, descriptionEn, price, durationMin, imageUrl, isActive: body.isActive !== false, groupId },
   };
 }
 

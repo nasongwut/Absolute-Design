@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { isLocale } from "@/lib/i18n";
 import { lines } from "@/lib/cms/fields";
 import { getSitePage } from "@/lib/cms/store";
+import { listServices } from "@/lib/site/services";
+import { ServiceCards, ServiceGroupChips } from "@/components/site/ServiceCards";
 import { href } from "@/lib/site/dictionary";
 import { Lucide } from "@/components/site/icons";
 import PhotoGallery from "@/components/site/PhotoGallery";
@@ -22,7 +24,8 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/services">
 export default async function ServicesPage({ params }: PageProps<"/[lang]/services">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
-  const t = await getSitePage("services", lang);
+  const [t, list] = await Promise.all([getSitePage("services", lang), listServices(lang)]);
+  const base = href(lang, "services");
   const intro = lines(t.hero.intro);
 
   return (
@@ -94,6 +97,23 @@ export default async function ServicesPage({ params }: PageProps<"/[lang]/servic
           </div>
         </div>
       </section>
+
+      {t.list.show === "yes" && list.services.length > 0 && (
+        <section className="bg-slate-50/60 py-12 sm:py-16" id="service-list" {...c}>
+          <div className="max-w-6xl mx-auto px-5 sm:px-8" {...c}>
+            <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 text-center mb-3" {...c}>
+              {t.list.title}
+            </h2>
+            {t.list.text && (
+              <p className="text-slate-600 text-center mb-7" {...c}>
+                {t.list.text}
+              </p>
+            )}
+            <ServiceGroupChips groups={list.groups} base={base} allText={t.list.all} />
+            <ServiceCards services={list.services} base={base} details={t.list.details} />
+          </div>
+        </section>
+      )}
 
       <section className="onsite-section" {...c}>
         <div className="onsite-layout" {...c}>

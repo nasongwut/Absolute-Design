@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { LOCALES, isLocale } from "@/lib/i18n";
 import { lines } from "@/lib/cms/fields";
 import { getSitePage } from "@/lib/cms/store";
@@ -36,10 +38,25 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function WorkPage({ params }: Props) {
+// slug ที่เพิ่มหลัง build (ยังไม่มีหน้าที่สร้างไว้ล่วงหน้า) จะถูกสร้างตอนมีคนเปิดครั้งแรก
+// ต้องอ่าน params ภายใน <Suspense> ไม่งั้นหน้าใหม่จะได้ 404 จนกว่าจะ build ใหม่
+export default function WorkPage({ params }: Props) {
+  return (
+    <Suspense fallback={null}>
+      <WorkPageContent params={params} />
+    </Suspense>
+  );
+}
+
+async function WorkPageContent({ params }: { params: Props["params"] }) {
   const { lang, slug } = await params;
   if (!isLocale(lang)) notFound();
-  const [work, page] = await Promise.all([getWork(lang, decodeURIComponent(slug)), getSitePage("portfolio", lang)]);
+  const page = await getSitePage("portfolio", lang);
+  let work = await getWork(lang, decodeURIComponent(slug));
+  if (!work) {
+    await connection(); // ไม่เจอในแคช (เช่น เพิ่งเพิ่ม/เปลี่ยน slug) → อ่านจากฐานข้อมูลตรงอีกครั้งก่อนตอบ 404
+    work = await getWork(lang, decodeURIComponent(slug), true);
+  }
   if (!work) notFound();
   const t = page.detail;
   const category = page.list[work.category];

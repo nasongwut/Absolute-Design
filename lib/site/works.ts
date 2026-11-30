@@ -18,18 +18,23 @@ export type PublicWork = {
   photos: { src: string; caption: string }[];
 };
 
-async function published() {
-  "use cache";
-  cacheTag(WORKS_TAG);
-  cacheLife("days");
+async function load() {
   const rows = await prisma.work
     .findMany({ where: { isPublished: true }, orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }] })
     .catch(() => []);
   return rows.map(toWork);
 }
 
-export async function listWorks(locale: Locale): Promise<PublicWork[]> {
-  return (await published()).map((w) => ({
+async function published() {
+  "use cache";
+  cacheTag(WORKS_TAG);
+  cacheLife("days");
+  return load();
+}
+
+// fresh = อ่านจากฐานข้อมูลตรง (ใช้เมื่อหา slug ในแคชไม่เจอ เช่น เพิ่งเพิ่มผลงาน)
+export async function listWorks(locale: Locale, fresh = false): Promise<PublicWork[]> {
+  return (fresh ? await load() : await published()).map((w) => ({
     slug: w.slug,
     category: w.category,
     title: pick(w.title, w.titleEn, locale),
@@ -43,8 +48,8 @@ export async function listWorks(locale: Locale): Promise<PublicWork[]> {
   }));
 }
 
-export async function getWork(locale: Locale, slug: string) {
-  return (await listWorks(locale)).find((w) => w.slug === slug) ?? null;
+export async function getWork(locale: Locale, slug: string, fresh = false) {
+  return (await listWorks(locale, fresh)).find((w) => w.slug === slug) ?? null;
 }
 
 export async function workSlugs() {

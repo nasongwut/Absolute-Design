@@ -26,6 +26,7 @@ export const layoutPage = {
     products: text("สินค้า", "สินค้า", "Products", { max: 40 }),
     portfolio: text("ผลงาน", "ผลงานของเรา", "Our Work", { max: 40 }),
     contact: text("ติดต่อเรา", "ติดต่อเรา", "Contact Us", { max: 40 }),
+    news: text("บทความ/ข่าวสาร (ลิงก์ในส่วนท้าย)", "บทความและข่าวสาร", "News & Articles", { max: 40 }),
     privacy: text("นโยบายความเป็นส่วนตัว", "นโยบายความเป็นส่วนตัว", "Privacy Policy", { max: 60 }),
   }),
   footer: group("ส่วนท้าย", {
@@ -397,6 +398,30 @@ export const servicesPage = {
     primary: text("ปุ่มหลัก", "ปรึกษางานซ่อม / อัปเกรด", "Discuss Repairs / Upgrades", { max: 60 }),
     secondary: text("ปุ่มรอง", "ดูผลงานของเรา", "Explore Our Work", { max: 60 }),
   }),
+  list: group("รายการบริการจากหลังบ้าน (หลังบ้าน > บริการ > รายการบริการ)", {
+    show: select("แสดงบนหน้าบริการ", [{ value: "yes", label: "แสดง" }, { value: "no", label: "ไม่แสดง" }] as const, "yes"),
+    title: text("หัวข้อ", "รายการบริการ", "Our Service List", { max: 80 }),
+    text: text("คำอธิบาย", "เลือกดูรายละเอียดของแต่ละบริการ", "Select a service to see its details", { max: 300 }),
+    all: text("ปุ่มทั้งหมด", "ทั้งหมด", "All", { max: 30 }),
+    details: text("ลิงก์รายละเอียด", "ดูรายละเอียด ↗", "View details ↗", { max: 40 }),
+    empty: text("เมื่อไม่มีบริการ", "ยังไม่มีบริการในกลุ่มนี้", "No services in this group yet", { max: 120 }),
+  }),
+  detail: group("หน้าบริการแต่ละรายการ (/services/<slug>)", {
+    back: text("ลิงก์กลับ", "← บริการทั้งหมด", "← All Services", { max: 60 }),
+    showPrice: select("แสดงราคาบริการ", [{ value: "no", label: "ไม่แสดง (ให้สอบถาม)" }, { value: "yes", label: "แสดง" }] as const, "no"),
+    price: text("หัวข้อราคา", "ราคาเริ่มต้น", "Starting price", { max: 40 }),
+    currency: text("หน่วยเงิน", "บาท", "THB", { max: 20 }),
+    priceUnknown: text("เมื่อไม่แสดงราคา", "ติดต่อสอบถามราคา", "Enquire for price", { max: 60 }),
+    duration: text("หัวข้อระยะเวลา", "ระยะเวลาโดยประมาณ", "Estimated duration", { max: 40 }),
+    hours: text("หน่วยชั่วโมง", "ชั่วโมง", "h", { max: 20 }),
+    minutes: text("หน่วยนาที", "นาที", "min", { max: 20 }),
+    code: text("หัวข้อรหัสบริการ", "รหัสบริการ", "Service code", { max: 40 }),
+    contactTitle: text("หัวข้อกล่องติดต่อ", "สนใจบริการนี้", "Interested in this service?", { max: 80 }),
+    contactText: text("ข้อความกล่องติดต่อ", "ติดต่อทีมงานเพื่อประเมินงานและขอใบเสนอราคา", "Contact our team for an assessment and a quotation.", { max: 300 }),
+    contactButton: text("ปุ่มติดต่อ", "สอบถามบริการนี้", "Ask about this service", { max: 60 }),
+    related: text("หัวข้อบริการอื่น", "บริการอื่นในกลุ่มเดียวกัน", "More services in this group", { max: 80 }),
+    groupTitle: text("คำนำหน้าชื่อกลุ่ม (หน้ากลุ่มบริการ)", "กลุ่มบริการ:", "Service group:", { max: 40 }),
+  }),
 } satisfies Fields;
 
 // ───────── ผลงาน (หน้ารายการ + หน้ารายละเอียด) ─────────
@@ -546,6 +571,7 @@ export const contactPage = {
     success: text("ส่งสำเร็จ", "ส่งข้อความเรียบร้อยแล้ว ทีมงานจะติดต่อกลับโดยเร็วที่สุด", "Your message has been sent. Our team will contact you shortly.", { max: 300 }),
     error: text("ส่งไม่สำเร็จ", "ไม่สามารถส่งข้อมูลได้ กรุณาลองใหม่หรือติดต่อทางโทรศัพท์", "Unable to send your message. Please try again or contact us by phone.", { max: 300 }),
     remove: text("ปุ่มเอาไฟล์ออก", "เอาออก", "Remove", { max: 30 }),
+    servicePrefix: text("ข้อความเริ่มต้นเมื่อกดสอบถามจากหน้าบริการ (ตามด้วยรหัสบริการ)", "สอบถามบริการ รหัส:", "Service enquiry, code:", { max: 80 }),
     productPrefix: text("ข้อความเริ่มต้นเมื่อกดสอบถามจากหน้าสินค้า (ตามด้วย Part No.)", "สอบถามสินค้า Part No.:", "Product enquiry, Part No.:", { max: 80 }),
     fileError: text("ไฟล์ไม่รองรับหรือเกินกำหนด", "ไฟล์ไม่รองรับหรือเกินจำนวน/ขนาดที่กำหนด", "Unsupported file or file limit exceeded", { max: 200 }),
   }),
@@ -628,6 +654,44 @@ export const productsPage = {
     year: text("หัวข้อปีผลิต", "ปีผลิต / Manufacture Year", "Manufacture Year", { max: 60 }),
     terms: text("หัวข้อเงื่อนไขการรับประกัน", "เงื่อนไขการรับประกัน", "Warranty Terms", { max: 60 }),
     contact: text("ปุ่มสอบถาม", "สอบถามสินค้า", "Contact about this product", { max: 60 }),
+    openPage: text("ลิงก์เปิดหน้าสินค้า", "เปิดหน้าสินค้านี้ ↗", "Open product page ↗", { max: 60 }),
+  }),
+  page: group("หน้าสินค้าแต่ละชิ้น (/products/<slug>) และหน้าหมวดหมู่", {
+    back: text("ลิงก์กลับ", "← สินค้าทั้งหมด", "← All Products", { max: 60 }),
+    related: text("หัวข้อสินค้าอื่น", "สินค้าอื่นในหมวดเดียวกัน", "More in this category", { max: 80 }),
+    categoryTitle: text("คำนำหน้าชื่อหมวด (หน้าหมวดหมู่)", "หมวดหมู่:", "Category:", { max: 40 }),
+  }),
+} satisfies Fields;
+
+// ───────── บทความและข่าวสาร ─────────
+// เนื้อหาจัดการที่ หลังบ้าน > เนื้อหา (แสดงเฉพาะสถานะ "เผยแพร่")
+export const newsPage = {
+  seo: group("SEO", {
+    title: text("ชื่อหน้า", "บทความและข่าวสาร | Absolute Design and Service", "News & Articles | Absolute Design and Service"),
+    description: textarea(
+      "คำอธิบาย",
+      "ข่าวสาร บทความ และความรู้เกี่ยวกับเครื่องจักร CNC จาก Absolute Design and Service",
+      "News, articles and CNC machine know-how from Absolute Design and Service.",
+      { max: 300, rows: 3 }
+    ),
+  }),
+  hero: group("ส่วนเปิด", {
+    image: image("ภาพพื้นหลัง", "/site/img/services-8e94c0c136.jpg"),
+    title: text("หัวข้อ", "บทความและข่าวสาร", "News & Articles", { max: 80 }),
+    text: text("คำอธิบาย", "อัปเดตข่าวสาร ผลงาน และความรู้เกี่ยวกับเครื่องจักร CNC", "Updates, projects and CNC machine know-how", { max: 300 }),
+  }),
+  list: group("รายการบทความ", {
+    all: text("ปุ่มทั้งหมด", "ทั้งหมด", "All", { max: 30 }),
+    readMore: text("ลิงก์อ่านต่อ", "อ่านต่อ ↗", "Read more ↗", { max: 40 }),
+    empty: text("เมื่อไม่มีบทความ", "ยังไม่มีบทความในหมวดนี้", "No articles in this category yet", { max: 120 }),
+    categoryTitle: text("คำนำหน้าชื่อหมวด (หน้าหมวดหมู่)", "หมวดหมู่:", "Category:", { max: 40 }),
+  }),
+  article: group("หน้าบทความ (/news/<slug>)", {
+    back: text("ลิงก์กลับ", "← บทความทั้งหมด", "← All Articles", { max: 60 }),
+    published: text("คำนำหน้าวันที่", "เผยแพร่เมื่อ", "Published", { max: 40 }),
+    related: text("หัวข้อบทความอื่น", "บทความอื่น", "More articles", { max: 80 }),
+    contactTitle: text("หัวข้อกล่องติดต่อ", "ต้องการปรึกษาเพิ่มเติม?", "Need more advice?", { max: 80 }),
+    contactButton: text("ปุ่มติดต่อ", "ติดต่อทีมงาน", "Contact Our Team", { max: 60 }),
   }),
 } satisfies Fields;
 
@@ -637,6 +701,7 @@ export const SITE_PAGES = {
   services: { label: "บริการ", path: "/services", fields: servicesPage },
   products: { label: "สินค้า", path: "/products", fields: productsPage },
   portfolio: { label: "ผลงาน", path: "/portfolio", fields: portfolioPage },
+  news: { label: "บทความและข่าวสาร", path: "/news", fields: newsPage },
   contact: { label: "ติดต่อเรา", path: "/contact", fields: contactPage },
   layout: { label: "ส่วนหัวและส่วนท้าย", path: "", fields: layoutPage },
 } as const;

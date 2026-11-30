@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { SLUG_HINT, slugify } from "@/lib/slug";
 import { IBM_Plex_Sans_Thai } from "next/font/google";
 import {
   AVAILABILITY_LABEL,
@@ -25,6 +26,8 @@ const plex = IBM_Plex_Sans_Thai({
 });
 
 type Form = {
+  slug: string;
+  slugTouched: boolean; // แก้ slug เองแล้ว = ไม่สร้างจากชื่ออัตโนมัติอีก
   name: string;
   nameEn: string;
   sku: string;
@@ -56,6 +59,8 @@ type Form = {
 };
 
 const blank: Form = {
+  slug: "",
+  slugTouched: false,
   name: "",
   nameEn: "",
   sku: "",
@@ -227,6 +232,8 @@ export default function ProductsManager() {
       name: p.name,
       nameEn: p.nameEn,
       sku: p.sku,
+      slug: p.slug,
+      slugTouched: true,
       categoryId: p.categoryId ?? "",
       price: String(p.price),
       stock: String(p.stock),
@@ -268,7 +275,12 @@ export default function ProductsManager() {
   }, [editing, saving]);
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => {
-    setForm((f) => ({ ...f, [key]: value }));
+    setForm((f) => {
+      const next = { ...f, [key]: value };
+      // พิมพ์ชื่อแล้วสร้าง slug ให้อัตโนมัติ (จนกว่าจะแก้ slug เอง)
+      if ((key === "name" || key === "nameEn") && !next.slugTouched) next.slug = slugify(next.nameEn.trim() || next.name);
+      return next;
+    });
     setFormError("");
   };
 
@@ -525,6 +537,11 @@ export default function ProductsManager() {
                       </label>
                     </td>
                     <td className="px-4 py-3 text-right">
+                      {p.isActive && (
+                        <a href={`/th/products/${p.slug}`} target="_blank" rel="noreferrer" className={`${btnSecondary} inline-flex items-center mr-2`} aria-label={`ดูบนเว็บ: ${p.name}`}>
+                          ดู ↗
+                        </a>
+                      )}
                       <button type="button" onClick={() => openEdit(p)} className={btnSecondary}>
                         แก้ไข
                       </button>
@@ -618,6 +635,24 @@ export default function ProductsManager() {
                     value={form.sku}
                     onChange={(e) => set("sku", e.target.value)}
                   />
+                </div>
+                <div className="flex flex-col sm:col-span-2">
+                  <label htmlFor="p-slug" className="mb-1.5 text-sm font-medium">ลิงก์ (slug)</label>
+                  <input
+                    id="p-slug"
+                    lang="en"
+                    className={inputCls}
+                    placeholder="สร้างจากชื่ออัตโนมัติ"
+                    value={form.slug}
+                    aria-describedby="p-slug-hint"
+                    onChange={(e) => {
+                      setForm((f) => ({ ...f, slug: e.target.value, slugTouched: true }));
+                      setFormError("");
+                    }}
+                  />
+                  <p id="p-slug-hint" className="mt-1.5 text-sm text-[#5b6b78]">
+                    ลิงก์บนเว็บ: /th/products/{form.slug || "…"} · {SLUG_HINT}
+                  </p>
                 </div>
                 <div className="flex flex-col">
                   <label htmlFor="p-cat" className="mb-1.5 text-sm font-medium">กลุ่มสินค้า</label>

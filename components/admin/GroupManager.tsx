@@ -3,10 +3,12 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { IBM_Plex_Sans_Thai } from "next/font/google";
+import { SLUG_HINT, slugify } from "@/lib/slug";
 // กลุ่มทั่วไป: ใช้ร่วมกันทั้งกลุ่มสินค้า กลุ่มการให้บริการ และกลุ่มเนื้อหา
 export type Group = {
   id: string;
   name: string;
+  slug: string;
   nameEn: string;
   description: string;
   descriptionEn: string;
@@ -17,6 +19,7 @@ export type GroupManagerProps = {
   api: string; // เช่น /api/admin/categories
   countKey: string; // ชื่อฟิลด์จำนวนสมาชิกใน API เช่น productCount
   itemsHref: (id: string) => string; // ลิงก์ไปหน้ารายการที่กรองตามกลุ่ม
+  publicPath?: string; // หน้าเว็บของกลุ่ม เช่น /th/products/category (ต่อท้ายด้วย /<slug>)
   t: { title: string; group: string; item: string; unit: string };
 };
 
@@ -33,12 +36,15 @@ const btnSecondary =
   "inline-flex h-9 items-center rounded-md border border-[#c9d2d9] px-3 text-sm font-medium text-[#15222c] hover:bg-[#f7f9fa] " +
   "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#1d5fbf]/30";
 
-type Form = { name: string; nameEn: string; description: string; descriptionEn: string };
-const blank: Form = { name: "", nameEn: "", description: "", descriptionEn: "" };
+type Form = { name: string; nameEn: string; slug: string; slugTouched: boolean; description: string; descriptionEn: string };
+const blank: Form = { name: "", nameEn: "", slug: "", slugTouched: false, description: "", descriptionEn: "" };
 
-type Raw = { id: string; name: string; nameEn: string; description: string; descriptionEn: string } & Record<string, unknown>;
+type Raw = { id: string; name: string; slug: string; nameEn: string; description: string; descriptionEn: string } & Record<string, unknown>;
 
-export default function GroupManager({ api, countKey, itemsHref, t }: GroupManagerProps) {
+// พิมพ์ชื่อแล้วสร้าง slug ให้อัตโนมัติ (จนกว่าจะแก้ slug เอง)
+const autoSlug = (f: Form): Form => (f.slugTouched ? f : { ...f, slug: slugify(f.nameEn.trim() || f.name) });
+
+export default function GroupManager({ api, countKey, itemsHref, publicPath, t }: GroupManagerProps) {
   const fetchCategories = async (): Promise<Group[]> => {
     const res = await fetch(api);
     if (!res.ok) throw new Error("load failed");
@@ -46,6 +52,7 @@ export default function GroupManager({ api, countKey, itemsHref, t }: GroupManag
     return raw.map((g) => ({
       id: g.id,
       name: g.name,
+      slug: g.slug ?? "",
       nameEn: g.nameEn ?? "",
       description: g.description,
       descriptionEn: g.descriptionEn ?? "",
@@ -85,7 +92,7 @@ export default function GroupManager({ api, countKey, itemsHref, t }: GroupManag
     setEditing("new");
   }
   function openEdit(c: Group) {
-    setForm({ name: c.name, nameEn: c.nameEn, description: c.description, descriptionEn: c.descriptionEn });
+    setForm({ name: c.name, nameEn: c.nameEn, slug: c.slug, slugTouched: true, description: c.description, descriptionEn: c.descriptionEn });
     setFormError("");
     setEditing(c);
   }
@@ -111,7 +118,8 @@ export default function GroupManager({ api, countKey, itemsHref, t }: GroupManag
     if (name.length > 60 || nameEn.length > 60) return setFormError("ชื่อกลุ่มยาวเกิน 60 ตัวอักษร");
     if (description.length > 300 || descriptionEn.length > 300)
       return setFormError("คำอธิบายยาวเกิน 300 ตัวอักษร");
-    const check = { data: { name, nameEn, description, descriptionEn } };
+    const slug = form.slug.trim().toLowerCase();
+    const check = { data: { name, nameEn, slug, description, descriptionEn } };
     setSaving(true);
     try {
       const isNew = editing === "new";
@@ -211,10 +219,16 @@ export default function GroupManager({ api, countKey, itemsHref, t }: GroupManag
                       )}
                     </p>
                     {c.description && <p className="text-sm text-[#5b6b78]">{c.description}</p>}
+                    <p className="text-sm text-[#5b6b78]">/{c.slug}</p>
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums">{c.count.toLocaleString("th-TH")}</td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-2">
+                      {publicPath && (
+                        <a href={`${publicPath}/${c.slug}`} target="_blank" rel="noreferrer" className={btnSecondary}>
+                          ดูบนเว็บ ↗
+                        </a>
+                      )}
                       <Link href={itemsHref(c.id)} className={btnSecondary}>
                         ดู{t.item}
                       </Link>
@@ -271,7 +285,7 @@ export default function GroupManager({ api, countKey, itemsHref, t }: GroupManag
                     className={inputCls}
                     value={form.name}
                     onChange={(e) => {
-                      setForm({ ...form, name: e.target.value });
+                      setForm(autoSlug({ ...form, name: e.target.value }));
                       setFormError("");
                     }}
                   />
@@ -285,10 +299,29 @@ export default function GroupManager({ api, countKey, itemsHref, t }: GroupManag
                     placeholder="ว่างไว้ = แสดงชื่อภาษาไทย"
                     value={form.nameEn}
                     onChange={(e) => {
-                      setForm({ ...form, nameEn: e.target.value });
+                      setForm(autoSlug({ ...form, nameEn: e.target.value }));
                       setFormError("");
                     }}
                   />
+                </div>
+                <div className="flex flex-col sm:col-span-2">
+                  <label htmlFor="c-slug" className="mb-1.5 text-sm font-medium">ลิงก์ (slug)</label>
+                  <input
+                    id="c-slug"
+                    lang="en"
+                    className={inputCls}
+                    value={form.slug}
+                    placeholder="สร้างจากชื่ออัตโนมัติ"
+                    aria-describedby="c-slug-hint"
+                    onChange={(e) => {
+                      setForm({ ...form, slug: e.target.value, slugTouched: true });
+                      setFormError("");
+                    }}
+                  />
+                  <p id="c-slug-hint" className="mt-1.5 text-sm text-[#5b6b78]">
+                    {publicPath ? `ลิงก์บนเว็บ: ${publicPath}/${form.slug || "…"} · ` : ""}
+                    {SLUG_HINT}
+                  </p>
                 </div>
                 <div className="flex flex-col">
                   <label htmlFor="c-desc" className="mb-1.5 text-sm font-medium">คำอธิบาย (ไทย, ไม่บังคับ)</label>

@@ -100,6 +100,7 @@ model CompanySetting {
 model Product {
   id            String   @id @default(cuid())
   sku           String   @unique
+  slug          String   @unique // ใช้ใน URL /th/products/<slug> (ทั้ง 2 ภาษา)
   name          String
   nameEn        String   @default("")
   description   String   @default("")
@@ -157,6 +158,7 @@ enum ProductAvailability {
 model Category {
   id            String   @id @default(cuid())
   name          String   @unique
+  slug          String   @unique // ใช้ใน URL /th/products/category/<slug>
   nameEn        String   @default("")
   description   String   @default("")
   descriptionEn String   @default("")
@@ -173,6 +175,7 @@ model Category {
 model Service {
   id            String   @id @default(cuid())
   code          String   @unique // รหัสบริการ เช่น SV-INSTALL
+  slug          String   @unique // ใช้ใน URL /th/services/<slug>
   name          String
   nameEn        String   @default("")
   description   String   @default("")
@@ -196,6 +199,7 @@ model Service {
 model ServiceGroup {
   id            String   @id @default(cuid())
   name          String   @unique
+  slug          String   @unique // ใช้ใน URL /th/services/group/<slug>
   nameEn        String   @default("")
   description   String   @default("")
   descriptionEn String   @default("")
@@ -218,7 +222,7 @@ model Content {
   id          String        @id @default(cuid())
   title       String
   titleEn     String        @default("")
-  slug        String        @unique // ใช้ใน URL เช่น /blog/<slug>
+  slug        String        @unique // ใช้ใน URL /th/news/<slug>
   excerpt     String        @default("") // คำโปรยสั้น ๆ
   excerptEn   String        @default("")
   body        String        @default("")
@@ -241,6 +245,7 @@ model Content {
 model ContentCategory {
   id            String   @id @default(cuid())
   name          String   @unique
+  slug          String   @unique // ใช้ใน URL /th/news/category/<slug>
   nameEn        String   @default("")
   description   String   @default("")
   descriptionEn String   @default("")

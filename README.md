@@ -69,6 +69,12 @@ npm run db:seed:prod     # ครั้งแรกเท่านั้น: ส
 npm run build:prod && npm run start:prod
 ```
 
+หรือรวมเป็นคำสั่งเดียว (อัปเดตฐานข้อมูล → build → เปิดเซิร์ฟเวอร์):
+
+```bash
+npm run production
+```
+
 ### 5. รัน dev server
 
 ```bash
@@ -127,6 +133,7 @@ npm run dev
 | `npm run dev` | รัน development server (อ่าน `.env.dev`) |
 | `npm run build` / `npm run build:prod` | build สำหรับ production (`:prod` อ่าน `.env.prod`) |
 | `npm run start` / `npm run start:prod` | รัน production server (ต้อง build ก่อน) |
+| `npm run production` | `db:deploy:prod` + `build:prod` + `start:prod` ในคำสั่งเดียว (ใช้ `.env.prod`) |
 | `npm run lint` | ตรวจโค้ดด้วย ESLint |
 | `npm run db:studio` | เปิด GUI ดู/แก้ข้อมูลในฐานข้อมูล dev |
 | `npm run db:migrate -- --name <ชื่อ>` | สร้าง migration ใหม่หลังแก้ schema |

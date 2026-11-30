@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
+import { SERVICES_TAG } from "@/lib/site/services";
 import { isAdmin } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 import { parseServiceGroupInput } from "@/lib/services";
@@ -23,7 +25,12 @@ export async function PATCH(req: Request, { params }: Ctx) {
   if (await prisma.serviceGroup.findFirst({ where: { ...nameTaken(parsed.data.name), id: { not: id } } }))
     return bad("มีกลุ่มการให้บริการชื่อนี้แล้ว");
 
+  if (await prisma.serviceGroup.findFirst({ where: { slug: parsed.data.slug, id: { not: id } } }))
+
+    return bad("ลิงก์ (slug) นี้ถูกใช้แล้ว กรุณาตั้งใหม่");
+
   const updated = await prisma.serviceGroup.update({ where: { id }, data: parsed.data, include: withCount });
+  revalidateTag(SERVICES_TAG, { expire: 0 }); // หน้าเว็บอัปเดตทันที
   return NextResponse.json(toServiceGroup(updated));
 }
 
@@ -34,5 +41,6 @@ export async function DELETE(_req: Request, { params }: Ctx) {
   const moved = await prisma.service.count({ where: { groupId: id } });
   const r = await prisma.serviceGroup.deleteMany({ where: { id } });
   if (r.count === 0) return bad("ไม่พบกลุ่มการให้บริการ", 404);
+  revalidateTag(SERVICES_TAG, { expire: 0 }); // หน้าเว็บอัปเดตทันที
   return NextResponse.json({ ok: true, moved });
 }

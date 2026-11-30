@@ -3,12 +3,14 @@ import bcrypt from "bcryptjs";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type OrderStatus, type PaymentMethod } from "../generated/prisma/client";
 import { ROLES, type RoleKey } from "../lib/permissions";
+import { slugify } from "../lib/slug";
+import { pgConnectionString } from "../lib/db-url";
 
 // ข้อมูลเริ่มต้นและข้อมูลตัวอย่าง รันซ้ำได้ (ไม่สร้างซ้ำ ไม่ทับข้อมูลที่แก้ไขแล้ว)
 // npx prisma db seed
 
 const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+  adapter: new PrismaPg({ connectionString: pgConnectionString(process.env.DATABASE_URL) }),
 });
 
 // ใส่คำแปลภาษาอังกฤษให้แถวที่มีอยู่แล้วแต่ยังไม่ได้แปล (ไม่ทับคำแปลที่แก้ไว้)
@@ -102,7 +104,7 @@ async function seedProducts() {
     const c = await prisma.category.upsert({
       where: { name },
       update: {},
-      create: { name, description, nameEn, descriptionEn },
+      create: { name, slug: slugify(nameEn || name), description, nameEn, descriptionEn },
     });
     await fillEn(prisma.category, c, { nameEn, descriptionEn });
     catId[name] = c.id;
@@ -125,7 +127,7 @@ async function seedProducts() {
     const row = await prisma.product.upsert({
       where: { sku: p.sku },
       update: {},
-      create: { ...p, categoryId: cat ? catId[cat] : null },
+      create: { ...p, slug: slugify(p.nameEn || p.name), categoryId: cat ? catId[cat] : null },
     });
     await fillEn(prisma.product, row, { nameEn: p.nameEn ?? "", descriptionEn: p.descriptionEn ?? "" });
   }
@@ -139,7 +141,7 @@ async function seedWebsiteProducts() {
   ] as const;
   const catId: Record<string, string> = {};
   for (const [name, nameEn] of cats) {
-    const c = await prisma.category.upsert({ where: { name }, update: {}, create: { name, nameEn } });
+    const c = await prisma.category.upsert({ where: { name }, update: {}, create: { name, slug: slugify(nameEn), nameEn } });
     catId[name] = c.id;
   }
   await prisma.product.upsert({
@@ -147,6 +149,7 @@ async function seedWebsiteProducts() {
     update: {},
     create: {
       sku: "6SL3130-7TE21-6AA3",
+      slug: "siemens-sinamics-s120-active-line-module",
       name: "Siemens SINAMICS S120 Active Line Module",
       nameEn: "Siemens SINAMICS S120 Active Line Module",
       description: "สินค้า Refurbished รับประกัน 6 เดือนโดย Absolute Design สอบถามปีผลิต ผลทดสอบ และเงื่อนไขการรับประกันเพิ่มเติมได้",
@@ -183,7 +186,7 @@ async function seedServices() {
     const g = await prisma.serviceGroup.upsert({
       where: { name },
       update: {},
-      create: { name, description, nameEn, descriptionEn },
+      create: { name, slug: slugify(nameEn || name), description, nameEn, descriptionEn },
     });
     await fillEn(prisma.serviceGroup, g, { nameEn, descriptionEn });
     gid[name] = g.id;
@@ -199,7 +202,7 @@ async function seedServices() {
     { code: "SV-CLEAN", name: "ทำความสะอาดเบาะผ้า", nameEn: "Fabric Upholstery Cleaning", price: 890, durationMin: 180, g: "ซ่อมและดูแล", isActive: false },
   ];
   for (const { g, ...s } of services) {
-    const row = await prisma.service.upsert({ where: { code: s.code }, update: {}, create: { ...s, groupId: gid[g] } });
+    const row = await prisma.service.upsert({ where: { code: s.code }, update: {}, create: { ...s, slug: slugify(s.nameEn || s.name), groupId: gid[g] } });
     await fillEn(prisma.service, row, { nameEn: s.nameEn, descriptionEn: s.descriptionEn ?? "" });
   }
 }
@@ -215,7 +218,7 @@ async function seedContents() {
     const c = await prisma.contentCategory.upsert({
       where: { name },
       update: {},
-      create: { name, description, nameEn, descriptionEn },
+      create: { name, slug: slugify(nameEn || name), description, nameEn, descriptionEn },
     });
     await fillEn(prisma.contentCategory, c, { nameEn, descriptionEn });
     cid[name] = c.id;

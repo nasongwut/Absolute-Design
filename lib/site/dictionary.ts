@@ -2,7 +2,7 @@
 // ข้อความที่แสดงบนหน้าเว็บทั้งหมดแก้ได้ที่หลังบ้าน > เว็บไซต์ (ดู lib/cms/pages.ts)
 import type { Locale } from "@/lib/i18n";
 
-export type NavKey = "home" | "about" | "services" | "products" | "portfolio" | "contact";
+export type NavKey = "home" | "about" | "services" | "products" | "portfolio" | "news" | "contact";
 
 // path ของแต่ละหน้า (ต่อท้าย /th หรือ /en)
 export const NAV_PATH: Record<NavKey, string> = {
@@ -11,6 +11,7 @@ export const NAV_PATH: Record<NavKey, string> = {
   services: "/services",
   products: "/products",
   portfolio: "/portfolio",
+  news: "/news",
   contact: "/contact",
 };
 

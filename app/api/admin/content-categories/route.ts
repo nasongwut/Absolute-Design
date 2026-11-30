@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
+import { NEWS_TAG } from "@/lib/site/news";
 import { isAdmin } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 import { parseContentCategoryInput } from "@/lib/contents";
@@ -25,6 +27,11 @@ export async function POST(req: Request) {
   if (await prisma.contentCategory.findFirst({ where: nameTaken(parsed.data.name) }))
     return bad("มีกลุ่มเนื้อหาชื่อนี้แล้ว");
 
+  if (await prisma.contentCategory.findFirst({ where: { slug: parsed.data.slug } }))
+
+    return bad("ลิงก์ (slug) นี้ถูกใช้แล้ว กรุณาตั้งใหม่");
+
   const c = await prisma.contentCategory.create({ data: parsed.data, include: withCount });
+  revalidateTag(NEWS_TAG, { expire: 0 }); // หน้าเว็บอัปเดตทันที
   return NextResponse.json(toContentCategory(c), { status: 201 });
 }

@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
+import { NEWS_TAG } from "@/lib/site/news";
 import { isAdmin } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 import { parseContentInput } from "@/lib/contents";
@@ -31,6 +33,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
   const publishedAt =
     input.status === "draft" ? null : (content.publishedAt ?? new Date());
   const updated = await prisma.content.update({ where: { id }, data: { ...input, publishedAt } });
+  revalidateTag(NEWS_TAG, { expire: 0 }); // หน้าเว็บอัปเดตทันที
   return NextResponse.json(toContent(updated));
 }
 
@@ -39,5 +42,6 @@ export async function DELETE(_req: Request, { params }: Ctx) {
   const { id } = await params;
   const r = await prisma.content.deleteMany({ where: { id } });
   if (r.count === 0) return bad("ไม่พบเนื้อหา", 404);
+  revalidateTag(NEWS_TAG, { expire: 0 }); // หน้าเว็บอัปเดตทันที
   return NextResponse.json({ ok: true });
 }

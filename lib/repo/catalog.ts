@@ -15,6 +15,7 @@ import type { Content, ContentCategoryWithCount } from "@/lib/contents";
 export const toProduct = (p: DbProduct): Product => ({
   id: p.id,
   sku: p.sku,
+  slug: p.slug,
   name: p.name,
   nameEn: p.nameEn,
   description: p.description,
@@ -48,6 +49,7 @@ export const toProduct = (p: DbProduct): Product => ({
 export const toCategory = (c: DbCategory & { _count: { products: number } }): CategoryWithCount => ({
   id: c.id,
   name: c.name,
+  slug: c.slug,
   nameEn: c.nameEn,
   description: c.description,
   descriptionEn: c.descriptionEn,
@@ -58,6 +60,7 @@ export const toCategory = (c: DbCategory & { _count: { products: number } }): Ca
 export const toService = (s: DbService): Service => ({
   id: s.id,
   code: s.code,
+  slug: s.slug,
   name: s.name,
   nameEn: s.nameEn,
   description: s.description,
@@ -76,6 +79,7 @@ export const toServiceGroup = (
 ): ServiceGroupWithCount => ({
   id: g.id,
   name: g.name,
+  slug: g.slug,
   nameEn: g.nameEn,
   description: g.description,
   descriptionEn: g.descriptionEn,
@@ -105,6 +109,7 @@ export const toContentCategory = (
 ): ContentCategoryWithCount => ({
   id: c.id,
   name: c.name,
+  slug: c.slug,
   nameEn: c.nameEn,
   description: c.description,
   descriptionEn: c.descriptionEn,
