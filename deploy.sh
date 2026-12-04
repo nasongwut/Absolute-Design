@@ -1,0 +1,286 @@
+#!/usr/bin/env bash
+# =============================================================================
+#  deploy.sh — อัปเดตเซิร์ฟเวอร์ Absolute-Design แบบ Zero-Downtime + Backup DB ทุกครั้ง
+#  (Next.js + Prisma + PostgreSQL/Neon + PM2)
+#
+#  ขั้นตอน:
+#    1) Lock กันรันซ้อน
+#    2) Backup ฐานข้อมูลด้วย pg_dump (ถ้า backup ล้มเหลว → หยุดทันที ไม่ deploy)
+#    3) ดึงโค้ดใหม่ลง releases/<timestamp>   ← เว็บเดิมยังรันจาก current/ ตามปกติ
+#    4) npm ci → prisma migrate deploy → npm run build:prod ในโฟลเดอร์ใหม่
+#       ← เว็บไม่ล่มระหว่าง build เพราะไม่ได้แตะโฟลเดอร์ที่รันอยู่
+#    5) สลับ symlink current -> release ใหม่ (atomic)
+#    6) pm2 reload (cluster mode = restart ทีละ instance ไม่มี downtime)
+#    7) Health check → ถ้าไม่ผ่าน rollback กลับ release เดิมอัตโนมัติ
+#    8) ลบ release / backup เก่า
+#
+#  โครงสร้างโฟลเดอร์บนเซิร์ฟเวอร์:
+#    $BASE_DIR/
+#      ├── current -> releases/20261204_204500   (symlink ที่ PM2 รัน)
+#      ├── releases/                             (แต่ละเวอร์ชัน)
+#      ├── shared/.env.prod                      (ไฟล์ env จริงของ production)
+#      ├── backups/                              (ไฟล์ backup DB)
+#      └── logs/
+#
+#  การใช้งาน:  ./deploy.sh            (deploy branch main)
+#              ./deploy.sh develop    (ระบุ branch)
+#  ค่าตั้งค่าเขียนทับได้ในไฟล์ deploy.conf ที่อยู่ข้างสคริปต์นี้
+# =============================================================================
+set -Eeuo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck disable=SC1091
+[[ -f "$SCRIPT_DIR/deploy.conf" ]] && source "$SCRIPT_DIR/deploy.conf"
+
+# ============================== CONFIG =======================================
+APP_NAME="${APP_NAME:-absolute}"                    # ชื่อ process ใน PM2 (ตรงกับ ecosystem.config.js)
+BASE_DIR="${BASE_DIR:-/var/www/absolute}"
+REPO_URL="${REPO_URL:-git@github.com:nasongwut/Absolute-Design.git}"
+BRANCH="${1:-${BRANCH:-main}}"
+
+KEEP_RELEASES="${KEEP_RELEASES:-5}"                 # เก็บ release ย้อนหลังกี่ชุด
+BACKUP_RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-14}" # เก็บ backup กี่วัน
+
+# ไฟล์/โฟลเดอร์ที่ใช้ร่วมกันทุก release (อยู่ใน $BASE_DIR/shared)
+SHARED_FILES=("${SHARED_FILES[@]:-.env.prod}")
+SHARED_DIRS=("${SHARED_DIRS[@]:-}")
+
+# ---- Database ----
+# อ่าน DATABASE_URL (และ DIRECT_URL ถ้ามี) จาก shared/.env.prod อัตโนมัติ
+DB_ENV_FILE="${DB_ENV_FILE:-$BASE_DIR/shared/.env.prod}"
+DB_BACKUP_URL="${DB_BACKUP_URL:-}"                  # ตั้งเองได้ ถ้าไม่ตั้งจะคำนวณจาก .env.prod
+PG_DUMP_BIN="${PG_DUMP_BIN:-pg_dump}"               # เช่น /usr/lib/postgresql/17/bin/pg_dump
+
+# ---- Build / Run ----
+INSTALL_CMD="${INSTALL_CMD:-npm ci}"
+MIGRATE_CMD="${MIGRATE_CMD:-npm run db:deploy:prod}" # เว้นว่าง = ไม่รัน migration
+BUILD_CMD="${BUILD_CMD:-npm run build:prod}"
+PM2_ECOSYSTEM="${PM2_ECOSYSTEM:-ecosystem.config.js}"
+
+# ---- Health check ----
+HEALTHCHECK_URL="${HEALTHCHECK_URL:-http://127.0.0.1:3000/}"
+HEALTHCHECK_RETRIES="${HEALTHCHECK_RETRIES:-20}"
+HEALTHCHECK_DELAY="${HEALTHCHECK_DELAY:-3}"
+# =============================================================================
+
+TS="$(date +%Y%m%d_%H%M%S)"
+RELEASES_DIR="$BASE_DIR/releases"
+SHARED_DIR="$BASE_DIR/shared"
+BACKUP_DIR="$BASE_DIR/backups"
+LOG_DIR="$BASE_DIR/logs"
+CURRENT_LINK="$BASE_DIR/current"
+NEW_RELEASE="$RELEASES_DIR/$TS"
+PREV_RELEASE=""
+SWITCHED=0
+MIGRATED=0
+BACKUP_FILE=""
+
+mkdir -p "$RELEASES_DIR" "$SHARED_DIR" "$BACKUP_DIR" "$LOG_DIR"
+LOG_FILE="$LOG_DIR/deploy_$TS.log"
+exec > >(tee -a "$LOG_FILE") 2>&1
+
+# ------------------------------ helpers --------------------------------------
+c_info="\033[1;34m"; c_ok="\033[1;32m"; c_warn="\033[1;33m"; c_err="\033[1;31m"; c_end="\033[0m"
+log()  { echo -e "${c_info}[$(date +%H:%M:%S)] $*${c_end}"; }
+ok()   { echo -e "${c_ok}[$(date +%H:%M:%S)] ✔ $*${c_end}"; }
+warn() { echo -e "${c_warn}[$(date +%H:%M:%S)] ⚠ $*${c_end}"; }
+die()  { echo -e "${c_err}[$(date +%H:%M:%S)] ✘ $*${c_end}"; exit 1; }
+
+require() { command -v "$1" >/dev/null 2>&1 || die "ไม่พบคำสั่ง '$1' กรุณาติดตั้งก่อน"; }
+
+# อ่านค่าตัวแปรจากไฟล์ .env (ไม่ต้อง source ทั้งไฟล์)
+env_get() {
+  local key="$1" file="$2"
+  [[ -f "$file" ]] || return 0
+  grep -E "^[[:space:]]*(export[[:space:]]+)?${key}=" "$file" | tail -n1 \
+    | sed -E "s/^[[:space:]]*(export[[:space:]]+)?${key}=//; s/^[\"']//; s/[\"'][[:space:]]*$//"
+}
+
+switch_current() {   # สลับ symlink แบบ atomic (ไม่มีช่วงที่ current หายไป)
+  ln -sfn "$1" "$CURRENT_LINK.tmp"
+  mv -Tf "$CURRENT_LINK.tmp" "$CURRENT_LINK"
+}
+
+pm2_reload() {
+  # startOrReload: ครั้งแรกจะ start, ครั้งต่อไปจะ reload ทีละ instance
+  # และอ่าน ecosystem.config.js ใหม่ทุกครั้ง (ค่าใน .env.prod ที่แก้จะมีผล)
+  (cd "$CURRENT_LINK" && pm2 startOrReload "$PM2_ECOSYSTEM" --env production --update-env)
+  pm2 save >/dev/null
+}
+
+health_check() {
+  local i code
+  for ((i = 1; i <= HEALTHCHECK_RETRIES; i++)); do
+    code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$HEALTHCHECK_URL" || true)"
+    if [[ "$code" =~ ^(2|3)[0-9][0-9]$ ]]; then
+      ok "Health check ผ่าน (HTTP $code)"
+      return 0
+    fi
+    warn "Health check ครั้งที่ $i/$HEALTHCHECK_RETRIES ได้ HTTP ${code:-000} — รอ ${HEALTHCHECK_DELAY}s"
+    sleep "$HEALTHCHECK_DELAY"
+  done
+  return 1
+}
+
+on_error() {
+  local exit_code=$?
+  echo
+  if [[ $SWITCHED -eq 0 ]]; then
+    warn "Deploy ล้มเหลวก่อนสลับเวอร์ชัน — เว็บยังรันเวอร์ชันเดิมตามปกติ"
+    [[ -d "$NEW_RELEASE" ]] && rm -rf "$NEW_RELEASE" && warn "ลบ release ที่ล้มเหลว: $NEW_RELEASE"
+  fi
+  [[ $MIGRATED -eq 1 ]] && warn "มีการรัน migration ไปแล้ว หากต้องคืนค่า DB ให้ใช้ไฟล์: $BACKUP_FILE"
+  [[ -n "$BACKUP_FILE" ]] && warn "Backup DB ล่าสุด: $BACKUP_FILE"
+  echo -e "${c_err}Deploy FAILED (exit $exit_code) — ดู log: $LOG_FILE${c_end}"
+  exit "$exit_code"
+}
+trap on_error ERR
+
+# ------------------------------ 0. Lock --------------------------------------
+exec 9>"$BASE_DIR/.deploy.lock"
+flock -n 9 || die "มีการ deploy อื่นกำลังทำงานอยู่"
+
+log "===== เริ่ม Deploy $APP_NAME (branch: $BRANCH) ====="
+for c in git npm pm2 curl flock "$PG_DUMP_BIN"; do require "$c"; done
+[[ -L "$CURRENT_LINK" ]] && PREV_RELEASE="$(readlink -f "$CURRENT_LINK")"
+
+# ------------------------------ 1. Backup DB ---------------------------------
+# สร้าง URL สำหรับ pg_dump:
+#  - ใช้ DIRECT_URL ถ้ามี ไม่งั้นใช้ DATABASE_URL แล้วตัด "-pooler" ของ Neon ออก
+#    (pg_dump ผ่าน pooler ไม่ได้ เหมือน prisma migrate)
+#  - เก็บไว้เฉพาะพารามิเตอร์ที่ libpq รู้จัก (sslmode, channel_binding)
+#    ตัดพารามิเตอร์ของ Prisma เช่น schema, connection_limit, pgbouncer ทิ้ง
+build_backup_url() {
+  local url base query out="" p
+  url="$(env_get DIRECT_URL "$DB_ENV_FILE")"
+  [[ -z "$url" ]] && url="$(env_get DATABASE_URL "$DB_ENV_FILE")"
+  [[ -z "$url" ]] && die "ไม่พบ DATABASE_URL ใน $DB_ENV_FILE"
+  url="${url/-pooler./.}"
+  base="${url%%\?*}"
+  if [[ "$url" == *\?* ]]; then
+    query="${url#*\?}"
+    IFS='&' read -ra params <<< "$query"
+    for p in "${params[@]}"; do
+      case "$p" in sslmode=*|channel_binding=*) out+="${out:+&}$p" ;; esac
+    done
+  fi
+  echo "${base}${out:+?$out}"
+}
+
+backup_db() {
+  log "Backup ฐานข้อมูล PostgreSQL ..."
+  local url db_name
+  url="${DB_BACKUP_URL:-$(build_backup_url)}"
+  db_name="$(basename "${url%%\?*}")"
+  BACKUP_FILE="$BACKUP_DIR/${db_name}_${TS}.dump"
+
+  # -Fc = custom format (บีบอัดในตัว, กู้คืนด้วย pg_restore)
+  "$PG_DUMP_BIN" --dbname="$url" -Fc -Z 9 --no-owner --no-privileges -f "$BACKUP_FILE"
+
+  [[ -s "$BACKUP_FILE" ]] || die "ไฟล์ backup ว่างเปล่า — ยกเลิก deploy"
+  # ตรวจว่าไฟล์อ่านได้จริง
+  if command -v pg_restore >/dev/null 2>&1; then
+    pg_restore --list "$BACKUP_FILE" >/dev/null || die "ไฟล์ backup เสีย — ยกเลิก deploy"
+  fi
+  chmod 600 "$BACKUP_FILE"
+  ok "Backup สำเร็จ: $BACKUP_FILE ($(du -h "$BACKUP_FILE" | cut -f1))"
+}
+backup_db
+
+# ------------------------------ 2. ดึงโค้ด -------------------------------------
+log "Clone โค้ดลง $NEW_RELEASE ..."
+git clone --depth 1 --branch "$BRANCH" "$REPO_URL" "$NEW_RELEASE"
+COMMIT="$(git -C "$NEW_RELEASE" rev-parse --short HEAD)"
+echo "$COMMIT" > "$NEW_RELEASE/REVISION"
+ok "Commit: $COMMIT"
+
+# ------------------------------ 3. Link shared -------------------------------
+log "เชื่อม shared files/dirs ..."
+for f in "${SHARED_FILES[@]}"; do
+  [[ -z "$f" ]] && continue
+  [[ -f "$SHARED_DIR/$f" ]] || die "ไม่พบ $SHARED_DIR/$f (สร้างไฟล์นี้ก่อน deploy ครั้งแรก)"
+  mkdir -p "$(dirname "$NEW_RELEASE/$f")"
+  ln -sfn "$SHARED_DIR/$f" "$NEW_RELEASE/$f"
+done
+for d in "${SHARED_DIRS[@]}"; do
+  [[ -z "$d" ]] && continue
+  mkdir -p "$SHARED_DIR/$d" "$(dirname "$NEW_RELEASE/$d")"
+  rm -rf "${NEW_RELEASE:?}/$d"
+  ln -sfn "$SHARED_DIR/$d" "$NEW_RELEASE/$d"
+done
+
+# ------------------------------ 4. Install / Migrate / Build -----------------
+# ทั้งหมดทำใน release ใหม่ — เว็บที่รันอยู่ (current) ไม่ได้รับผลกระทบ
+cd "$NEW_RELEASE"
+
+# ใช้ cache ของ Next.js จาก release เดิมเพื่อให้ build เร็วขึ้น
+if [[ -n "$PREV_RELEASE" && -d "$PREV_RELEASE/.next/cache" ]]; then
+  mkdir -p .next && cp -a "$PREV_RELEASE/.next/cache" .next/ || true
+fi
+
+log "ติดตั้ง dependencies: $INSTALL_CMD"
+$INSTALL_CMD
+
+# รัน migration ก่อน build เพราะ next build อาจ query ฐานข้อมูลด้วย schema ใหม่
+# (ควรเขียน migration แบบเพิ่มคอลัมน์/ตาราง เพื่อให้เวอร์ชันเดิมที่ยังรันอยู่ใช้งานต่อได้)
+if [[ -n "$MIGRATE_CMD" ]]; then
+  log "รัน migration: $MIGRATE_CMD"
+  MIGRATED=1
+  $MIGRATE_CMD
+  ok "Migration สำเร็จ"
+fi
+
+log "Build: $BUILD_CMD  (เว็บยังรันเวอร์ชันเดิมอยู่)"
+$BUILD_CMD
+ok "Build สำเร็จ"
+
+# ------------------------------ 5. Switch + Reload ---------------------------
+log "สลับ current -> $NEW_RELEASE"
+switch_current "$NEW_RELEASE"
+SWITCHED=1
+
+log "Reload PM2 (zero-downtime) ..."
+pm2_reload
+
+# ------------------------------ 6. Health check / Rollback -------------------
+if ! health_check; then
+  warn "Health check ไม่ผ่าน!"
+  if [[ -n "$PREV_RELEASE" && -d "$PREV_RELEASE" ]]; then
+    warn "Rollback กลับไป $PREV_RELEASE ..."
+    switch_current "$PREV_RELEASE"
+    pm2_reload
+    if health_check; then
+      warn "Rollback สำเร็จ — เว็บกลับมาใช้เวอร์ชันเดิมแล้ว"
+    else
+      echo -e "${c_err}Rollback แล้วแต่ยังเข้าเว็บไม่ได้ ตรวจสอบด่วน: pm2 logs $APP_NAME${c_end}"
+    fi
+    [[ $MIGRATED -eq 1 ]] && \
+      warn "ฐานข้อมูลไม่ได้ถูกย้อนกลับ หากจำเป็นให้กู้คืนจาก: $BACKUP_FILE"
+  fi
+  trap - ERR
+  die "Deploy ล้มเหลว — ดู log: $LOG_FILE"
+fi
+
+# ------------------------------ 7. Cleanup -----------------------------------
+log "ลบ release เก่า (เก็บไว้ $KEEP_RELEASES ชุด) ..."
+cd "$RELEASES_DIR"
+ls -1dt */ 2>/dev/null | tail -n +$((KEEP_RELEASES + 1)) | while read -r old; do
+  [[ "$(readlink -f "$old")" == "$(readlink -f "$CURRENT_LINK")" ]] && continue
+  rm -rf "${RELEASES_DIR:?}/$old"
+  echo "  - ลบ $old"
+done
+
+log "ลบ backup ที่เก่ากว่า $BACKUP_RETENTION_DAYS วัน ..."
+find "$BACKUP_DIR" -type f -name '*.dump' -mtime +"$BACKUP_RETENTION_DAYS" -print -delete
+find "$LOG_DIR" -type f -name 'deploy_*.log' -mtime +30 -delete
+
+trap - ERR
+echo
+ok "===== Deploy สำเร็จ ====="
+echo "  Release : $NEW_RELEASE"
+echo "  Commit  : $COMMIT"
+echo "  Backup  : $BACKUP_FILE"
+echo "  Log     : $LOG_FILE"
+echo
+echo "  กู้คืน DB (ถ้าจำเป็น):"
+echo "    pg_restore --clean --if-exists --no-owner -d \"<DIRECT_URL>\" $BACKUP_FILE"
