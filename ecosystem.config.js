@@ -4,12 +4,27 @@
 // - cwd ชี้ไปที่ symlink "current" เสมอ deploy.sh จะสลับ symlink ไปยัง release ใหม่
 // - อ่านค่าจาก .env.prod ทุกครั้งที่ deploy (deploy.sh ใช้ startOrReload)
 //
-// เริ่มครั้งแรกด้วยมือ:  cd /var/www/absolute/current && pm2 start ecosystem.config.js --env production
+// รันเองได้จากโฟลเดอร์โปรเจกต์ใดก็ได้ (ต้อง npm ci และ npm run build:prod ก่อน):
+//   pm2 start ecosystem.config.js --env production
 
 const fs = require("fs");
 const path = require("path");
 
-const APP_DIR = process.env.APP_DIR || "/var/www/absolute/current";
+// เลือกโฟลเดอร์ที่จะรันแอป:
+//  1) ถ้าตั้ง APP_DIR ไว้ ใช้ค่านั้น
+//  2) ถ้าไฟล์นี้อยู่ใน <BASE>/releases/<ts>/ (deploy ผ่าน deploy.sh) ใช้ <BASE>/current
+//  3) ไม่งั้นใช้โฟลเดอร์ที่ไฟล์นี้อยู่ (รันจาก git clone ปกติ)
+function resolveAppDir() {
+  if (process.env.APP_DIR) return process.env.APP_DIR;
+  const releasesDir = path.dirname(__dirname);
+  const currentLink = path.join(path.dirname(releasesDir), "current");
+  if (path.basename(releasesDir) === "releases" && fs.existsSync(currentLink)) {
+    return currentLink;
+  }
+  return __dirname;
+}
+
+const APP_DIR = resolveAppDir();
 
 // อ่าน .env.prod แบบง่าย (KEY=VALUE, รองรับ "..." / '...', ข้ามคอมเมนต์)
 function loadEnv(file) {
