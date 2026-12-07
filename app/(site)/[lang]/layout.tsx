@@ -6,6 +6,7 @@ import { getSitePage } from "@/lib/cms/store";
 import { getSiteCompany } from "@/lib/site/cached";
 import SiteHeader from "@/components/site/SiteHeader";
 import SiteFooter from "@/components/site/SiteFooter";
+import PageViewTracker from "@/components/site/PageViewTracker";
 import "../site.css";
 
 // หน้าเว็บไซต์ 2 ภาษา: /th/... และ /en/... (เข้า / จะถูกส่งไปภาษาที่เหมาะสมใน proxy.ts)
@@ -45,6 +46,7 @@ export default async function SiteLayout({ children, params }: LayoutProps<"/[la
         {/* แต่ละหน้าใส่ <SiteMain> เอง (ต้นแบบตั้ง data-outline-headings ต่างกันในแต่ละหน้า) */}
         {children}
         <SiteFooter locale={lang} layout={layout} company={company} year={year} ui={ui} />
+        <PageViewTracker />
       </body>
     </html>
   );

@@ -485,3 +485,24 @@ model MicrosoftIntegration {
 
   @@map("microsoft_integration")
 }
+
+// สถิติการเข้าชมเว็บไซต์ (1 แถว = เปิด 1 หน้า) — ไม่ใช้ cookie ไม่เก็บ IP
+// visitor = hash รายวันของ IP + User-Agent (เปลี่ยนทุกวัน ย้อนกลับเป็น IP ไม่ได้ ติดตามข้ามวันไม่ได้)
+model PageView {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  path        String // เช่น /th/products/xxx (ไม่รวม query)
+  lang        String   @default("")
+  visitor     String
+  isEntry     Boolean  @default(false) // หน้าแรกของการเข้าชมรอบนั้น (ใช้นับ "การเข้าชม" และที่มา)
+  source      String   @default("") // มาจากไหน เช่น Google, Facebook, LINE, example.com ("" = เข้าตรง)
+  sourceType  String   @default("direct") // search | social | ai | referral | campaign | direct
+  utmSource   String   @default("")
+  utmMedium   String   @default("")
+  utmCampaign String   @default("")
+  device      String   @default("desktop") // mobile | tablet | desktop
+
+  @@index([createdAt])
+  @@index([path, createdAt])
+  @@map("page_views")
+}

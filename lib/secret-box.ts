@@ -10,7 +10,8 @@ const PREFIX = "v1:";
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
 
-function key(): Buffer {
+/** กุญแจ 32 ไบต์สำหรับงาน label (คนละ label = คนละกุญแจ) คำนวณจากความลับใน DATABASE_URL */
+export function deriveKey(label: string): Buffer {
   const raw = process.env.DATABASE_URL?.trim() ?? "";
   let material = raw;
   try {
@@ -20,8 +21,10 @@ function key(): Buffer {
     // ไม่ใช่ URL — ใช้ทั้งข้อความเป็นวัตถุดิบของกุญแจ
   }
   if (!material) throw new Error("DATABASE_URL is not set");
-  return createHash("sha256").update("absolute/secret-box/v1\0").update(material).digest();
+  return createHash("sha256").update(`absolute/${label}\0`).update(material).digest();
 }
+
+const key = () => deriveKey("secret-box/v1");
 
 /** เข้ารหัสข้อความ ได้ผลลัพธ์ที่เก็บในฐานข้อมูลได้ ("v1:<base64url>") */
 export function seal(plain: string): string {
