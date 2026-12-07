@@ -1,0 +1,156 @@
+import { connection } from "next/server";
+import { notFound } from "next/navigation";
+import { ACCOUNTS, JOURNAL_BOOK } from "../../nav";
+import { listJournal, accountBalances, vatReport } from "@/lib/control/queries";
+import { fmt } from "@/components/control/ui";
+import { ViewModal } from "@/components/control/actions/ActionMenu";
+import { DI } from "@/components/control/docs/doc-icons";
+
+export const dynamic = "force-dynamic";
+
+const Title = ({ title }: { title: string }) => (
+  <>
+    <h1 style={{ display: "flex", alignItems: "center", gap: 12, margin: 0, fontSize: 24, fontWeight: 400, color: "var(--primary-700)" }}>
+      <span style={{ width: 24, height: 24, display: "inline-flex" }}>{DI.book}</span>{title}
+    </h1>
+    <div style={{ color: "var(--muted)", margin: "8px 0 22px" }}>สร้างจากเอกสารในระบบ · ณ วันที่ {new Date().toLocaleDateString("th-TH")}</div>
+  </>
+);
+
+export default async function Page({ params, searchParams }: { params: Promise<{ type: string }>; searchParams: Promise<{ q?: string }> }) {
+  await connection(); // อ่านข้อมูลจริงทุกครั้ง (Next 16 cacheComponents)
+  const [{ type }, { q }] = await Promise.all([params, searchParams]);
+  const title = ACCOUNTS[type as keyof typeof ACCOUNTS];
+  if (!title) notFound();
+
+  // ---------- สมุดรายวัน ----------
+  const book = JOURNAL_BOOK[type as keyof typeof JOURNAL_BOOK];
+  if (book) {
+    const rows = await listJournal(book, q);
+    return (
+      <>
+        <Title title={title} />
+        {rows.length === 0 && <div className="notice">ไม่พบรายการ</div>}
+        <form method="get"><input className="input" name="q" defaultValue={q ?? ""} style={{ height: 40, borderRadius: 4, marginBottom: 16 }} placeholder="ค้นหาเลขที่เอกสาร รหัสบัญชี ชื่อ หรือคำอธิบาย" /></form>
+        <table className="dtable">
+          <thead><tr><th>วันที่</th><th>เลขที่เอกสาร</th><th>คำอธิบาย / ผู้ติดต่อ</th><th>อ้างอิง</th><th style={{ textAlign: "right" }}>ยอด</th><th>สถานะ</th><th>รายละเอียด</th></tr></thead>
+          <tbody>
+            {rows.length === 0 && <tr><td colSpan={7} className="empty" style={{ padding: "54px 0" }}>ไม่พบรายการในชุดที่ตรวจ</td></tr>}
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <td>{r.date}</td><td className="link">{r.number}</td><td>{r.description}</td><td>{r.reference}</td>
+                <td className="num right">{fmt(r.amount)}</td><td>{r.status}</td>
+                <td>
+                  <ViewModal trigger="ดู" className="btn xs" title={`${r.number} · ${r.description}`} width={640}>
+                    <table className="mini">
+                      <thead><tr><th>รหัสบัญชี</th><th>ชื่อบัญชี</th><th className="r">เดบิต</th><th className="r">เครดิต</th></tr></thead>
+                      <tbody>{r.lines.map((l) => <tr key={l.id}><td>{l.code}</td><td>{l.name}</td><td className="r">{l.debit ? fmt(l.debit) : ""}</td><td className="r">{l.credit ? fmt(l.credit) : ""}</td></tr>)}</tbody>
+                      <tfoot><tr><th colSpan={2}>รวม</th><th className="r">{fmt(r.lines.reduce((s, l) => s + l.debit, 0))}</th><th className="r">{fmt(r.lines.reduce((s, l) => s + l.credit, 0))}</th></tr></tfoot>
+                    </table>
+                    <p className="small muted">อ้างอิงเอกสาร {r.reference}</p>
+                  </ViewModal>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="dfoot" style={{ marginTop: 12 }}>{rows.length} รายการ (แสดงสูงสุด 200 รายการล่าสุด)</div>
+      </>
+    );
+  }
+
+  // ---------- รายงานภาษีมูลค่าเพิ่ม ----------
+  if (type === "vat-sales" || type === "vat-purchase") {
+    const rows = await vatReport(type === "vat-sales" ? "sales" : "purchase");
+    return (
+      <>
+        <Title title={title} />
+        <table className="dtable">
+          <thead><tr><th>วันที่</th><th>เลขที่เอกสาร</th><th>{type === "vat-sales" ? "ลูกค้า" : "ผู้จำหน่าย"}</th><th style={{ textAlign: "right" }}>มูลค่าก่อน VAT</th><th style={{ textAlign: "right" }}>VAT</th></tr></thead>
+          <tbody>
+            {rows.length === 0 && <tr><td colSpan={5} className="empty">ไม่พบรายการ</td></tr>}
+            {rows.map((r) => <tr key={r.id}><td>{r.date}</td><td className="link">{r.number}</td><td>{r.party}</td><td className="num right">{fmt(r.base)}</td><td className="num right">{fmt(r.vat)}</td></tr>)}
+          </tbody>
+          <tfoot><tr><th colSpan={3}>รวม</th><th style={{ textAlign: "right" }}>{fmt(rows.reduce((s, r) => s + r.base, 0))}</th><th style={{ textAlign: "right" }}>{fmt(rows.reduce((s, r) => s + r.vat, 0))}</th></tr></tfoot>
+        </table>
+      </>
+    );
+  }
+
+  // ---------- บัญชีแยกประเภท / งบ ----------
+  const acc = await accountBalances();
+  const bal = (a: { debit: number; credit: number }) => a.debit - a.credit;
+  const group = (prefix: string) => acc.filter((a) => a.code.startsWith(prefix));
+  const sumBal = (xs: typeof acc, sign = 1) => xs.reduce((s, a) => s + sign * bal(a), 0);
+
+  if (type === "report-pl") {
+    const rev = group("4"), exp = group("5");
+    const totalRev = sumBal(rev, -1), totalExp = sumBal(exp);
+    return (
+      <>
+        <Title title={title} />
+        <table className="dtable" style={{ maxWidth: 720 }}>
+          <tbody>
+            <tr><th colSpan={2}>รายได้</th></tr>
+            {rev.map((a) => <tr key={a.code}><td>{a.code} {a.name}</td><td className="num right">{fmt(-bal(a))}</td></tr>)}
+            <tr><td><b>รวมรายได้</b></td><td className="num right"><b>{fmt(totalRev)}</b></td></tr>
+            <tr><th colSpan={2}>ค่าใช้จ่าย</th></tr>
+            {exp.map((a) => <tr key={a.code}><td>{a.code} {a.name}</td><td className="num right">{fmt(bal(a))}</td></tr>)}
+            <tr><td><b>รวมค่าใช้จ่าย</b></td><td className="num right"><b>{fmt(totalExp)}</b></td></tr>
+            <tr><td><b>กำไร (ขาดทุน) สุทธิ</b></td><td className="num right" style={{ color: totalRev - totalExp < 0 ? "var(--danger)" : "var(--primary-700)" }}><b>{fmt(totalRev - totalExp)}</b></td></tr>
+          </tbody>
+        </table>
+      </>
+    );
+  }
+
+  if (type === "report-bs") {
+    const assets = group("1"), liab = group("2"), eq = group("3");
+    const profit = sumBal(group("4"), -1) - sumBal(group("5"));
+    const tA = sumBal(assets), tL = sumBal(liab, -1), tE = sumBal(eq, -1) + profit;
+    return (
+      <>
+        <Title title={title} />
+        <table className="dtable" style={{ maxWidth: 720 }}>
+          <tbody>
+            <tr><th colSpan={2}>สินทรัพย์</th></tr>
+            {assets.map((a) => <tr key={a.code}><td>{a.code} {a.name}</td><td className="num right">{fmt(bal(a))}</td></tr>)}
+            <tr><td><b>รวมสินทรัพย์</b></td><td className="num right"><b>{fmt(tA)}</b></td></tr>
+            <tr><th colSpan={2}>หนี้สินและส่วนของผู้ถือหุ้น</th></tr>
+            {liab.map((a) => <tr key={a.code}><td>{a.code} {a.name}</td><td className="num right">{fmt(-bal(a))}</td></tr>)}
+            {eq.map((a) => <tr key={a.code}><td>{a.code} {a.name}</td><td className="num right">{fmt(-bal(a))}</td></tr>)}
+            <tr><td>กำไรสะสมงวดนี้</td><td className="num right">{fmt(profit)}</td></tr>
+            <tr><td><b>รวมหนี้สินและส่วนของผู้ถือหุ้น</b></td><td className="num right"><b>{fmt(tL + tE)}</b></td></tr>
+          </tbody>
+        </table>
+        {Math.abs(tA - (tL + tE)) > 0.01 && <div className="notice" style={{ marginTop: 12 }}>งบไม่สมดุล ต่างกัน {fmt(tA - (tL + tE))} (ยังไม่มีบัญชียอดยกมา / ทุน)</div>}
+      </>
+    );
+  }
+
+  // ledger / report-trial / closing
+  const tD = acc.reduce((s, a) => s + a.debit, 0), tC = acc.reduce((s, a) => s + a.credit, 0);
+  return (
+    <>
+      <Title title={title} />
+      {type === "closing" && (
+        <div className="notice" style={{ background: Math.abs(tD - tC) < 0.01 ? "#e3f3ee" : undefined, color: Math.abs(tD - tC) < 0.01 ? "#2f7c68" : undefined }}>
+          {Math.abs(tD - tC) < 0.01 ? "✓ งบทดลองสมดุล เดบิตเท่ากับเครดิต พร้อมปิดงวด" : `งบทดลองไม่สมดุล ต่างกัน ${fmt(tD - tC)} ตรวจสอบรายการก่อนปิดงวด`}
+        </div>
+      )}
+      <table className="dtable">
+        <thead><tr><th>รหัสบัญชี</th><th>ชื่อบัญชี</th><th style={{ textAlign: "right" }}>เดบิต</th><th style={{ textAlign: "right" }}>เครดิต</th><th style={{ textAlign: "right" }}>ยอดคงเหลือ</th></tr></thead>
+        <tbody>
+          {acc.length === 0 && <tr><td colSpan={5} className="empty">ยังไม่มีรายการบัญชี</td></tr>}
+          {acc.map((a) => (
+            <tr key={a.code}>
+              <td><a className="link" href={`/control-company/docs/accounts/journal-general?q=${a.code}`}>{a.code}</a></td><td>{a.name}</td>
+              <td className="num right">{fmt(a.debit)}</td><td className="num right">{fmt(a.credit)}</td><td className="num right">{fmt(bal(a))}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot><tr><th colSpan={2}>รวม</th><th style={{ textAlign: "right" }}>{fmt(tD)}</th><th style={{ textAlign: "right" }}>{fmt(tC)}</th><th style={{ textAlign: "right" }}>{fmt(tD - tC)}</th></tr></tfoot>
+      </table>
+    </>
+  );
+}
