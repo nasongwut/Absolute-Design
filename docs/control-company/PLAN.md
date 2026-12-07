@@ -26,12 +26,21 @@ docs/sales/[type] · docs/buy/[type] · docs/expenses/[type] · docs/accounts/[t
 API: `/api/control-company/export/[name]` (CSV) · `/api/control-company/files` · `/api/control-company/files/[id]/download` · `/api/control-company/customers/[id]/logo`
 
 ## เฟส
-- [ ] **1 ฐานข้อมูล + โครง**: Prisma models `Cc*` + migration `20261207140000_control_company` · `lib/control/db.ts` · สิทธิ์ `control` · proxy ให้ `/control-company` ต้องล็อกอิน · root layout + CSS + เมนู + หน้า overview ชั่วคราว · ลิงก์จากเมนูหลังบ้าน
+- [x] **1 ฐานข้อมูล + โครง**: Prisma models `Cc*` + migration `20261207140000_control_company` · `lib/control/db.ts` · สิทธิ์ `control` · proxy ให้ `/control-company` ต้องล็อกอิน · root layout + CSS + เมนู + หน้า overview ชั่วคราว · ลิงก์จากเมนูหลังบ้าน
 - [ ] **2 lib + components**: `lib/control/{queries,forms,util}.ts` · `lib/control/actions/*` · `components/control/*` (ui, icons, actions/*, docs/*)
 - [ ] **3 หน้าหลัก**: overview (กราฟ CSS) · customers · quotations (+actions) · services · jobs · inventory · register
 - [ ] **4 เอกสาร**: docs/sales · buy · expenses · accounts ([type] + nav)
 - [ ] **5 พิมพ์ + API + ไฟล์**: print/quotations · print/services · export CSV · files (SharePoint จาก DB) · โลโก้ลูกค้า · seed
 - [ ] **6 ตรวจ + เอกสาร**: typecheck · eslint · ทดสอบ migration กับ Postgres (PGlite) · คู่มือในระบบ · README Timeline
 
+## วิธีตรวจและสร้าง Prisma client (ทุกเฟส)
+- สร้าง client ใหม่ได้เองโดยไม่ต้องดาวน์โหลด engine (ใช้ได้ทั้งบน Mac และ sandbox):
+  `PRISMA_SCHEMA_ENGINE_BINARY=/bin/true PRISMA_ENGINES_CHECKSUM_IGNORE_MISSING=1 DATABASE_URL=postgresql://x:y@localhost:5432/z ./node_modules/.bin/prisma generate`
+- typecheck: `./node_modules/.bin/tsc --noEmit -p tsconfig.json` (ไม่สนใจเฉพาะ `Cannot find name 'PageProps'/'LayoutProps'` ถ้าไม่มี .next/types)
+- lint: `./node_modules/.bin/eslint <ไฟล์ที่แก้>`
+- ย้ายไฟล์: `python3 docs/control-company/port.py <src ใต้ control/src> <ปลายทาง> ...` แล้วแก้ส่วนที่เหลือด้วยมือ
+  (port.py ใส่ `requireControl()` ใน server action และ `controlApiDenied()` ใน API ให้อัตโนมัติ — ตรวจว่า action ที่อ่านอย่างเดียวได้ "view")
+
 ## บันทึกความคืบหน้า
-(แต่ละเฟสเขียน: วันเวลา · commit · หมายเหตุ/สิ่งที่ค้าง)
+- 08/12 00:11 · เฟส 1 · `27ff538` · ตาราง cc_* 13 ตาราง + enum 8 (ทดสอบบน Postgres แล้ว) · lib/control/db.ts · session/สิทธิ์ `control` · proxy · layout + CSS + header + rail + logout · overview ชั่วคราว · เมนู "ระบบควบคุมบริษัท" ในหลังบ้าน · port.py
+  - ค้าง: ปุ่ม "ดาวน์โหลดไฟล์สำรอง" ใน header ชี้ไป `/api/control-company/export/all` (สร้างในเฟส 5)

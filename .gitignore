@@ -45,3 +45,6 @@ next-env.d.ts
 
 # server credentials created by scripts/Install_server.sh — never commit
 /scripts/servers/
+
+# python cache (docs/control-company/port.py)
+__pycache__/
