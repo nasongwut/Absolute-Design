@@ -53,7 +53,8 @@ npm run db:studio    # ดูข้อมูลในฐานข้อมูล
 **หมายเหตุ**
 
 - ถ้ามี PostgreSQL รันอยู่ที่ port 5432 แล้ว (เช่น Postgres.app, Docker) สคริปต์จะใช้ตัวนั้น ไม่ติดตั้งซ้ำ
-- ถ้า `.env.dev` ชี้ไปฐานข้อมูลบนคลาวด์ (เช่น Neon) สคริปต์จะข้ามการติดตั้ง PostgreSQL บนเครื่อง
+- ถ้า `.env.dev` ชี้ไปฐานข้อมูลบนคลาวด์ (เช่น Neon) สคริปต์จะข้ามการติดตั้ง PostgreSQL บนเครื่อง **และไม่รัน migrate / seed**
+  (ฐานข้อมูลนอกเครื่องไม่ถูกแตะเด็ดขาด) ถ้าเป็นฐานข้อมูล dev ของคุณเอง ให้รัน `npm run db:migrate` และ `npm run db:seed` เอง
 - ไม่แก้ `.env.dev` ที่มีอยู่แล้ว และไม่เปลี่ยนรหัสผ่านของ role ที่มีอยู่แล้ว
 - role ที่สร้างให้เป็น superuser เพื่อให้ `prisma migrate dev` สร้าง shadow database ได้ — ใช้กับเครื่อง dev เท่านั้น
 - **Windows:** สคริปต์ server/deploy (`Install_server.sh`, `deploy.sh`) ใช้ SSH multiplexing ซึ่ง Git Bash ไม่รองรับ

@@ -94,6 +94,9 @@ function Env-Get($key) {
   if ($val -match "^'(.*)'") { return $Matches[1] }
   return (($val -split '\s+#')[0]).Trim()
 }
+# host part of a postgres URL ('' if none) / is it this machine?
+function Url-Host($u) { if ($u -match '^[a-z]+://([^@/]*@)?(\[[^\]]*\]|[^:/?]+)') { return $Matches[2] } return '' }
+function Url-IsLocal($u) { return (@('localhost', '127.0.0.1', '[::1]') -contains (Url-Host $u)) }
 function Run($exe, [string[]]$argv) {
   & $exe @argv
   if ($LASTEXITCODE -ne 0) { Die "'$exe $($argv -join ' ')' failed (exit $LASTEXITCODE)" }
@@ -250,11 +253,19 @@ if (-not $SkipProject) {
   Step '5) npm ci (installs dependencies and runs prisma generate)'
   if (Test-Path 'package-lock.json') { Run 'npm.cmd' @('ci', '--no-audit', '--no-fund') } else { Run 'npm.cmd' @('install', '--no-audit', '--no-fund') }
 
-  if ($LocalDb -or (-not $SkipDb -and (Env-Get 'DATABASE_URL'))) {
+  # Migrate + seed only a database on THIS machine. A remote one (Neon, a shared
+  # dev server, production...) is never changed by this script.
+  $devUrl = Env-Get 'DATABASE_URL'; $devDirect = Env-Get 'DIRECT_URL'
+  if ($LocalDb -and (Url-IsLocal $devUrl) -and (-not $devDirect -or (Url-IsLocal $devDirect))) {
     Step '5) Database migrations + seed'
     Run 'npx.cmd' @('dotenv', 'run', '-q', '-f', '.env.dev', '--', 'prisma', 'migrate', 'deploy')
     Run 'npm.cmd' @('run', 'db:seed')
     Ok 'Database ready'
+  } elseif (-not $SkipDb -and $devUrl) {
+    $h = if ($devDirect) { Url-Host $devDirect } else { Url-Host $devUrl }
+    Warn ".env.dev uses a remote database ($h) - skipped migrate + seed."
+    Warn '  Remote database is your dev DB?  run: npm run db:migrate; npm run db:seed'
+    Warn "  Want a local database instead?   set DATABASE_URL=`"$DefDatabaseUrl`" in .env.dev (remove DIRECT_URL), then run this script again"
   }
 }
 

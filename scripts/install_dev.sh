@@ -102,6 +102,10 @@ env_get() {
   printf '%s' "$line"
 }
 
+# url_host URL → host part of a postgres URL ("" if none)
+url_host() { printf '%s' "$1" | sed -nE 's#^[a-z]+://([^@/]*@)?(\[[^]]*\]|[^:/?]+).*#\2#p'; }
+url_is_local() { case "$(url_host "$1")" in localhost|127.0.0.1|"[::1]") return 0 ;; *) return 1 ;; esac; }
+
 echo "${C_B}Development setup for $(basename "$PROJECT_DIR")${C_0}"
 echo "  Node.js $NODE_MAJOR, PostgreSQL $PG_VERSION, Git$( [ "$WITH_APPS" = 1 ] && echo ', VS Code, pgAdmin 4')"
 confirm "Continue?" || exit 0
@@ -263,11 +267,18 @@ EOF
   step "5) npm ci (installs dependencies and runs prisma generate)"
   if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
 
-  if [ "$LOCAL_DB" = 1 ] || { [ "$SKIP_DB" = 0 ] && [ -n "$(env_get DATABASE_URL)" ]; }; then
+  # Migrate + seed only a database on THIS machine. A remote one (Neon, a shared
+  # dev server, production...) is never changed by this script.
+  DEV_URL="$(env_get DATABASE_URL)"; DEV_DIRECT="$(env_get DIRECT_URL)"
+  if [ "$LOCAL_DB" = 1 ] && url_is_local "$DEV_URL" && { [ -z "$DEV_DIRECT" ] || url_is_local "$DEV_DIRECT"; }; then
     step "5) Database migrations + seed"
     npx dotenv run -q -f .env.dev -- prisma migrate deploy
     npm run db:seed
     ok "Database ready"
+  elif [ "$SKIP_DB" = 0 ] && [ -n "$DEV_URL" ]; then
+    warn ".env.dev uses a remote database ($(url_host "${DEV_DIRECT:-$DEV_URL}")) — skipped migrate + seed."
+    warn "  Remote database is your dev DB?  run: npm run db:migrate && npm run db:seed"
+    warn "  Want a local database instead?   set DATABASE_URL=\"$DEF_DATABASE_URL\" in .env.dev (remove DIRECT_URL), then run this script again"
   fi
 fi
 
