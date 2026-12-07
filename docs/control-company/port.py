@@ -25,7 +25,9 @@ def transform(text: str) -> str:
         (r'from "@/lib/actions/', 'from "@/lib/control/actions/'),
         (r'from "@/lib/(queries|forms|session|graph|util)"', r'from "@/lib/control/\1"'),
         (r'from "@/components/(?!control/)', 'from "@/components/control/'),
-        (r'from "@/app/\(app\)/', 'from "@/app/(control)/control-company/'),
+        (r'from "@/app/\(app\)/print/', 'from "@/app/(control)/control-company/print/'),
+        (r'from "@/app/\(app\)/', 'from "@/app/(control)/control-company/(main)/'),
+        (r'from "@/app/print/', 'from "@/app/(control)/control-company/print/'),
         # route strings: "/overview" `/docs/${x}` '/customers'
         (r'(["\'`])/(' + ROUTES + r')(?=[/"\'`?#$]|\b)', r'\1/control-company/\2'),
         (r'(["\'`])/api/(export|files|customers)\b', r'\1/api/control-company/\2'),

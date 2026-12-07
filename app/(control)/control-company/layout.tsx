@@ -1,9 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import AppHeader from "@/components/control/AppHeader";
-import AppRail from "@/components/control/AppRail";
-import LogoutButton from "@/components/control/LogoutButton";
 import { getAdmin, getAdminWith } from "@/lib/admin-auth";
 
 // ต้อง login หลังบ้าน + มีสิทธิ์ "ระบบควบคุมบริษัท > ดู" (เจ้าของระบบมีสิทธิ์เสมอ)
@@ -20,16 +17,11 @@ async function Gate({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-export default function ControlLayout({ children }: { children: React.ReactNode }) {
+// ครอบทุกหน้าใต้ /control-company (รวมหน้าพิมพ์) ด้วยการตรวจสิทธิ์
+export default function ControlGateLayout({ children }: { children: React.ReactNode }) {
   return (
-    <>
-      <AppHeader />
-      <AppRail logout={<LogoutButton />} />
-      <main className="cc-main">
-        <Suspense fallback={<p className="muted">กำลังโหลด...</p>}>
-          <Gate>{children}</Gate>
-        </Suspense>
-      </main>
-    </>
+    <Suspense fallback={<p className="muted" style={{ padding: 24 }}>กำลังโหลด...</p>}>
+      <Gate>{children}</Gate>
+    </Suspense>
   );
 }
