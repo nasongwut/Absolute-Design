@@ -88,10 +88,9 @@ const groups: Group[] = [
     ],
   },
   {
-    title: "เว็บไซต์",
     items: [
       {
-        label: "หน้าเว็บไซต์",
+        label: "จัดการหน้าเว็บ",
         icon: "globe",
         children: [
           { label: "หน้าแรก", href: "/ab-admin/website/home" },
@@ -108,7 +107,7 @@ const groups: Group[] = [
     ],
   },
   {
-    title: "ตั้งค่า",
+    title: "ตั้งค่าระบบ",
     items: [
       { label: "ตั้งค่าบริษัท", href: "/ab-admin/settings/company", icon: "building" },
       { label: "เชื่อมต่อ Microsoft", href: "/ab-admin/settings/microsoft", icon: "cloud" },
