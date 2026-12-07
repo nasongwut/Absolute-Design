@@ -57,6 +57,7 @@ const groups: Group[] = [
   {
     items: [
       { label: "ภาพรวม", href: "/ab-admin/overview", icon: "home" },
+      { label: "ข้อความติดต่อ", href: "/ab-admin/enquiries", icon: "inbox" },
       { label: "คำสั่งซื้อ", href: "/ab-admin/orders", icon: "cart" },
       {
         label: "สินค้า",
@@ -103,7 +104,6 @@ const groups: Group[] = [
           { label: "ส่วนหัวและส่วนท้าย", href: "/ab-admin/website/layout" },
         ],
       },
-      { label: "ข้อความติดต่อ", href: "/ab-admin/enquiries", icon: "inbox" },
     ],
   },
   {
