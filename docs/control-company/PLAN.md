@@ -30,7 +30,7 @@ API: `/api/control-company/export/[name]` (CSV) · `/api/control-company/files` 
 - [x] **2 lib + components**: `lib/control/{queries,forms,util}.ts` · `lib/control/actions/*` · `components/control/*` (ui, icons, actions/*, docs/*)
 - [x] **3 หน้าหลัก**: overview (กราฟ CSS) · customers · quotations (+actions) · services · jobs · inventory · register
 - [x] **4 เอกสาร**: docs/sales · buy · expenses · accounts ([type] + nav)
-- [ ] **5 พิมพ์ + API + ไฟล์**: print/quotations · print/services · export CSV · files (SharePoint จาก DB) · โลโก้ลูกค้า · seed
+- [x] **5 พิมพ์ + API + ไฟล์**: print/quotations · print/services · export CSV · files (SharePoint จาก DB) · โลโก้ลูกค้า · seed
 - [ ] **6 ตรวจ + เอกสาร**: typecheck · eslint · ทดสอบ migration กับ Postgres (PGlite) · คู่มือในระบบ · README Timeline
 
 ## วิธีตรวจและสร้าง Prisma client (ทุกเฟส)
@@ -47,3 +47,4 @@ API: `/api/control-company/export/[name]` (CSV) · `/api/control-company/files` 
 - 08/12 00:13 · เฟส 2 · `24b5af1` · queries / forms / actions ทั้งหมด (ทุก action ตรวจสิทธิ์) · lib/control/graph.ts ใช้ SharePoint จากฐานข้อมูล (ไม่เชื่อมต่อ → เก็บไฟล์ในตาราง media) · components ทั้งหมด · typecheck + eslint ผ่าน
 - 08/12 00:15 · เฟส 3 · `8aaa683` · overview (กราฟ SVG) · customers · quotations (+actions, ผู้สร้าง = ผู้ดูแลที่ล็อกอิน) · services · jobs · inventory · register · ทุกหน้า await connection() · typecheck + eslint ผ่าน
 - 08/12 00:15 · เฟส 4 · `9f65566` · docs/sales · buy · expenses · accounts (layout + nav + [type]) · typecheck + eslint ผ่าน
+- 08/12 00:17 · เฟส 5 · `1136413` · print (ไม่มีหัวเว็บ/เมนู) · API export/files/download/logo (ตรวจสิทธิ์) · หน้าอยู่ใน route group (main) URL เท่าเดิม · seed `npm run db:seed:control` (ไม่รันกับฐานข้อมูลนอกเครื่อง) · typecheck + eslint ผ่าน
