@@ -18,6 +18,7 @@ export const MODULES = [
   { key: "enquiries", label: "ข้อความติดต่อ", actions: ["view", "edit", "delete"] },
   { key: "users", label: "ผู้ใช้งานและสิทธิ์", actions: ["view", "create", "edit", "delete"] },
   { key: "company", label: "ตั้งค่าบริษัท", actions: ["view", "edit"] },
+  { key: "control", label: "ระบบควบคุมบริษัท", actions: ["view", "create", "edit", "delete"] },
 ] as const satisfies readonly { key: string; label: string; actions: readonly Action[] }[];
 export type ModuleKey = (typeof MODULES)[number]["key"];
 

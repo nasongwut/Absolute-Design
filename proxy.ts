@@ -21,6 +21,14 @@ export function proxy(req: NextRequest) {
     return NextResponse.redirect(url);
   }
 
+  // ระบบควบคุมบริษัท: ต้องเข้าสู่ระบบหลังบ้านก่อน (ตรวจสิทธิ์จริงในหน้า / action / API อีกชั้น)
+  if (pathname === "/control-company" || pathname.startsWith("/control-company/")) {
+    if (req.cookies.get("admin_session")?.value) return NextResponse.next();
+    const url = new URL("/admin-login", req.url);
+    url.searchParams.set("next", pathname + search);
+    return NextResponse.redirect(url);
+  }
+
   const first = pathname.split("/")[1] ?? "";
 
   // หน้าเว็บที่มีภาษาแล้ว (/th/..., /en/...): จำภาษาที่เลือกไว้ 1 ปี

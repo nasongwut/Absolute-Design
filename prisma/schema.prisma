@@ -506,3 +506,382 @@ model PageView {
   @@index([path, createdAt])
   @@map("page_views")
 }
+
+// =====================================================================
+//  ระบบควบคุมบริษัท (/control-company) — ย้ายมาจาก Absolute-Design-control
+//  model ขึ้นต้น Cc · ตาราง cc_* (ไม่ชนกับตารางของเว็บไซต์)
+//  โค้ดเรียกผ่าน lib/control/db.ts ด้วยชื่อเดิม เช่น prisma.customer → CcCustomer
+// =====================================================================
+// =====================================================================
+//  ผู้ใช้ระบบ
+// =====================================================================
+model CcUser {
+  id         String      @id @default(cuid())
+  email      String      @unique
+  name       String?
+  createdAt  DateTime    @default(now())
+  files      CcFile[]      @relation("UploadedBy")
+  quotations CcQuotation[] @relation("QuotationCreatedBy")
+  @@map("cc_users")
+}
+
+// =====================================================================
+//  ลูกค้า / ผู้จำหน่าย
+// =====================================================================
+model CcCustomer {
+  id           String   @id @default(cuid())
+  code         String   @unique // C001
+  name         String
+  taxId        String?
+  branch       String? // สำนักงานใหญ่ / สาขา
+  address      String?
+  creditDays   Int? // Credit Term (วัน)
+  billingCycle String? // รอบวางบิล เช่น 25-30
+  chequeCycle  String? // รอบรับเช็ค/โอน เช่น 10-15
+  whtRate      Decimal? @db.Decimal(5, 2) // หัก ณ ที่จ่าย %
+  contactName  String?
+  phone        String?
+  email        String?
+  postalCode   String? // รหัสไปรษณีย์
+  note         String? // หมายเหตุ
+  logoUrl         String? // URL สำหรับแสดงรูป (/api/customers/{id}/logo?v=...) หรือ URL ภายนอก
+  logoDriveItemId String? // id ของไฟล์โลโก้ใน SharePoint (โฟลเดอร์ SHAREPOINT_CUSTOMER_FOLDER)
+  pinned       Boolean  @default(false) // ลูกค้าที่ใช้บ่อย
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  quotations     CcQuotation[]
+  jobs           CcJob[]
+  serviceReports CcServiceReport[]
+  documents      CcDocument[]
+
+  @@index([name])
+  @@map("cc_customers")
+}
+
+model CcSupplier {
+  id        String     @id @default(cuid())
+  code      String     @unique // S001
+  name      String
+  taxId     String?
+  address   String?
+  phone     String?
+  email     String?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  documents CcDocument[]
+  products  CcProduct[]
+
+  @@index([name])
+  @@map("cc_suppliers")
+}
+
+// =====================================================================
+//  สินค้าและสต็อก
+// =====================================================================
+model CcProduct {
+  id              String   @id @default(cuid())
+  partNo          String   @unique
+  description     String
+  stockQty        Int? // คงเหลือยืนยัน (null = ไม่มีรายการสต็อก)
+  stockNote       String? // เช่น "รอยืนยันจำนวน"
+  reservedQty     Int      @default(0)
+  condition       String? // New / Used / Refurbished
+  refCost         Decimal? @db.Decimal(14, 2) // ราคาซื้ออ้างอิง
+  refCostNote     String? // เช่น "หลายราคา"
+  lastQuotedPrice Decimal? @db.Decimal(14, 2) // ราคาที่เคยเสนอล่าสุด / หน่วย (ก่อน VAT)
+  supplierId      String?
+  supplier        CcSupplier? @relation(fields: [supplierId], references: [id])
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  quotationItems CcQuotationItem[]
+  documentItems  CcDocumentItem[]
+  @@map("cc_products")
+}
+
+// =====================================================================
+//  ใบเสนอราคา
+// =====================================================================
+enum CcDiscountType {
+  AMOUNT
+  PERCENT
+  @@map("cc_discount_type")
+}
+
+enum CcQuotationStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  REJECTED
+  CANCELLED
+  @@map("cc_quotation_status")
+}
+
+model CcQuotation {
+  id            String          @id @default(cuid())
+  number        String          @unique // QT6911 - 003
+  yearBE        Int // ปี พ.ศ. เช่น 2569
+  month         Int
+  seq           Int
+  revise        Int             @default(0)
+  date          DateTime        @db.Date
+  customerId    String?
+  customer      CcCustomer?       @relation(fields: [customerId], references: [id])
+  validity      String?
+  paymentTerm   String?
+  discountType  CcDiscountType    @default(AMOUNT)
+  discountValue Decimal         @default(0) @db.Decimal(14, 2)
+  whtRate       Decimal         @default(0) @db.Decimal(5, 2)
+  subtotal      Decimal         @default(0) @db.Decimal(14, 2) // ยอดก่อนส่วนลด
+  discount      Decimal         @default(0) @db.Decimal(14, 2)
+  beforeVat     Decimal         @default(0) @db.Decimal(14, 2)
+  vat           Decimal         @default(0) @db.Decimal(14, 2)
+  total         Decimal         @default(0) @db.Decimal(14, 2) // รวม VAT
+  wht           Decimal         @default(0) @db.Decimal(14, 2)
+  net           Decimal         @default(0) @db.Decimal(14, 2) // ยอดรับสุทธิ
+  status        CcQuotationStatus @default(DRAFT)
+  createdById   String?
+  createdBy     CcUser?           @relation("QuotationCreatedBy", fields: [createdById], references: [id])
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  items          CcQuotationItem[]
+  jobs           CcJob[]
+  serviceReports CcServiceReport[]
+
+  @@unique([yearBE, month, seq, revise])
+  @@index([date])
+  @@map("cc_quotations")
+}
+
+model CcQuotationItem {
+  id          String    @id @default(cuid())
+  quotationId String
+  quotation   CcQuotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  lineNo      Int
+  detail      String
+  workType    String?
+  qty         Decimal   @db.Decimal(14, 2)
+  unit        String?
+  unitPrice   Decimal   @db.Decimal(14, 2)
+  amount      Decimal   @db.Decimal(14, 2)
+  unitCost    Decimal?  @db.Decimal(14, 2) // ต้นทุน / หน่วย (แท็บคำนวณต้นทุน)
+  productId   String?
+  product     CcProduct?  @relation(fields: [productId], references: [id])
+
+  @@index([quotationId])
+  @@map("cc_quotation_items")
+}
+
+// =====================================================================
+//  Service Report
+// =====================================================================
+enum CcWarrantyStatus {
+  UNKNOWN
+  IN_WARRANTY
+  EXPIRED
+  @@map("cc_warranty_status")
+}
+
+model CcServiceReport {
+  id             String         @id @default(cuid())
+  number         String         @unique // SR202611-003
+  date           DateTime       @db.Date
+  customerId     String
+  customer       CcCustomer       @relation(fields: [customerId], references: [id])
+  quotationId    String?
+  quotation      CcQuotation?     @relation(fields: [quotationId], references: [id])
+  jobTitle       String // งาน / เครื่องจักร / อะไหล่
+  partNo         String?
+  serialNo       String?
+  problem        String?
+  warranty       CcWarrantyStatus @default(UNKNOWN)
+  warrantyUntil  DateTime?      @db.Date
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  files          CcFile[]
+
+  @@index([date])
+  @@map("cc_service_reports")
+}
+
+// =====================================================================
+//  งานและ PO — ศูนย์กลางเชื่อมเอกสาร
+// =====================================================================
+enum CcJobStatus {
+  WAITING_PO
+  PO_RECEIVED
+  IN_PROGRESS
+  DELIVERED
+  CUSTOMER_SIGNED
+  CLOSED
+  @@map("cc_job_status")
+}
+
+model CcJob {
+  id          String     @id @default(cuid())
+  title       String
+  customerId  String
+  customer    CcCustomer   @relation(fields: [customerId], references: [id])
+  quotationId String?
+  quotation   CcQuotation? @relation(fields: [quotationId], references: [id])
+  poNumber    String?
+  poDate      DateTime?  @db.Date
+  shipDate    DateTime?  @db.Date // จัดส่ง
+  deliveredAt DateTime?  @db.Date // ส่งมอบ
+  amount      Decimal?   @db.Decimal(14, 2)
+  status      CcJobStatus  @default(WAITING_PO)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  documents   CcDocument[]
+
+  @@index([status])
+  @@map("cc_jobs")
+}
+
+// =====================================================================
+//  เอกสารขาย / ซื้อ / ค่าใช้จ่าย (ตารางเดียว แยกด้วย kind)
+// =====================================================================
+enum CcDocKind {
+  BILLING // ใบวางบิล
+  TAX_INVOICE // ใบกำกับภาษี
+  RECEIPT // ใบเสร็จรับเงิน
+  CASH_SALE // ขายเงินสด
+  CREDIT_NOTE // ใบลดหนี้
+  DEBIT_NOTE // ใบเพิ่มหนี้
+  PURCHASE_ORDER // ใบสั่งซื้อ
+  RECEIVING // ใบรับสินค้า
+  EXPENSE // ค่าใช้จ่าย
+  WHT // หัก ณ ที่จ่าย
+  PAYMENT_VOUCHER // ใบเตรียมจ่าย / ใบสำคัญจ่าย
+  @@map("cc_doc_kind")
+}
+
+enum CcDocStatus {
+  DRAFT
+  PENDING // รอดำเนินการ / รอชำระ
+  AWAITING_APPROVAL // รออนุมัติ
+  APPROVED // อนุมัติแล้ว / ดำเนินการแล้ว
+  RECEIPT_ISSUED // เปิดใบเสร็จแล้ว
+  PAID // ชำระเงินแล้ว
+  RECEIVED // รับสินค้าแล้ว
+  ISSUED // ออกแล้ว
+  CANCELLED
+  @@map("cc_doc_status")
+}
+
+enum CcDocSource {
+  COMPANY_CONTROL
+  FLOWACCOUNT
+  @@map("cc_doc_source")
+}
+
+model CcDocument {
+  id         String         @id @default(cuid())
+  kind       CcDocKind
+  number     String         @unique
+  date       DateTime       @db.Date
+  dueDate    DateTime?      @db.Date
+  customerId String?
+  customer   CcCustomer?      @relation(fields: [customerId], references: [id])
+  supplierId String?
+  supplier   CcSupplier?      @relation(fields: [supplierId], references: [id])
+  partyName  String // ชื่อที่แสดง (ลูกค้า / ผู้จำหน่าย / ผู้รับเงิน)
+  category   String? // หมวดค่าใช้จ่าย
+  refs       String? // เลขเอกสารอ้างอิง เช่น "INV2026110004 / RE2026110006"
+  jobId      String?
+  job        CcJob?           @relation(fields: [jobId], references: [id])
+  subtotal   Decimal        @default(0) @db.Decimal(14, 2)
+  vat        Decimal        @default(0) @db.Decimal(14, 2)
+  total      Decimal        @default(0) @db.Decimal(14, 2)
+  status     CcDocStatus      @default(PENDING)
+  paidAt     DateTime?      @db.Date
+  source     CcDocSource      @default(COMPANY_CONTROL)
+  note       String?
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+  items      CcDocumentItem[]
+
+  @@index([kind, date])
+  @@index([status])
+  @@map("cc_documents")
+}
+
+model CcDocumentItem {
+  id          String   @id @default(cuid())
+  documentId  String
+  document    CcDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  lineNo      Int
+  description String
+  qty         Decimal  @db.Decimal(14, 2)
+  unitPrice   Decimal  @db.Decimal(14, 2)
+  amount      Decimal  @db.Decimal(14, 2)
+  productId   String?
+  product     CcProduct? @relation(fields: [productId], references: [id])
+
+  @@index([documentId])
+  @@map("cc_document_items")
+}
+
+// =====================================================================
+//  บริหารบัญชี
+// =====================================================================
+enum CcJournalBook {
+  GENERAL
+  PURCHASE
+  SALES
+  PAYMENT
+  RECEIPT
+  @@map("cc_journal_book")
+}
+
+model CcJournalEntry {
+  id          String        @id @default(cuid())
+  book        CcJournalBook
+  number      String        @unique
+  date        DateTime      @db.Date
+  description String
+  reference   String?
+  amount      Decimal       @db.Decimal(14, 2)
+  status      String?
+  createdAt   DateTime      @default(now())
+  lines       CcJournalLine[]
+
+  @@index([book, date])
+  @@map("cc_journal_entries")
+}
+
+model CcJournalLine {
+  id          String       @id @default(cuid())
+  entryId     String
+  entry       CcJournalEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  accountCode String
+  accountName String
+  debit       Decimal      @default(0) @db.Decimal(14, 2)
+  credit      Decimal      @default(0) @db.Decimal(14, 2)
+  @@map("cc_journal_lines")
+}
+
+// =====================================================================
+//  ไฟล์ใน SharePoint (เก็บเฉพาะ metadata)
+// =====================================================================
+model CcFile {
+  id              String         @id @default(cuid())
+  driveItemId     String         @unique // id ของไฟล์ใน Microsoft Graph
+  driveId         String
+  name            String
+  mimeType        String?
+  size            BigInt?
+  webUrl          String?
+  spModifiedAt    DateTime? // เวลาแก้ไขล่าสุดใน SharePoint
+  uploadedBy      CcUser?          @relation("UploadedBy", fields: [uploadedById], references: [id])
+  uploadedById    String?
+  serviceReportId String?
+  serviceReport   CcServiceReport? @relation(fields: [serviceReportId], references: [id], onDelete: SetNull)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@index([driveId])
+  @@map("cc_files")
+}
