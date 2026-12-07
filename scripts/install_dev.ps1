@@ -149,7 +149,9 @@ if ($cur -eq $NodeMajor) {
   if ((Node-Major) -ne $NodeMajor) { Die "node $NodeMajor is not active - open a new terminal and run: nvm use $NodeMajor" }
   Ok "node $(node -v) via nvm-windows"
 }
-if ([int](Node-Major) -lt 20) { Die 'Node.js 20+ is required' }
+# Prisma 7 / Next.js 16 need Node 20.19+, 22.12+ or 24+
+& node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a>=24||(a===22&&b>=12)||(a===20&&b>=19)?0:1)'
+if ($LASTEXITCODE -ne 0) { Die "node $(node -v) is too old - Prisma needs Node 20.19+, 22.12+ or 24+" }
 Ok "npm $(npm.cmd -v)"
 
 # =============================================================================

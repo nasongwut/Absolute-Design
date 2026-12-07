@@ -30,7 +30,6 @@ PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 # -----------------------------------------------------------------------------
 NODE_MAJOR="$(tr -dc '0-9' <"$PROJECT_DIR/.nvmrc" 2>/dev/null | head -c 3 || true)"
 NODE_MAJOR="${NODE_MAJOR:-24}"          # Next.js 16 needs Node >= 20.9; the server runs 24
-NODE_MIN_MAJOR=20
 PG_VERSION="${PG_VERSION:-18}"          # same major as the production server
 ENV_FILE="$PROJECT_DIR/.env.dev"        # used by npm run dev / db:* scripts
 DEF_DATABASE_URL="postgresql://postgres:postgres@localhost:5432/absolute_dev"
@@ -90,6 +89,10 @@ persist() {
   touch "$f"; grep -qxF "$line" "$f" || printf '%s\n' "$line" >>"$f"
 }
 node_major() { node -v 2>/dev/null | sed -E 's/^v([0-9]+).*/\1/'; }
+# Prisma 7 / Next.js 16 need Node 20.19+, 22.12+ or 24+
+node_supported() {
+  node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a>=24||(a===22&&b>=12)||(a===20&&b>=19)?0:1)' 2>/dev/null
+}
 
 # env_get KEY → value from .env.dev (quotes removed)
 env_get() {
@@ -154,7 +157,7 @@ else
   hash -r
   ok "node $(node -v)"
 fi
-[ "$(node_major)" -ge "$NODE_MIN_MAJOR" ] || die "Node.js $NODE_MIN_MAJOR+ is required"
+node_supported || die "node $(node -v) is too old — Prisma needs Node 20.19+, 22.12+ or 24+"
 ok "npm $(npm -v)"
 
 # =============================================================================
