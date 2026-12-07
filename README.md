@@ -21,6 +21,17 @@
 - Node.js 20 ขึ้นไป
 - PostgreSQL (ติดตั้งในเครื่อง, Docker หรือบริการคลาวด์ก็ได้)
 
+**ติดตั้งอัตโนมัติ (แนะนำ)** — ติดตั้ง Git, Node.js 24 (ตาม `.nvmrc`), PostgreSQL 18, สร้างฐานข้อมูล `absolute_dev`,
+สร้าง `.env.dev`, `npm ci`, migrate และ seed ให้ในคำสั่งเดียว (รันซ้ำได้)
+
+```bash
+bash script/install_dev.sh                                        # macOS (หรือ Git Bash บน Windows)
+powershell -ExecutionPolicy Bypass -File script\install_dev.ps1   # Windows PowerShell
+```
+
+เพิ่ม `--with-apps` / `-WithApps` เพื่อติดตั้ง VS Code และ pgAdmin 4 ด้วย ถ้าใช้สคริปต์นี้แล้วข้ามไปขั้นที่ 5 ได้เลย
+รายละเอียดอยู่ใน `script/README.md`
+
 ### 2. ติดตั้ง dependencies
 
 ```bash
@@ -221,6 +232,24 @@ public/site/            รูปและโลโก้จากต้นแ�
 | | | · `sitemap.xml` ทุกหน้าทั้ง 2 ภาษา (รวมทุก slug) และ `robots.txt` (กันหลังบ้านและ API) |
 | | | · หลังบ้านใช้สีและฟอนต์เดียวกับเว็บไซต์ (teal #008080 + เหลือง #FFD866, Prompt) เมนูด้านข้างมีโลโก้ หน้าเข้าสู่ระบบและหน้าภาพรวมออกแบบใหม่ |
 | 14:10 | | อัปเดต Timeline |
+| 15:06 | `e9aaa96` | คู่มือการใช้งานสำหรับผู้ดูแล: เมนูคู่มือในหลังบ้าน + หน้าแยก `docs/user-guide.html` |
+
+### 4 ธ.ค. 2569 (2026)
+
+| เวลา | commit | งาน |
+| --- | --- | --- |
+| 20:49 | `1624ea0` | สคริปต์ deploy แบบเว็บไม่ล่ม (`deploy.sh`, `install-pm2.sh`, `ecosystem.config.js`) พร้อม backup ฐานข้อมูลทุกครั้ง |
+| 21:20 | `0e53654` | รองรับ server ขนาดเล็ก และรัน PM2 นอกโฟลเดอร์ releases |
+
+### 7 ธ.ค. 2569 (2026)
+
+| เวลา | commit | งาน |
+| --- | --- | --- |
+| 18:50 | `2b74208` | **ชุดสคริปต์ขึ้น server ใน `script/`** ได้แก่ |
+| | | · `Install_server.sh` ตั้งค่า Ubuntu server ใหม่: สร้าง user + SSH key, ล็อก SSH (ห้าม root/password), ติดตั้ง Nginx, PostgreSQL 18, pgAdmin, Node.js 24, PM2, Certbot, UFW, Fail2ban |
+| | | · `first_deploy.sh` / `deploy.sh` deploy แบบ blue/green (3000 ↔ 3001) ผ่าน nginx: backup ทุก database → migrate → build บนเครื่องผ่าน SSH tunnel → สลับแบบเว็บไม่ล่ม → rollback + restore DB อัตโนมัติถ้าล้ม |
+| | | · คู่มือภาษาไทย `script/README.md` |
+| 18:57 | | **สคริปต์ติดตั้งเครื่องมือสำหรับนักพัฒนา** `script/install_dev.sh` (macOS) และ `script/install_dev.ps1` (Windows): Git, Node.js 24, PostgreSQL 18, ฐานข้อมูล `absolute_dev`, `.env.dev`, `npm ci`, migrate + seed · เพิ่ม `.nvmrc`, `.gitattributes` · อัปเดต Timeline |
 
 ### Migration ฐานข้อมูลตามลำดับ
 

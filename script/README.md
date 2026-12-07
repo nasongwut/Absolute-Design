@@ -1,4 +1,69 @@
-# คู่มือขึ้นเว็บจริง — ตั้งค่า server และ deploy
+# คู่มือสคริปต์ — เครื่องนักพัฒนา, ตั้งค่า server และ deploy
+
+| สคริปต์ | ใช้ทำอะไร | รันบน |
+|---|---|---|
+| `install_dev.sh` / `install_dev.ps1` | ติดตั้งเครื่องมือสำหรับพัฒนา + เตรียมฐานข้อมูลบนเครื่อง | macOS / Windows |
+| `Install_server.sh` | ตั้งค่า Ubuntu server ใหม่ | macOS / Linux / WSL |
+| `first_deploy.sh` / `deploy.sh` | deploy แบบเว็บไม่ล่ม | macOS / Linux / WSL |
+
+## 0. ติดตั้งเครื่องมือสำหรับพัฒนา (เครื่องนักพัฒนา)
+
+ใช้ครั้งแรกหลัง `git clone` หรือเมื่อเปลี่ยนเครื่อง — รันซ้ำได้ (ของที่ติดตั้งแล้วจะข้าม)
+
+**macOS** (Apple Silicon / Intel):
+
+```bash
+bash script/install_dev.sh
+bash script/install_dev.sh --with-apps     # + VS Code และ pgAdmin 4
+```
+
+**Windows 10/11** (PowerShell — สคริปต์จะขอสิทธิ์ Administrator เอง):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File script\install_dev.ps1
+powershell -ExecutionPolicy Bypass -File script\install_dev.ps1 -WithApps -WithWsl
+```
+
+ถ้ามี Git Bash อยู่แล้ว ใช้ `bash script/install_dev.sh` ได้เช่นกัน (จะส่งต่อไปที่ `install_dev.ps1` ให้)
+
+**สิ่งที่ติดตั้ง / ทำให้**
+
+| ขั้น | macOS | Windows |
+|---|---|---|
+| ตัวจัดการแพ็กเกจ | Xcode Command Line Tools + Homebrew | winget (มีใน Windows 10/11) |
+| Git | Homebrew (ถ้ายังไม่มี) | `Git.Git` (มี Git Bash + OpenSSH) และตั้ง `core.autocrlf input` |
+| Node.js ตาม `.nvmrc` (24) | ใช้ nvm ถ้ามีอยู่แล้ว ไม่งั้นใช้ `node@24` ของ Homebrew | nvm-windows → `nvm install 24` |
+| PostgreSQL 18 | `postgresql@18` (brew services, port 5432) | `PostgreSQL.PostgreSQL.18` (Windows service, port 5432) |
+| role + database | สร้างตาม `DATABASE_URL` ใน `.env.dev` (ค่าเริ่มต้น `postgres` / `postgres` / `absolute_dev`) | เหมือนกัน — รหัส superuser `postgres` ใช้ค่าจาก `.env.dev` |
+| โปรเจกต์ | สร้าง `.env.dev` (ถ้ายังไม่มี) → `npm ci` → `prisma migrate deploy` → `npm run db:seed` | เหมือนกัน |
+| ทางเลือก | `--with-apps`: VS Code, pgAdmin 4 | `-WithApps`: VS Code, pgAdmin 4 · `-WithWsl`: WSL + Ubuntu |
+
+ตัวเลือกอื่น: `--skip-db` / `-SkipDb` (ไม่ติดตั้ง PostgreSQL), `--skip-project` / `-SkipProject` (ติดตั้งแค่เครื่องมือ),
+`-y` / `-Yes` (ไม่ถามก่อนติดตั้ง)
+
+หลังติดตั้งเสร็จ **เปิด terminal ใหม่** (ให้ PATH ใหม่มีผล) แล้ว:
+
+```bash
+npm run dev          # http://localhost:3000
+npm run db:studio    # ดูข้อมูลในฐานข้อมูล
+```
+
+หลังบ้าน: `http://localhost:3000/admin-login` ด้วย `ADMIN_EMAIL` / `ADMIN_PASSWORD` ใน `.env.dev`
+
+**หมายเหตุ**
+
+- ถ้ามี PostgreSQL รันอยู่ที่ port 5432 แล้ว (เช่น Postgres.app, Docker) สคริปต์จะใช้ตัวนั้น ไม่ติดตั้งซ้ำ
+- ถ้า `.env.dev` ชี้ไปฐานข้อมูลบนคลาวด์ (เช่น Neon) สคริปต์จะข้ามการติดตั้ง PostgreSQL บนเครื่อง
+- ไม่แก้ `.env.dev` ที่มีอยู่แล้ว และไม่เปลี่ยนรหัสผ่านของ role ที่มีอยู่แล้ว
+- role ที่สร้างให้เป็น superuser เพื่อให้ `prisma migrate dev` สร้าง shadow database ได้ — ใช้กับเครื่อง dev เท่านั้น
+- **Windows:** สคริปต์ server/deploy (`Install_server.sh`, `deploy.sh`) ใช้ SSH multiplexing ซึ่ง Git Bash ไม่รองรับ
+  ให้รันใน WSL (ติดตั้งด้วย `-WithWsl`) หรือบน macOS
+  — ใน WSL ให้ clone โปรเจกต์ไว้ในฝั่ง Linux (`~/...` ไม่ใช่ `/mnt/c/...`) และติดตั้ง Node.js 24 ด้วย nvm
+  เพราะ deploy จะ build บนเครื่องและ `node_modules` ของ Windows ใช้ใน Linux ไม่ได้
+
+---
+
+# ขึ้นเว็บจริง — ตั้งค่า server และ deploy
 
 ทำตามลำดับ 1 → 2 → 3 รายละเอียดของแต่ละสคริปต์อยู่ในหัวข้อถัดไปของไฟล์นี้
 
