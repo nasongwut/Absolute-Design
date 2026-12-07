@@ -249,8 +249,8 @@ public/site/            รูปและโลโก้จากต้นแ�
 | | | · `Install_server.sh` ตั้งค่า Ubuntu server ใหม่: สร้าง user + SSH key, ล็อก SSH (ห้าม root/password), ติดตั้ง Nginx, PostgreSQL 18, pgAdmin, Node.js 24, PM2, Certbot, UFW, Fail2ban |
 | | | · `first_deploy.sh` / `deploy.sh` deploy แบบ blue/green (3000 ↔ 3001) ผ่าน nginx: backup ทุก database → migrate → build บนเครื่องผ่าน SSH tunnel → สลับแบบเว็บไม่ล่ม → rollback + restore DB อัตโนมัติถ้าล้ม |
 | | | · คู่มือภาษาไทย `script/README.md` |
-| 18:57 | | **สคริปต์ติดตั้งเครื่องมือสำหรับนักพัฒนา** `scripts/install_dev.sh` (macOS) และ `scripts/install_dev.ps1` (Windows): Git, Node.js 24, PostgreSQL 18, ฐานข้อมูล `absolute_dev`, `.env.dev`, `npm ci`, migrate + seed · เพิ่ม `.nvmrc`, `.gitattributes` · อัปเดต Timeline |
-| 18:58 | | ย้ายโฟลเดอร์ `script/` → `scripts/` (รวมกับ `scripts/build-help.ts`) และแก้ path ในสคริปต์ คู่มือ และ `.gitignore` |
+| 18:57 | `038ae79` | **สคริปต์ติดตั้งเครื่องมือสำหรับนักพัฒนา** `scripts/install_dev.sh` (macOS) และ `scripts/install_dev.ps1` (Windows): Git, Node.js 24, PostgreSQL 18, ฐานข้อมูล `absolute_dev`, `.env.dev`, `npm ci`, migrate + seed · เพิ่ม `.nvmrc`, `.gitattributes` · อัปเดต Timeline |
+| 18:58 | `2664773` | ย้ายโฟลเดอร์ `script/` → `scripts/` (รวมกับ `scripts/build-help.ts`) และแก้ path ในสคริปต์ คู่มือ และ `.gitignore` |
 | 18:59 | `751e4fa` | สคริปต์ติดตั้ง dev ตรวจเวอร์ชัน Node ที่ Prisma 7 รองรับ (20.19+, 22.12+, 24+) |
 | 19:01 | `b1c656b` | สคริปต์ติดตั้ง dev ไม่ migrate / seed ฐานข้อมูลที่อยู่นอกเครื่อง (เช่น Neon) |
 | 19:05 | `bee9b98` | อนุญาต install scripts ของ prisma, esbuild, fsevents (`allowScripts` ใน `package.json` รองรับ npm 12) |
@@ -260,7 +260,7 @@ public/site/            รูปและโลโก้จากต้นแ�
 | 19:23 | `859e8a6` | เมนูซ้าย: กลุ่ม **ตั้งค่า** → **ตั้งค่าระบบ** · เอาหัวข้อ **เว็บไซต์** ออก · **หน้าเว็บไซต์** → **จัดการหน้าเว็บ** (แก้ชื่อเมนูในคู่มือให้ตรงด้วย) |
 | 19:24 | `fdb5299` | ย้ายเมนู **บริการ** และ **เนื้อหา** เข้าไปอยู่ใน **จัดการหน้าเว็บ** (วางคู่กับหน้าที่เกี่ยวข้อง) · เมนูย่อย บริการ → **บริการ (หน้า)** · แก้เส้นทางเมนูในคู่มือ |
 | 19:25 | `0924120` | ย้าย **คู่มือการใช้งาน** ออกจากกลุ่มตั้งค่าระบบ ไปแยกอยู่ล่างสุดของเมนู (มีเส้นคั่น) |
-| 19:31 | | **สถิติการเข้าชมเว็บไซต์** ได้แก่ |
+| 19:31 | `aed52a9` | **สถิติการเข้าชมเว็บไซต์** ได้แก่ |
 | | | · เก็บการเปิดหน้าทุกหน้าในตาราง `page_views` ไม่ใช้ cookie ไม่เก็บ IP (รหัสผู้เข้าชมเปลี่ยนทุกวัน) ไม่นับบอท ผู้ดูแลที่ล็อกอินอยู่ และ Do Not Track |
 | | | · **มาจากเว็บไหน**: แยก Google, Facebook, LINE, ChatGPT ฯลฯ เว็บอื่นที่ลิงก์มา แคมเปญ UTM และเข้าตรง (รู้จัก in-app browser ของ LINE / Facebook) |
 | | | · หน้าใหม่ **สถิติการเข้าชม** (`/ab-admin/stats`) ช่วง 7/30/90 วัน: ผู้เข้าชม การเข้าชม การเปิดหน้า กราฟรายวัน หน้ายอดนิยม ช่องทาง อุปกรณ์ ภาษา แคมเปญ และผู้เข้าชมขณะนี้ |
