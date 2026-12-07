@@ -1,3 +1,4 @@
+import { canViewControl } from "@/lib/control/session";
 import { connection } from "next/server";
 import { listCustomers } from "@/lib/control/queries";
 import { PageHead, SearchBox } from "@/components/control/ui";
@@ -7,11 +8,11 @@ import { saveCustomer, deleteCustomer, togglePinCustomer, nextCustomerCode } fro
 import { getCustomerDetail } from "@/lib/control/actions/customer-detail";
 import CustomersTable from "./CustomersTable";
 
-export const dynamic = "force-dynamic";
 export const metadata = { title: "ลูกค้า" };
 
 export default async function CustomersPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   await connection(); // อ่านข้อมูลจริงทุกครั้ง (Next 16 cacheComponents)
+  if (!(await canViewControl())) return null; // ไม่มีสิทธิ์ → ไม่ดึงข้อมูล (layout แสดงข้อความแจ้ง)
   const { q } = await searchParams;
   const [customers, nextCode] = await Promise.all([listCustomers(q), nextCustomerCode()]);
   return (

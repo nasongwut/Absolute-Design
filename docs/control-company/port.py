@@ -55,12 +55,18 @@ def transform(text: str) -> str:
             return m.group(0) + f'\n  const denied = await controlApiDenied("{level}");\n  if (denied) return denied;'
         text = re.sub(r'export async function (GET|POST|PUT|PATCH|DELETE)\([^)]*\)[^{]*\{', api_guard, text)
         text = 'import { controlApiDenied } from "@/lib/control/session";\n' + text
+    # Next 16 cacheComponents: route segment config "dynamic" is not allowed (build error)
+    text = re.sub(r'\nexport const dynamic = [^;]+;\n', '\n', text)
     # Next 16 cacheComponents: async pages read the database per request
     if re.search(r'export default async function \w+\(', text) and "await connection()" not in text:
         text = re.sub(r'(export default async function \w+\([^)]*\)[^{]*\{)',
                       r'\1\n  await connection(); // อ่านข้อมูลจริงทุกครั้ง (Next 16 cacheComponents)', text, count=1)
         if 'from "next/server"' not in text:
             text = 'import { connection } from "next/server";\n' + text
+        # permission check in the page itself (layout + page render in parallel → layout-only check leaks data)
+        text = text.replace("await connection(); // อ่านข้อมูลจริงทุกครั้ง (Next 16 cacheComponents)",
+            "await connection(); // อ่านข้อมูลจริงทุกครั้ง (Next 16 cacheComponents)\n  if (!(await canViewControl())) return null; // ไม่มีสิทธิ์ → ไม่ดึงข้อมูล", 1)
+        text = 'import { canViewControl } from "@/lib/control/session";\n' + text
     # React 19 lint: "mounted" flag via setState in an effect → useSyncExternalStore
     if "const [mounted, setMounted] = useState(false);" in text:
         text = text.replace("const [mounted, setMounted] = useState(false);\n  useEffect(() => setMounted(true), []);",

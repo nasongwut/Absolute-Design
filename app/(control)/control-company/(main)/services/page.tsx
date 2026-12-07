@@ -1,3 +1,4 @@
+import { canViewControl } from "@/lib/control/session";
 import { connection } from "next/server";
 import { listServiceReports, customerSelectOptions, quotationSelectOptions } from "@/lib/control/queries";
 import { PageHead, SearchBox } from "@/components/control/ui";
@@ -7,11 +8,11 @@ import { ActionButton } from "@/components/control/actions/ActionMenu";
 import { serviceFields, WARRANTY_OPTIONS } from "@/lib/control/forms";
 import { saveServiceReport, deleteServiceReport, importServiceReports } from "@/lib/control/actions/services";
 
-export const dynamic = "force-dynamic";
 export const metadata = { title: "Service Report" };
 
 export default async function ServicesPage({ searchParams }: { searchParams: Promise<{ q?: string; customer?: string; warranty?: string; year?: string }> }) {
   await connection(); // อ่านข้อมูลจริงทุกครั้ง (Next 16 cacheComponents)
+  if (!(await canViewControl())) return null; // ไม่มีสิทธิ์ → ไม่ดึงข้อมูล (layout แสดงข้อความแจ้ง)
   const sp = await searchParams;
   const [groups, customers, quotations] = await Promise.all([listServiceReports(sp), customerSelectOptions(), quotationSelectOptions()]);
   const fields = serviceFields(customers, quotations);

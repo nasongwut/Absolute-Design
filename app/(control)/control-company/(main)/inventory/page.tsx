@@ -1,3 +1,4 @@
+import { canViewControl } from "@/lib/control/session";
 import { connection } from "next/server";
 import { listProducts, productQuoteHistory, supplierOptions } from "@/lib/control/queries";
 import { PageHead, Pager, SearchBox, fmt } from "@/components/control/ui";
@@ -7,11 +8,11 @@ import { ActionButton, ViewModal } from "@/components/control/actions/ActionMenu
 import { productFields } from "@/lib/control/forms";
 import { saveProduct, deleteProduct } from "@/lib/control/actions/products";
 
-export const dynamic = "force-dynamic";
 export const metadata = { title: "สินค้าและสต็อก" };
 
 export default async function InventoryPage({ searchParams }: { searchParams: Promise<{ q?: string; page?: string; stock?: string }> }) {
   await connection(); // อ่านข้อมูลจริงทุกครั้ง (Next 16 cacheComponents)
+  if (!(await canViewControl())) return null; // ไม่มีสิทธิ์ → ไม่ดึงข้อมูล (layout แสดงข้อความแจ้ง)
   const sp = await searchParams;
   const [{ rows: products, total, page, pages }, suppliers] = await Promise.all([listProducts(sp), supplierOptions()]);
   const fields = productFields(suppliers);

@@ -1,3 +1,4 @@
+import { canViewControl } from "@/lib/control/session";
 import Link from "next/link";
 import { connection } from "next/server";
 import { getOverview, PERIODS, type OverviewPeriods } from "@/lib/control/queries";
@@ -6,7 +7,6 @@ import FilterSelect from "@/components/control/actions/FilterSelect";
 import { ActionMenu, type MenuItem } from "@/components/control/actions/ActionMenu";
 import { Donut, StackBars, IncomeExpense } from "./OverviewCharts";
 
-export const dynamic = "force-dynamic";
 export const metadata = { title: "ภาพรวม" };
 
 
@@ -74,6 +74,7 @@ function DueList({ title, label, total, range, rows, param, value, href }: { tit
 
 export default async function OverviewPage({ searchParams }: { searchParams: Promise<OverviewPeriods> }) {
   await connection(); // อ่านข้อมูลจริงทุกครั้ง (Next 16 cacheComponents)
+  if (!(await canViewControl())) return null; // ไม่มีสิทธิ์ → ไม่ดึงข้อมูล (layout แสดงข้อความแจ้ง)
   const p = await searchParams;
   const d = await getOverview(p);
   return (

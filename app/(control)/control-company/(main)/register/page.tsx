@@ -1,3 +1,4 @@
+import { canViewControl } from "@/lib/control/session";
 import { connection } from "next/server";
 import { listQuotations } from "@/lib/control/queries";
 import { PageHead, Pager, SearchBox, fmt } from "@/components/control/ui";
@@ -5,11 +6,11 @@ import FilterSelect from "@/components/control/actions/FilterSelect";
 import { ActionMenu } from "@/components/control/actions/ActionMenu";
 import { reviseQuotation, deleteQuotation, createJobFromQuotation } from "../quotations/actions";
 
-export const dynamic = "force-dynamic";
 export const metadata = { title: "รายการใบเสนอราคา" };
 
 export default async function RegisterPage({ searchParams }: { searchParams: Promise<{ q?: string; page?: string; year?: string; month?: string; status?: string; sort?: string }> }) {
   await connection(); // อ่านข้อมูลจริงทุกครั้ง (Next 16 cacheComponents)
+  if (!(await canViewControl())) return null; // ไม่มีสิทธิ์ → ไม่ดึงข้อมูล (layout แสดงข้อความแจ้ง)
   const sp = await searchParams;
   const now = new Date();
   // ค่าเริ่มต้น: ปีและเดือนปัจจุบัน (ค้นหาแล้วจะค้นทุกเดือน / ทุกปี)

@@ -1,3 +1,4 @@
+import { canViewControl } from "@/lib/control/session";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { ACCOUNTS, JOURNAL_BOOK } from "../../nav";
@@ -6,7 +7,6 @@ import { fmt } from "@/components/control/ui";
 import { ViewModal } from "@/components/control/actions/ActionMenu";
 import { DI } from "@/components/control/docs/doc-icons";
 
-export const dynamic = "force-dynamic";
 
 const Title = ({ title }: { title: string }) => (
   <>
@@ -19,6 +19,7 @@ const Title = ({ title }: { title: string }) => (
 
 export default async function Page({ params, searchParams }: { params: Promise<{ type: string }>; searchParams: Promise<{ q?: string }> }) {
   await connection(); // อ่านข้อมูลจริงทุกครั้ง (Next 16 cacheComponents)
+  if (!(await canViewControl())) return null; // ไม่มีสิทธิ์ → ไม่ดึงข้อมูล (layout แสดงข้อความแจ้ง)
   const [{ type }, { q }] = await Promise.all([params, searchParams]);
   const title = ACCOUNTS[type as keyof typeof ACCOUNTS];
   if (!title) notFound();

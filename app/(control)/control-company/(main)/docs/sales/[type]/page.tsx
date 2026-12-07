@@ -1,3 +1,4 @@
+import { canViewControl } from "@/lib/control/session";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import DocTable from "@/components/control/docs/DocTable";
@@ -6,12 +7,12 @@ import { documentFields, DOC_STATUS_OPTIONS } from "@/lib/control/forms";
 import { saveDocument, setDocumentStatus, deleteDocument, duplicateDocument, issueReceipt } from "@/lib/control/actions/documents";
 import { SALES, KIND } from "../../nav";
 
-export const dynamic = "force-dynamic";
 
 type SP = { q?: string; page?: string; status?: string; source?: string; from?: string; to?: string };
 
 export default async function Page({ params, searchParams }: { params: Promise<{ type: string }>; searchParams: Promise<SP> }) {
   await connection(); // อ่านข้อมูลจริงทุกครั้ง (Next 16 cacheComponents)
+  if (!(await canViewControl())) return null; // ไม่มีสิทธิ์ → ไม่ดึงข้อมูล (layout แสดงข้อความแจ้ง)
   const [{ type }, sp] = await Promise.all([params, searchParams]);
   const title = SALES[type as keyof typeof SALES];
   if (!title) notFound();

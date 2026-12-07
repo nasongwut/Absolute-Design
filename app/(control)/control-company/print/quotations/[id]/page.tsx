@@ -1,3 +1,4 @@
+import { canViewControl } from "@/lib/control/session";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/control/db";
@@ -8,6 +9,7 @@ import Letterhead from "../../Letterhead";
 
 export default async function PrintQuotation({ params }: { params: Promise<{ id: string }> }) {
   await connection(); // อ่านข้อมูลจริงทุกครั้ง (Next 16 cacheComponents)
+  if (!(await canViewControl())) return null; // ไม่มีสิทธิ์ → ไม่ดึงข้อมูล (layout แสดงข้อความแจ้ง)
   const { id } = await params;
   const q = await prisma.quotation.findUnique({ where: { id }, include: { customer: true, items: { orderBy: { lineNo: "asc" } } } });
   if (!q) notFound();

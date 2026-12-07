@@ -1,3 +1,4 @@
+import { canViewControl } from "@/lib/control/session";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { getServiceReport, thDate, WARRANTY_LABEL } from "@/lib/control/queries";
@@ -6,6 +7,7 @@ import Letterhead from "../../Letterhead";
 
 export default async function PrintService({ params }: { params: Promise<{ id: string }> }) {
   await connection(); // อ่านข้อมูลจริงทุกครั้ง (Next 16 cacheComponents)
+  if (!(await canViewControl())) return null; // ไม่มีสิทธิ์ → ไม่ดึงข้อมูล (layout แสดงข้อความแจ้ง)
   const { id } = await params;
   const r = await getServiceReport(id);
   if (!r) notFound();

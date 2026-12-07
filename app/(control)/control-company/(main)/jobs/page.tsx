@@ -1,3 +1,4 @@
+import { canViewControl } from "@/lib/control/session";
 import { connection } from "next/server";
 import { listJobs, unlinkedDocumentSummary, customerSelectOptions, quotationSelectOptions } from "@/lib/control/queries";
 import { PageHead, SearchBox, fmt } from "@/components/control/ui";
@@ -7,7 +8,6 @@ import { ActionButton, StatusSelect, ViewModal } from "@/components/control/acti
 import { jobFields, JOB_STATUS_OPTIONS } from "@/lib/control/forms";
 import { saveJob, updateJobStatus, deleteJob, closeJob, purgeTrialJobs, autoLinkDocuments } from "@/lib/control/actions/jobs";
 
-export const dynamic = "force-dynamic";
 export const metadata = { title: "งานและ PO" };
 
 const KIND_LABEL: Record<string, string> = {
@@ -17,6 +17,7 @@ const KIND_LABEL: Record<string, string> = {
 
 export default async function JobsPage({ searchParams }: { searchParams: Promise<{ q?: string; view?: string }> }) {
   await connection(); // อ่านข้อมูลจริงทุกครั้ง (Next 16 cacheComponents)
+  if (!(await canViewControl())) return null; // ไม่มีสิทธิ์ → ไม่ดึงข้อมูล (layout แสดงข้อความแจ้ง)
   const { q, view } = await searchParams;
   const [jobs, allJobs, unlinked, customers, quotations] = await Promise.all([
     listJobs({ q, view }), listJobs({ view: "all" }), unlinkedDocumentSummary(), customerSelectOptions(), quotationSelectOptions(),

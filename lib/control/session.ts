@@ -10,6 +10,15 @@ export async function getCurrentUser() {
   return u ? { id: u.id, name: u.name, email: u.email } : null;
 }
 
+/**
+ * ใช้ในทุกหน้า (page.tsx) ก่อนดึงข้อมูล: false → หน้าคืน null
+ * จำเป็นเพราะ Next render layout กับ page พร้อมกัน — การตรวจใน layout อย่างเดียว
+ * ยังส่งข้อมูลของ page ไปกับ response ได้ แม้หน้าจอจะแสดงว่า "ไม่มีสิทธิ์"
+ */
+export async function canViewControl() {
+  return (await getAdminWith("control", "view")) !== null;
+}
+
 /** ใช้ใน server action: ไม่ได้ login หรือไม่มีสิทธิ์ → throw (action ไม่ทำงาน) */
 export async function requireControl(action: Action = "edit") {
   const u = await getAdminWith("control", action);
