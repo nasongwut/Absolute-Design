@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { adminFont as plex } from "@/components/admin/font";
+import MicrosoftSettings from "@/components/admin/MicrosoftSettings";
 import {
   DAYS,
   defaultHours,
@@ -327,7 +328,7 @@ export default function CompanySettingsPage() {
       <form
         onSubmit={onSubmit}
         noValidate
-        className="mx-auto max-w-4xl px-5 pb-28 pt-10 md:px-8"
+        className="mx-auto max-w-4xl px-5 pt-10 md:px-8"
       >
         <header className="mb-8">
           <h1 className="text-3xl font-semibold">ตั้งค่าบริษัท</h1>
@@ -797,6 +798,16 @@ export default function CompanySettingsPage() {
           </div>
         </div>
       </form>
+
+      {/* แยกจากฟอร์มข้อมูลบริษัท: มีปุ่มบันทึกและทดสอบของตัวเอง */}
+      <div className="mx-auto max-w-4xl px-5 pb-28 md:px-8">
+        <Section
+          title="เชื่อมต่อ Microsoft SharePoint"
+          desc="ให้ระบบเข้าถึงคลังเอกสารบน SharePoint ของบริษัทผ่าน Microsoft Graph ค่าทั้งหมดเก็บในฐานข้อมูล (client secret เข้ารหัส) ไม่ต้องแก้ไฟล์ .env"
+        >
+          <MicrosoftSettings />
+        </Section>
+      </div>
     </main>
   );
 }

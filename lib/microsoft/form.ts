@@ -1,0 +1,60 @@
+import { normalizeFolder, normalizeSiteUrl } from "@/lib/microsoft/sharepoint";
+
+// ตรวจข้อมูลที่ส่งมาจากหน้าตั้งค่า (ใช้ทั้งบันทึกและทดสอบ)
+
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DOMAIN = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
+
+export type MicrosoftForm = {
+  enabled: boolean;
+  tenantId: string;
+  clientId: string;
+  clientSecret: string; // "" = ใช้ค่าเดิม
+  clearSecret: boolean;
+  secretExpiresAt: Date | null;
+  siteUrl: string;
+  driveId: string;
+  folderPath: string;
+};
+
+export function parseMicrosoftForm(body: unknown): { form?: MicrosoftForm; error?: string } {
+  if (!body || typeof body !== "object") return { error: "ข้อมูลไม่ถูกต้อง" };
+  const b = body as Record<string, unknown>;
+  const str = (k: string) => (typeof b[k] === "string" ? (b[k] as string).trim() : "");
+
+  const tenantId = str("tenantId");
+  if (tenantId && !GUID.test(tenantId) && !DOMAIN.test(tenantId))
+    return { error: "Tenant ID ต้องเป็นรหัสแบบ GUID หรือโดเมน เช่น contoso.onmicrosoft.com" };
+  const clientId = str("clientId");
+  if (clientId && !GUID.test(clientId)) return { error: "Client ID ต้องเป็นรหัสแบบ GUID (xxxxxxxx-xxxx-...)" };
+  const clientSecret = str("clientSecret");
+  if (clientSecret.length > 512) return { error: "Client secret ยาวเกินไป" };
+
+  const rawSite = str("siteUrl");
+  const siteUrl = rawSite ? normalizeSiteUrl(rawSite) : "";
+  if (rawSite && !siteUrl) return { error: "URL ของไซต์ต้องเป็น https://<ชื่อ>.sharepoint.com/sites/<ชื่อไซต์>" };
+
+  const folderPath = normalizeFolder(str("folderPath"));
+  if (folderPath === null) return { error: "ชื่อโฟลเดอร์ไม่ถูกต้อง (ห้ามมี : * ? \" < > | # % หรือ ..)" };
+
+  const exp = str("secretExpiresAt");
+  let secretExpiresAt: Date | null = null;
+  if (exp) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(exp) || Number.isNaN(Date.parse(exp))) return { error: "วันหมดอายุไม่ถูกต้อง" };
+    secretExpiresAt = new Date(`${exp}T00:00:00Z`);
+  }
+
+  return {
+    form: {
+      enabled: b.enabled === true,
+      tenantId,
+      clientId,
+      clientSecret,
+      clearSecret: b.clearSecret === true,
+      secretExpiresAt,
+      siteUrl,
+      driveId: str("driveId").slice(0, 200),
+      folderPath,
+    },
+  };
+}

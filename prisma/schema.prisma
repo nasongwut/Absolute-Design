@@ -460,3 +460,28 @@ model EnquiryFile {
   @@index([enquiryId])
   @@map("enquiry_files")
 }
+
+// การเชื่อมต่อ Microsoft 365 (SharePoint) ผ่าน Microsoft Graph — มีแถวเดียว (id = 1)
+// ตั้งค่าจากหลังบ้าน (ตั้งค่าบริษัท) ไม่ใช้ .env · client secret เก็บแบบเข้ารหัส (lib/secret-box.ts)
+model MicrosoftIntegration {
+  id               Int       @id @default(1)
+  enabled          Boolean   @default(false)
+  tenantId         String    @default("") // Directory (tenant) ID หรือโดเมน เช่น contoso.onmicrosoft.com
+  clientId         String    @default("") // Application (client) ID
+  clientSecretEnc  String    @default("") // เข้ารหัสแล้ว ห้ามส่งกลับไปหน้าเว็บ
+  clientSecretHint String    @default("") // 4 ตัวท้ายของ secret ไว้บอกว่าใช้ตัวไหนอยู่
+  secretExpiresAt  DateTime? // วันหมดอายุของ secret (ใช้เตือนล่วงหน้า)
+  siteUrl          String    @default("") // https://<tenant>.sharepoint.com/sites/<site>
+  siteId           String    @default("")
+  siteName         String    @default("")
+  driveId          String    @default("") // คลังเอกสาร (document library)
+  driveName        String    @default("")
+  folderPath       String    @default("") // โฟลเดอร์หลักในคลังเอกสาร ("" = ราก)
+  lastTestAt       DateTime?
+  lastTestOk       Boolean?
+  lastTestMessage  String    @default("")
+  updatedBy        String    @default("")
+  updatedAt        DateTime  @updatedAt
+
+  @@map("microsoft_integration")
+}

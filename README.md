@@ -251,6 +251,11 @@ public/site/            รูปและโลโก้จากต้นแ�
 | | | · คู่มือภาษาไทย `script/README.md` |
 | 18:57 | | **สคริปต์ติดตั้งเครื่องมือสำหรับนักพัฒนา** `scripts/install_dev.sh` (macOS) และ `scripts/install_dev.ps1` (Windows): Git, Node.js 24, PostgreSQL 18, ฐานข้อมูล `absolute_dev`, `.env.dev`, `npm ci`, migrate + seed · เพิ่ม `.nvmrc`, `.gitattributes` · อัปเดต Timeline |
 | 18:58 | | ย้ายโฟลเดอร์ `script/` → `scripts/` (รวมกับ `scripts/build-help.ts`) และแก้ path ในสคริปต์ คู่มือ และ `.gitignore` |
+| 18:59 | `751e4fa` | สคริปต์ติดตั้ง dev ตรวจเวอร์ชัน Node ที่ Prisma 7 รองรับ (20.19+, 22.12+, 24+) |
+| 19:01 | `b1c656b` | สคริปต์ติดตั้ง dev ไม่ migrate / seed ฐานข้อมูลที่อยู่นอกเครื่อง (เช่น Neon) |
+| 19:05 | `bee9b98` | อนุญาต install scripts ของ prisma, esbuild, fsevents (`allowScripts` ใน `package.json` รองรับ npm 12) |
+| 19:10 | `2a464c5` | ย้ายเมนู **ข้อความติดต่อ** ขึ้นไปอยู่ใต้ **ภาพรวม** |
+| 19:16 | | **เชื่อมต่อ Microsoft SharePoint** ที่ ตั้งค่าบริษัท: ตั้งค่าในหลังบ้าน เก็บในฐานข้อมูล (ไม่ใช้ .env) · client secret เข้ารหัส AES-256-GCM · ปุ่มทดสอบการเชื่อมต่อ เลือกคลังเอกสาร/โฟลเดอร์ · ตรวจการเชื่อมต่อก่อนเปิดใช้งาน · เตือน secret ใกล้หมดอายุ |
 
 ### Migration ฐานข้อมูลตามลำดับ
 
@@ -262,6 +267,7 @@ public/site/            รูปและโลโก้จากต้นแ�
 | `20261130050000_enquiry_workflow` | ขั้นตอนงานของข้อความติดต่อ ประวัติ (`enquiry_events`) และบันทึกภายใน |
 | `20261130060000_product_website` | ข้อมูลสินค้าสำหรับหน้าเว็บ (แบรนด์ สภาพ สถานะ ประกัน รูปเพิ่มเติม ลำดับ) |
 | `20261130070000_slugs` | slug ของสินค้า บริการ และกลุ่มทั้ง 3 แบบ (สร้างให้ข้อมูลเดิมอัตโนมัติ) |
+| `20261207120000_microsoft_integration` | การเชื่อมต่อ Microsoft 365 / SharePoint (`microsoft_integration`, แถวเดียว) |
 
 ## คู่มือการใช้งาน (สำหรับผู้ดูแล)
 

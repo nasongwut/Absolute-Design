@@ -442,6 +442,20 @@ export const HELP_TOPICS: HelpTopic[] = [
         ],
       },
       { type: "note", text: "แก้แล้วกด **บันทึกข้อมูล** หน้าเว็บอัปเดตทันที" },
+      {
+        type: "steps",
+        title: "เชื่อมต่อ Microsoft SharePoint",
+        items: [
+          "สร้างแอปใน **Microsoft Entra** (App registrations) ให้สิทธิ์ Microsoft Graph แบบ Application **Sites.Selected** หรือ **Sites.ReadWrite.All** แล้วกด **Grant admin consent**",
+          "สร้าง **Client secret** แล้วคัดลอกค่าในช่อง **Value**",
+          "ที่ส่วน **เชื่อมต่อ Microsoft SharePoint** กรอก Tenant ID, Client ID, Client secret และ URL ของไซต์",
+          "กด **ทดสอบการเชื่อมต่อ** เลือกคลังเอกสาร ติ๊ก **เปิดใช้งาน** แล้วกด **บันทึกการเชื่อมต่อ** (ระบบตรวจการเชื่อมต่ออีกครั้งก่อนบันทึก)",
+        ],
+      },
+      {
+        type: "note",
+        text: "ค่าทั้งหมดเก็บในฐานข้อมูล ไม่ต้องแก้ไฟล์ .env · Client secret เก็บแบบเข้ารหัสและไม่แสดงกลับบนหน้าจอ · ใส่วันหมดอายุของ secret ไว้เพื่อให้ระบบเตือนก่อนหมดอายุ",
+      },
     ],
   },
   {
