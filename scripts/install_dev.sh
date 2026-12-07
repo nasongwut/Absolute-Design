@@ -3,15 +3,15 @@
 #  install_dev.sh — install every tool needed to develop this project
 #
 #  macOS (Apple Silicon / Intel):
-#     bash script/install_dev.sh                 tools + local database + project setup
-#     bash script/install_dev.sh --with-apps     also VS Code and pgAdmin 4
-#     bash script/install_dev.sh --skip-db       do not install/configure PostgreSQL
-#     bash script/install_dev.sh --skip-project  tools only (no .env.dev / npm ci / migrate / seed)
-#     bash script/install_dev.sh -y              do not ask before installing
+#     bash scripts/install_dev.sh                 tools + local database + project setup
+#     bash scripts/install_dev.sh --with-apps     also VS Code and pgAdmin 4
+#     bash scripts/install_dev.sh --skip-db       do not install/configure PostgreSQL
+#     bash scripts/install_dev.sh --skip-project  tools only (no .env.dev / npm ci / migrate / seed)
+#     bash scripts/install_dev.sh -y              do not ask before installing
 #
 #  Windows: run from Git Bash (this script hands over to install_dev.ps1),
 #  or from PowerShell directly:
-#     powershell -ExecutionPolicy Bypass -File script\install_dev.ps1
+#     powershell -ExecutionPolicy Bypass -File scripts\install_dev.ps1
 #
 #  What it installs / does
 #    1) Xcode Command Line Tools, Homebrew

@@ -25,12 +25,12 @@
 สร้าง `.env.dev`, `npm ci`, migrate และ seed ให้ในคำสั่งเดียว (รันซ้ำได้)
 
 ```bash
-bash script/install_dev.sh                                        # macOS (หรือ Git Bash บน Windows)
-powershell -ExecutionPolicy Bypass -File script\install_dev.ps1   # Windows PowerShell
+bash scripts/install_dev.sh                                        # macOS (หรือ Git Bash บน Windows)
+powershell -ExecutionPolicy Bypass -File scripts\install_dev.ps1   # Windows PowerShell
 ```
 
 เพิ่ม `--with-apps` / `-WithApps` เพื่อติดตั้ง VS Code และ pgAdmin 4 ด้วย ถ้าใช้สคริปต์นี้แล้วข้ามไปขั้นที่ 5 ได้เลย
-รายละเอียดอยู่ใน `script/README.md`
+รายละเอียดอยู่ใน `scripts/README.md`
 
 ### 2. ติดตั้ง dependencies
 
@@ -249,7 +249,8 @@ public/site/            รูปและโลโก้จากต้นแ�
 | | | · `Install_server.sh` ตั้งค่า Ubuntu server ใหม่: สร้าง user + SSH key, ล็อก SSH (ห้าม root/password), ติดตั้ง Nginx, PostgreSQL 18, pgAdmin, Node.js 24, PM2, Certbot, UFW, Fail2ban |
 | | | · `first_deploy.sh` / `deploy.sh` deploy แบบ blue/green (3000 ↔ 3001) ผ่าน nginx: backup ทุก database → migrate → build บนเครื่องผ่าน SSH tunnel → สลับแบบเว็บไม่ล่ม → rollback + restore DB อัตโนมัติถ้าล้ม |
 | | | · คู่มือภาษาไทย `script/README.md` |
-| 18:57 | | **สคริปต์ติดตั้งเครื่องมือสำหรับนักพัฒนา** `script/install_dev.sh` (macOS) และ `script/install_dev.ps1` (Windows): Git, Node.js 24, PostgreSQL 18, ฐานข้อมูล `absolute_dev`, `.env.dev`, `npm ci`, migrate + seed · เพิ่ม `.nvmrc`, `.gitattributes` · อัปเดต Timeline |
+| 18:57 | | **สคริปต์ติดตั้งเครื่องมือสำหรับนักพัฒนา** `scripts/install_dev.sh` (macOS) และ `scripts/install_dev.ps1` (Windows): Git, Node.js 24, PostgreSQL 18, ฐานข้อมูล `absolute_dev`, `.env.dev`, `npm ci`, migrate + seed · เพิ่ม `.nvmrc`, `.gitattributes` · อัปเดต Timeline |
+| 18:58 | | ย้ายโฟลเดอร์ `script/` → `scripts/` (รวมกับ `scripts/build-help.ts`) และแก้ path ในสคริปต์ คู่มือ และ `.gitignore` |
 
 ### Migration ฐานข้อมูลตามลำดับ
 

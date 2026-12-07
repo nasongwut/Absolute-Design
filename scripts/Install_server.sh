@@ -3,8 +3,8 @@
 #  Install_server.sh — prepare a fresh Ubuntu server to run this Next.js app
 #
 #  Run from your local machine (macOS / Linux), at the project root:
-#     bash script/Install_server.sh               full setup
-#     bash script/Install_server.sh --stack-only  re-install the software stack only
+#     bash scripts/Install_server.sh               full setup
+#     bash scripts/Install_server.sh --stack-only  re-install the software stack only
 #
 #  Steps
 #    1) Ask for server IP, initial login (root), new user, GitHub email, etc.
@@ -17,7 +17,7 @@
 #         - only the new user may log in
 #    5) Install Nginx, PostgreSQL, pgAdmin 4, Node.js, PM2, Certbot,
 #       UFW, Fail2ban, swap, unattended-upgrades
-#    6) Save every value + how-to as Markdown in script/servers/<ip>-<time>/
+#    6) Save every value + how-to as Markdown in scripts/servers/<ip>-<time>/
 #       (this folder is git-ignored — it contains passwords, never commit it)
 #
 #  Supported servers: Ubuntu 22.04 / 24.04 / 26.04 (apt-based)
@@ -123,7 +123,7 @@ PKG_NAME="${PKG_NAME##*/}"
 DEF_APP_NAME="$(printf '%s' "${PKG_NAME:-$(basename "$PROJECT_DIR")}" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9_-' '-' | sed 's/--*/-/g; s/^-//; s/-$//')"
 DEF_APP_NAME="${DEF_APP_NAME:-webapp}"
 
-# Keep script/servers/ out of git (it holds passwords and keys)
+# Keep scripts/servers/ out of git (it holds passwords and keys)
 if git -C "$PROJECT_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   REL_SCRIPT="${SCRIPT_DIR#"$PROJECT_DIR"/}"
   if ! git -C "$PROJECT_DIR" check-ignore -q "$REL_SCRIPT/servers/x" 2>/dev/null; then

@@ -2,13 +2,13 @@
 #  install_dev.ps1 - install every tool needed to develop this project (Windows 10/11)
 #
 #  Run from the project root in PowerShell (it asks for Administrator rights):
-#     powershell -ExecutionPolicy Bypass -File script\install_dev.ps1
+#     powershell -ExecutionPolicy Bypass -File scripts\install_dev.ps1
 #     ... -WithApps      also VS Code and pgAdmin 4
 #     ... -WithWsl       also WSL + Ubuntu (needed to run the server/deploy .sh scripts)
 #     ... -SkipDb        do not install/configure PostgreSQL
 #     ... -SkipProject   tools only (no .env.dev / npm ci / migrate / seed)
 #     ... -Yes           do not ask before installing
-#  From Git Bash you can also run:  bash script/install_dev.sh
+#  From Git Bash you can also run:  bash scripts/install_dev.sh
 #
 #  What it installs / does (via winget)
 #    1) Git (includes Git Bash and OpenSSH)

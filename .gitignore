@@ -43,5 +43,5 @@ next-env.d.ts
 # prisma client (สร้างด้วย npx prisma generate)
 /generated
 
-# server credentials created by script/Install_server.sh — never commit
-/script/servers/
+# server credentials created by scripts/Install_server.sh — never commit
+/scripts/servers/

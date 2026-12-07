@@ -3,10 +3,10 @@
 #  first_deploy.sh — zero-downtime deploy of this Next.js app to the server
 #
 #  Run from your local machine (any folder inside the project):
-#     bash script/first_deploy.sh              deploy (first time and every time after)
-#     bash script/first_deploy.sh --status     show status on the server
-#     bash script/first_deploy.sh --rollback   go back to the previous release (no downtime)
-#     bash script/first_deploy.sh --conf <path/server.conf>   choose a server explicitly
+#     bash scripts/first_deploy.sh              deploy (first time and every time after)
+#     bash scripts/first_deploy.sh --status     show status on the server
+#     bash scripts/first_deploy.sh --rollback   go back to the previous release (no downtime)
+#     bash scripts/first_deploy.sh --conf <path/server.conf>   choose a server explicitly
 #
 #  Deploy order
 #    1) Check local machine + connect with the SSH key (values from Install_server.sh)
