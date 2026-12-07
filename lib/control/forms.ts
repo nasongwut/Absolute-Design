@@ -1,0 +1,106 @@
+// นิยามช่องกรอกของแต่ละฟอร์ม (ใช้กับ FormModal)
+import type { Field } from "@/components/control/actions/FormModal";
+
+// ลำดับและชื่อช่องตามฟอร์มต้นฉบับ (2 คอลัมน์)
+export const customerFields: Field[] = [
+  { name: "code", label: "Customer ID" },
+  { name: "name", label: "ชื่อลูกค้า", required: true },
+  { name: "creditDays", label: "Credit Term (วัน)", type: "number" },
+  { name: "billingCycle", label: "รอบวางบิล", type: "dayrange" },
+  { name: "chequeCycle", label: "รอบรับเช็ค/โอน", type: "dayrange" },
+  { name: "whtRate", label: "WHT", type: "select", options: [{ value: "1", label: "1%" }, { value: "2", label: "2%" }, { value: "3", label: "3%" }, { value: "5", label: "5%" }] },
+  { name: "contactName", label: "ผู้ติดต่อ" },
+  { name: "email", label: "อีเมล", type: "email" },
+  { name: "note", label: "หมายเหตุ" },
+  { name: "taxId", label: "TAX ID" },
+  { name: "address", label: "ที่อยู่" },
+  { name: "phone", label: "โทรศัพท์" },
+  { name: "postalCode", label: "รหัสไปรษณีย์" },
+  { name: "branch", label: "สำนักงาน / สาขา" },
+  { name: "logoUrl", label: "โลโก้ลูกค้า / Customer logo", type: "image" },
+  { name: "pinned", label: "ปักหมุดลูกค้าที่ใช้บ่อย", type: "checkbox" },
+];
+
+export const productFields = (suppliers: { value: string; label: string }[]): Field[] => [
+  { name: "partNo", label: "Part No.", required: true },
+  { name: "condition", label: "สภาพ", type: "select", options: ["New", "Used", "Refurbished"].map((v) => ({ value: v, label: v })) },
+  { name: "supplierId", label: "Supplier", type: "select", options: suppliers },
+  { name: "description", label: "รายละเอียดสินค้า", type: "textarea", required: true },
+  { name: "stockQty", label: "คงเหลือยืนยัน", type: "number", hint: "ว่าง = ไม่มีรายการสต็อก" },
+  { name: "reservedQty", label: "จองแล้ว", type: "number" },
+  { name: "stockNote", label: "หมายเหตุสต็อก", placeholder: "เช่น รอยืนยันจำนวน" },
+  { name: "refCost", label: "ราคาซื้ออ้างอิง (THB)", type: "number" },
+  { name: "refCostNote", label: "หมายเหตุราคาซื้อ", placeholder: "เช่น หลายราคา" },
+  { name: "lastQuotedPrice", label: "ราคาเสนอล่าสุด / หน่วย", type: "number" },
+];
+
+export const JOB_STATUS_OPTIONS = [
+  { value: "WAITING_PO", label: "รอ PO" },
+  { value: "PO_RECEIVED", label: "ได้รับ PO แล้ว" },
+  { value: "IN_PROGRESS", label: "กำลังดำเนินการ" },
+  { value: "DELIVERED", label: "ส่งมอบแล้ว" },
+  { value: "CUSTOMER_SIGNED", label: "ลูกค้าเซ็นรับแล้ว" },
+  { value: "CLOSED", label: "ปิดงาน" },
+];
+
+export const jobFields = (customers: { value: string; label: string }[], quotations: { value: string; label: string }[]): Field[] => [
+  { name: "title", label: "ชื่องาน", required: true, span: 3 },
+  { name: "customerId", label: "ลูกค้า", type: "select", options: customers, required: true, span: 2 },
+  { name: "status", label: "สถานะ", type: "select", options: JOB_STATUS_OPTIONS, required: true },
+  { name: "quotationId", label: "ใบเสนอราคา", type: "select", options: quotations },
+  { name: "poNumber", label: "เลข PO" },
+  { name: "poDate", label: "วันที่ PO", type: "date" },
+  { name: "amount", label: "มูลค่างาน (ก่อน VAT)", type: "number" },
+  { name: "shipDate", label: "วันจัดส่ง", type: "date" },
+  { name: "deliveredAt", label: "วันส่งมอบ", type: "date" },
+];
+
+export const WARRANTY_OPTIONS = [
+  { value: "UNKNOWN", label: "ยังไม่ระบุประกัน" },
+  { value: "IN_WARRANTY", label: "อยู่ในประกัน" },
+  { value: "EXPIRED", label: "หมดประกัน" },
+];
+
+export const serviceFields = (customers: { value: string; label: string }[], quotations: { value: string; label: string }[]): Field[] => [
+  { name: "number", label: "เลข Report", placeholder: "ว่าง = สร้างอัตโนมัติ" },
+  { name: "date", label: "วันที่", type: "date", required: true },
+  { name: "quotationId", label: "ใบเสนอราคา", type: "select", options: quotations },
+  { name: "customerId", label: "ลูกค้า", type: "select", options: customers, required: true, span: 3 },
+  { name: "jobTitle", label: "งาน / เครื่องจักร / อะไหล่", required: true, span: 3 },
+  { name: "partNo", label: "Part No." },
+  { name: "serialNo", label: "Serial No. (Part)" },
+  { name: "warranty", label: "ประกัน", type: "select", options: WARRANTY_OPTIONS, required: true },
+  { name: "problem", label: "ปัญหา", type: "textarea" },
+  { name: "warrantyUntil", label: "ประกันถึงวันที่", type: "date" },
+];
+
+export const DOC_STATUS_OPTIONS: Record<string, { value: string; label: string }[]> = {
+  sales: [
+    { value: "PENDING", label: "รอดำเนินการ" }, { value: "APPROVED", label: "อนุมัติแล้ว" }, { value: "RECEIPT_ISSUED", label: "เปิดใบเสร็จแล้ว" },
+    { value: "PAID", label: "ชำระเงินแล้ว" }, { value: "CANCELLED", label: "ยกเลิก" },
+  ],
+  buy: [
+    { value: "AWAITING_APPROVAL", label: "รออนุมัติ" }, { value: "APPROVED", label: "ดำเนินการแล้ว" }, { value: "RECEIVED", label: "รับสินค้าแล้ว" },
+    { value: "CANCELLED", label: "ยกเลิก" },
+  ],
+  expenses: [
+    { value: "PENDING", label: "รอดำเนินการ" }, { value: "PAID", label: "ชำระเงินแล้ว" }, { value: "ISSUED", label: "ออกแล้ว" }, { value: "CANCELLED", label: "ยกเลิก" },
+  ],
+};
+
+export const EXPENSE_CATEGORIES = ["ค่าจ้าง/บริการ", "ซื้อสินค้าไว้ขาย", "ซื้อของ/วัสดุไว้ให้บริการ", "ภาษีและทะเบียน", "ค่าใช้จ่ายทั่วไป", "ค่าเดินทางและที่พัก", "ค่าน้ำมัน/แก๊ส/รถยนต์"];
+
+export const documentFields = (section: "sales" | "buy" | "expenses", kind: string, parties: { value: string; label: string }[], jobs: { value: string; label: string }[]): Field[] => [
+  { name: "number", label: "เลขที่เอกสาร", placeholder: "ว่าง = สร้างอัตโนมัติ" },
+  { name: "date", label: "วันที่", type: "date", required: true },
+  kind === "EXPENSE"
+    ? { name: "category", label: "หมวดหมู่", type: "select", options: EXPENSE_CATEGORIES.map((c) => ({ value: c, label: c })), required: true }
+    : { name: "dueDate", label: "ครบกำหนด", type: "date" },
+  { name: "partyId", label: section === "sales" ? "ลูกค้า" : "ผู้จำหน่าย / ผู้รับเงิน", type: "select", options: parties, required: true, span: 2 },
+  { name: "status", label: "สถานะ", type: "select", options: DOC_STATUS_OPTIONS[section], required: true },
+  { name: "subtotal", label: "ยอดก่อน VAT (THB)", type: "number", required: true },
+  { name: "vatRate", label: "VAT", type: "select", options: [{ value: "7", label: "VAT 7%" }, { value: "0", label: "ไม่มี VAT" }], required: true },
+  { name: "jobId", label: "งาน / PO", type: "select", options: jobs },
+  { name: "refs", label: "เอกสารอ้างอิง", span: 3, placeholder: "เช่น INV2026110004 / RE2026110006" },
+  { name: "description", label: "รายการ / หมายเหตุ", type: "textarea" },
+];
