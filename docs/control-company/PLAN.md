@@ -27,7 +27,7 @@ API: `/api/control-company/export/[name]` (CSV) · `/api/control-company/files` 
 
 ## เฟส
 - [x] **1 ฐานข้อมูล + โครง**: Prisma models `Cc*` + migration `20261207140000_control_company` · `lib/control/db.ts` · สิทธิ์ `control` · proxy ให้ `/control-company` ต้องล็อกอิน · root layout + CSS + เมนู + หน้า overview ชั่วคราว · ลิงก์จากเมนูหลังบ้าน
-- [ ] **2 lib + components**: `lib/control/{queries,forms,util}.ts` · `lib/control/actions/*` · `components/control/*` (ui, icons, actions/*, docs/*)
+- [x] **2 lib + components**: `lib/control/{queries,forms,util}.ts` · `lib/control/actions/*` · `components/control/*` (ui, icons, actions/*, docs/*)
 - [ ] **3 หน้าหลัก**: overview (กราฟ CSS) · customers · quotations (+actions) · services · jobs · inventory · register
 - [ ] **4 เอกสาร**: docs/sales · buy · expenses · accounts ([type] + nav)
 - [ ] **5 พิมพ์ + API + ไฟล์**: print/quotations · print/services · export CSV · files (SharePoint จาก DB) · โลโก้ลูกค้า · seed
@@ -44,3 +44,4 @@ API: `/api/control-company/export/[name]` (CSV) · `/api/control-company/files` 
 ## บันทึกความคืบหน้า
 - 08/12 00:11 · เฟส 1 · `27ff538` · ตาราง cc_* 13 ตาราง + enum 8 (ทดสอบบน Postgres แล้ว) · lib/control/db.ts · session/สิทธิ์ `control` · proxy · layout + CSS + header + rail + logout · overview ชั่วคราว · เมนู "ระบบควบคุมบริษัท" ในหลังบ้าน · port.py
   - ค้าง: ปุ่ม "ดาวน์โหลดไฟล์สำรอง" ใน header ชี้ไป `/api/control-company/export/all` (สร้างในเฟส 5)
+- 08/12 00:13 · เฟส 2 · `24b5af1` · queries / forms / actions ทั้งหมด (ทุก action ตรวจสิทธิ์) · lib/control/graph.ts ใช้ SharePoint จากฐานข้อมูล (ไม่เชื่อมต่อ → เก็บไฟล์ในตาราง media) · components ทั้งหมด · typecheck + eslint ผ่าน
