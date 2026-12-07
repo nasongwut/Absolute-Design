@@ -1,0 +1,67 @@
+import { connection } from "next/server";
+import { listQuotations } from "@/lib/control/queries";
+import { PageHead, Pager, SearchBox, fmt } from "@/components/control/ui";
+import FilterSelect from "@/components/control/actions/FilterSelect";
+import { ActionMenu } from "@/components/control/actions/ActionMenu";
+import { reviseQuotation, deleteQuotation, createJobFromQuotation } from "../quotations/actions";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "รายการใบเสนอราคา" };
+
+export default async function RegisterPage({ searchParams }: { searchParams: Promise<{ q?: string; page?: string; year?: string; month?: string; status?: string; sort?: string }> }) {
+  await connection(); // อ่านข้อมูลจริงทุกครั้ง (Next 16 cacheComponents)
+  const sp = await searchParams;
+  const now = new Date();
+  // ค่าเริ่มต้น: ปีและเดือนปัจจุบัน (ค้นหาแล้วจะค้นทุกเดือน / ทุกปี)
+  const year = sp.year ?? (sp.q ? "" : String(now.getFullYear() + 543));
+  const month = sp.month ?? (sp.q ? "" : String(now.getMonth() + 1));
+  const { rows, total, page, pages } = await listQuotations({ ...sp, year, month });
+  const by = now.getFullYear() + 543;
+  return (
+    <>
+      <PageHead title="รายการใบเสนอราคา" year={false} />
+      <div className="panel">
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- ดาวน์โหลดไฟล์จาก API ไม่ใช่หน้าเว็บ */}
+        <div className="toolbar end"><a className="btn primary" style={{ height: 46 }} href="/api/control-company/export/quotations">สำรองใบเสนอราคาทั้งหมด</a></div>
+        <div className="toolbar" style={{ marginTop: 16 }}>
+          <SearchBox q={sp.q} style={{ flex: 1.15 }} placeholder="ค้นหาเลข QT ลูกค้า หรือรายละเอียดงาน ทุกเดือน / ทุกปี" />
+          <FilterSelect param="year" centered width={170} value={year} options={[{ value: "", label: "ทุกปี" }, ...[0, 1, 2].map((i) => ({ value: String(by - i), label: `${by - i} / ${by - i - 543}` }))]} />
+          <FilterSelect param="month" centered width={170} value={month} options={[{ value: "", label: "ทุกเดือน" }, ...Array.from({ length: 12 }, (_, i) => ({ value: String(i + 1), label: i + 1 === now.getMonth() + 1 ? "เดือนปัจจุบัน" : `เดือน ${i + 1}` }))]} />
+          <FilterSelect param="status" centered width={170} options={[{ value: "", label: "ทั้งหมด" }, { value: "nojob", label: "ยังไม่มีงาน / PO" }, { value: "job", label: "มีงาน / PO แล้ว" }]} />
+          <FilterSelect param="sort" width={234} options={[{ value: "", label: "เลขใบเสนอราคา มาก → น้อย" }, { value: "asc", label: "เลขใบเสนอราคา น้อย → มาก" }, { value: "date", label: "วันที่ ใหม่ → เก่า" }]} />
+        </div>
+        <div style={{ height: 18, background: "#e8f2f1", borderRadius: 6, margin: "0 0 12px" }} />
+        <div className="table-wrap" style={{ overflow: "visible" }}>
+          <table className="tbl teal">
+            <thead>
+              <tr><th style={{ width: 300 }}>เลขใบเสนอราคา</th><th>วันที่</th><th>ลูกค้า</th><th>ก่อน VAT</th><th>รวม VAT</th><th>หัก ณ ที่จ่าย 3%</th><th>ยอดรับสุทธิ</th><th>คำสั่ง</th></tr>
+            </thead>
+            <tbody>
+              {rows.length === 0 && <tr><td colSpan={8} className="empty">ไม่พบใบเสนอราคา</td></tr>}
+              {rows.map((q) => (
+                <tr key={q.id}>
+                  <td>
+                    <a className="link" href={`/control-company/quotations?id=${q.id}`}>{q.number}</a>
+                    <span className="sub" style={{ maxWidth: 270, margin: "8px auto 0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{q.firstLine}</span>
+                  </td>
+                  <td>{q.date}</td><td>{q.customer}</td>
+                  <td className="num">{fmt(q.beforeVat)}</td><td className="num">{fmt(q.total)}</td><td className="num">{fmt(q.wht)}</td><td className="num">{fmt(q.net)}</td>
+                  <td>
+                    <ActionMenu items={[
+                      { label: "เปิด / แก้ไข", href: `/control-company/quotations?id=${q.id}` },
+                      { label: "พิมพ์ / PDF", href: `/control-company/print/quotations/${q.id}`, newTab: true },
+                      { label: "ทำ Revise ใหม่", run: reviseQuotation.bind(null, q.id), confirm: `สร้าง Revise ใหม่จาก ${q.number}?` },
+                      ...(q.hasJob ? [] : [{ label: "สร้างงาน / PO", run: createJobFromQuotation.bind(null, q.id), confirm: `สร้างงานจาก ${q.number}?` }]),
+                      { label: "ลบ", run: deleteQuotation.bind(null, q.id), confirm: `ลบใบเสนอราคา ${q.number}? ลบแล้วกู้คืนไม่ได้`, danger: true },
+                    ]} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <Pager total={total} page={page} pages={pages} query={{ ...sp, year, month }} label={<>รายการ<br />ต่อหน้า</>} />
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,133 @@
+"use server";
+import { requireControl } from "@/lib/control/session";
+import { revalidatePath } from "next/cache";
+import { prisma } from "@/lib/control/db";
+import { getCurrentUser } from "@/lib/control/session";
+import { nextQuotationSeq } from "@/lib/control/queries";
+
+export type QuotationInput = {
+  id?: string | null; // มี = แก้ไขใบเดิม
+  date: string; // yyyy-mm-dd
+  yearBE: number;
+  month: number;
+  seq?: number | null; // ว่าง = เลขถัดไปอัตโนมัติ
+  revise: number;
+  customerId: string | null;
+  validity: string | null;
+  paymentTerm: string | null;
+  discountType: "AMOUNT" | "PERCENT";
+  discountValue: number;
+  whtRate: number;
+  items: { detail: string; workType: string | null; qty: number; unit: string | null; unitPrice: number; unitCost: number | null }[];
+};
+
+export type SaveResult = { ok: true; id: string; number: string } | { ok: false; error: string };
+type R = { ok: true; message?: string; redirect?: string } | { ok: false; error: string };
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+const qtNumber = (yearBE: number, month: number, seq: number, revise: number) =>
+  `QT${String(yearBE).slice(2)}${String(month).padStart(2, "0")} - ${String(seq).padStart(3, "0")}${revise ? ` - R${String(revise).padStart(2, "0")}` : ""}`;
+
+export async function saveQuotation(input: QuotationInput): Promise<SaveResult> {
+  await requireControl("edit");
+  const items = input.items.filter((i) => i.detail.trim() || i.qty || i.unitPrice);
+  if (!input.customerId) return { ok: false, error: "กรุณาเลือกลูกค้า" };
+  if (items.length === 0) return { ok: false, error: "กรุณากรอกรายละเอียดงานอย่างน้อย 1 รายการ" };
+  if (items.some((i) => !i.detail.trim())) return { ok: false, error: "กรุณากรอกรายละเอียดของทุกรายการ" };
+  if (items.some((i) => !(i.qty > 0))) return { ok: false, error: "จำนวนต้องมากกว่า 0 ทุกรายการ" };
+  if (items.some((i) => i.unitPrice < 0 || (i.unitCost ?? 0) < 0)) return { ok: false, error: "ราคาและต้นทุนต้องไม่ติดลบ" };
+  if (!(input.month >= 1 && input.month <= 12)) return { ok: false, error: "เดือน QT ไม่ถูกต้อง" };
+  if (!(input.yearBE >= 2500 && input.yearBE <= 2700)) return { ok: false, error: "ปี QT ต้องเป็น พ.ศ. เช่น 2569" };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) return { ok: false, error: "วันที่ไม่ถูกต้อง" };
+
+  const subtotal = r2(items.reduce((s, i) => s + i.qty * i.unitPrice, 0));
+  const discount = r2(input.discountType === "PERCENT" ? (subtotal * input.discountValue) / 100 : input.discountValue);
+  if (discount < 0 || discount > subtotal) return { ok: false, error: "ส่วนลดต้องไม่เกินยอดก่อนส่วนลด" };
+  const beforeVat = r2(subtotal - discount);
+  const vat = r2(beforeVat * 0.07);
+  const total = r2(beforeVat + vat);
+  const wht = r2((beforeVat * input.whtRate) / 100);
+
+  const seq = input.seq || (input.id
+    ? (await prisma.quotation.findUnique({ where: { id: input.id }, select: { seq: true } }))?.seq ?? 1
+    : await nextQuotationSeq(input.yearBE, input.month));
+  const number = qtNumber(input.yearBE, input.month, seq, input.revise);
+
+  // ผู้สร้าง = ผู้ดูแลที่ล็อกอินอยู่ (เก็บใน cc_users ตามอีเมล)
+  const me = await getCurrentUser();
+  const user = me?.email
+    ? await prisma.user.upsert({ where: { email: me.email }, update: { name: me.name }, create: { email: me.email, name: me.name } })
+    : null;
+
+  const data = {
+    number, yearBE: input.yearBE, month: input.month, seq, revise: input.revise, date: new Date(`${input.date}T00:00:00Z`),
+    customerId: input.customerId, validity: input.validity, paymentTerm: input.paymentTerm,
+    discountType: input.discountType, discountValue: input.discountValue, whtRate: input.whtRate,
+    subtotal, discount, beforeVat, vat, total, wht, net: r2(total - wht),
+  };
+  const itemRows = items.map((i, idx) => ({
+    lineNo: idx + 1, detail: i.detail, workType: i.workType, qty: i.qty, unit: i.unit, unitPrice: i.unitPrice, unitCost: i.unitCost, amount: r2(i.qty * i.unitPrice),
+  }));
+
+  try {
+    const q = input.id
+      ? await prisma.$transaction(async (tx) => {
+          await tx.quotationItem.deleteMany({ where: { quotationId: input.id! } });
+          return tx.quotation.update({ where: { id: input.id! }, data: { ...data, items: { create: itemRows } } });
+        })
+      : await prisma.quotation.create({ data: { ...data, status: "DRAFT", createdById: user?.id, items: { create: itemRows } } });
+    revalidatePath("/control-company/register");
+    revalidatePath("/control-company/quotations");
+    return { ok: true, id: q.id, number };
+  } catch (e) {
+    if ((e as { code?: string }).code === "P2002") return { ok: false, error: `เลข ${number} มีอยู่แล้ว — เปลี่ยนลำดับหรือ Revise` };
+    console.error(e);
+    return { ok: false, error: "บันทึกไม่สำเร็จ" };
+  }
+}
+
+/** ทำ Revise ใหม่: คัดลอกใบเดิม เพิ่มเลข Revise */
+export async function reviseQuotation(id: string): Promise<R> {
+  await requireControl("edit");
+  const q = await prisma.quotation.findUnique({ where: { id }, include: { items: true } });
+  if (!q) return { ok: false, error: "ไม่พบใบเสนอราคา" };
+  const max = await prisma.quotation.findFirst({ where: { yearBE: q.yearBE, month: q.month, seq: q.seq }, orderBy: { revise: "desc" }, select: { revise: true } });
+  const revise = (max?.revise ?? q.revise) + 1;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { id: _id, createdAt, updatedAt, items, number, ...rest } = q;
+  const copy = await prisma.quotation.create({
+    data: {
+      ...rest, revise, number: qtNumber(q.yearBE, q.month, q.seq, revise), status: "DRAFT",
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars -- ตัด id / quotationId ออกก่อนคัดลอกรายการ
+      items: { create: items.map(({ id: _i, quotationId: _q, ...it }) => it) },
+    },
+  });
+  revalidatePath("/control-company/register");
+  return { ok: true, redirect: `/control-company/quotations?id=${copy.id}` };
+}
+
+export async function deleteQuotation(id: string): Promise<R> {
+  await requireControl("edit");
+  const [jobs, srs] = await Promise.all([prisma.job.count({ where: { quotationId: id } }), prisma.serviceReport.count({ where: { quotationId: id } })]);
+  if (jobs + srs) return { ok: false, error: `ลบไม่ได้ ใบเสนอราคานี้ผูกกับงาน ${jobs} และ Service Report ${srs} รายการ` };
+  await prisma.quotation.delete({ where: { id } });
+  revalidatePath("/control-company/register");
+  return { ok: true };
+}
+
+/** สร้างงาน / PO จากใบเสนอราคา */
+export async function createJobFromQuotation(id: string): Promise<R> {
+  await requireControl("edit");
+  const q = await prisma.quotation.findUnique({ where: { id }, include: { items: { orderBy: { lineNo: "asc" }, take: 1 } } });
+  if (!q) return { ok: false, error: "ไม่พบใบเสนอราคา" };
+  if (!q.customerId) return { ok: false, error: "ใบเสนอราคานี้ยังไม่มีลูกค้า" };
+  const exists = await prisma.job.findFirst({ where: { quotationId: id } });
+  if (exists) return { ok: false, error: "ใบเสนอราคานี้มีงานอยู่แล้ว ดูได้ที่หน้างานและ PO" };
+  const title = (q.items[0]?.detail ?? q.number).replace(/\*\*|__/g, "").split("\n")[0].slice(0, 120);
+  await prisma.$transaction([
+    prisma.job.create({ data: { title, customerId: q.customerId, quotationId: q.id, amount: q.beforeVat, status: "WAITING_PO" } }),
+    prisma.quotation.update({ where: { id }, data: { status: "ACCEPTED" } }),
+  ]);
+  revalidatePath("/control-company/jobs");
+  return { ok: true, redirect: "/control-company/jobs" };
+}

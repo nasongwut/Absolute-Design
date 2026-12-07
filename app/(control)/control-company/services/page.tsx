@@ -1,0 +1,89 @@
+import { connection } from "next/server";
+import { listServiceReports, customerSelectOptions, quotationSelectOptions } from "@/lib/control/queries";
+import { PageHead, SearchBox } from "@/components/control/ui";
+import FormModal from "@/components/control/actions/FormModal";
+import FilterSelect from "@/components/control/actions/FilterSelect";
+import { ActionButton } from "@/components/control/actions/ActionMenu";
+import { serviceFields, WARRANTY_OPTIONS } from "@/lib/control/forms";
+import { saveServiceReport, deleteServiceReport, importServiceReports } from "@/lib/control/actions/services";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Service Report" };
+
+export default async function ServicesPage({ searchParams }: { searchParams: Promise<{ q?: string; customer?: string; warranty?: string; year?: string }> }) {
+  await connection(); // อ่านข้อมูลจริงทุกครั้ง (Next 16 cacheComponents)
+  const sp = await searchParams;
+  const [groups, customers, quotations] = await Promise.all([listServiceReports(sp), customerSelectOptions(), quotationSelectOptions()]);
+  const fields = serviceFields(customers, quotations);
+  const thisYear = new Date().getFullYear();
+  return (
+    <>
+      <PageHead title="Service Report" />
+      <div className="panel">
+        <div className="toolbar" style={{ justifyContent: "space-between" }}>
+          <FormModal trigger="เพิ่ม Service Report" triggerClass="btn primary" triggerStyle={{ height: 46 }} title="เพิ่ม Service Report"
+            fields={fields} action={saveServiceReport} initial={{ date: new Date().toISOString().slice(0, 10), warranty: "UNKNOWN" }} />
+          <div style={{ display: "flex", gap: 10 }}>
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- ดาวน์โหลดไฟล์จาก API ไม่ใช่หน้าเว็บ */}
+            <a className="btn" href="/api/control-company/export/services">สำรองรายงานและไฟล์แนบ</a>
+            <FormModal trigger="นำเข้าสำรอง" title="นำเข้าไฟล์สำรอง Service Report" submitLabel="นำเข้า" width={520}
+              fields={[{ name: "file", label: "ไฟล์สำรอง (.json)", type: "file", accept: "application/json,.json", span: 3, hint: "ใช้ไฟล์จากปุ่ม “สำรองรายงานและไฟล์แนบ” · เลขซ้ำจะอัปเดตทับ" }]}
+              action={importServiceReports} />
+          </div>
+        </div>
+        <div className="toolbar" style={{ marginTop: 18 }}>
+          <SearchBox q={sp.q} style={{ flex: 1.6 }} placeholder="ค้นหารายงาน เครื่อง Serial No. หรือปัญหา" />
+          <FilterSelect param="customer" centered width={360} options={[{ value: "", label: "ลูกค้าทั้งหมด" }, ...customers]} />
+          <FilterSelect param="warranty" centered width={172} options={[{ value: "", label: "ประกันทั้งหมด" }, ...WARRANTY_OPTIONS]} />
+          <FilterSelect param="year" width={96} options={[{ value: "", label: "ทุกปี" }, ...[0, 1, 2].map((i) => ({ value: String(thisYear - i), label: String(thisYear - i) }))]} />
+        </div>
+        {groups.length === 0 && <div className="card empty">ไม่พบ Service Report</div>}
+        {groups.map((g) => (
+          <details key={g.year} open className="card" style={{ padding: 24, marginTop: 6, marginBottom: 16 }}>
+            <summary className="svc-group" style={{ cursor: "pointer" }}><span aria-hidden>📁</span> {g.year} · {g.items.length}</summary>
+            <div className="table-wrap">
+              <table className="tbl">
+                <thead>
+                  <tr><th>Report</th><th>ลูกค้า</th><th>วันที่</th><th>งาน / เครื่องจักร / อะไหล่</th><th>ปัญหา</th><th>ประกัน</th><th>คำสั่ง</th></tr>
+                </thead>
+                <tbody>
+                  {g.items.map((s) => (
+                    <tr key={s.id}>
+                      <td>{s.number}{s.qt && <span className="sub">{s.qt}</span>}</td>
+                      <td style={{ maxWidth: 200, lineHeight: 1.6 }}>{s.customer}</td>
+                      <td>{s.date}</td>
+                      <td style={{ maxWidth: 190, lineHeight: 1.6 }}>
+                        {s.job}
+                        <span className="sub">Part No.: {s.part || "—"}</span>
+                        <span className="sub">Serial No. (Part): {s.serial || "—"}</span>
+                      </td>
+                      <td style={{ maxWidth: 160, lineHeight: 1.6 }}>{s.problem}</td>
+                      <td>{s.warranty}{s.wdate && <span className="sub">{s.wdate}</span>}</td>
+                      <td>
+                        <div className="actions">
+                          <FormModal trigger="เปิด / แก้ไข" triggerClass="btn sm" triggerStyle={{ height: 38 }} title={`Service Report ${s.number}`}
+                            fields={fields} action={saveServiceReport} hidden={{ id: s.id }} initial={s.raw} />
+                          <div style={{ display: "flex", gap: 8 }}>
+                            <a className="btn sm" style={{ height: 38 }} href={`/control-company/print/services/${s.id}`} target="_blank">PDF</a>
+                            <ActionButton label="ลบ" className="btn sm danger" style={{ height: 38 }} danger run={deleteServiceReport.bind(null, s.id)}
+                              confirm={`ลบ Service Report ${s.number}? ลบแล้วกู้คืนไม่ได้ (ไฟล์ใน SharePoint ไม่ถูกลบ)`} />
+                          </div>
+                          <details style={{ fontSize: 13 }}>
+                            <summary style={{ cursor: "pointer" }}>ไฟล์แนบ ({s.files.length})</summary>
+                            {s.files.length === 0 ? <div className="muted small">ยังไม่มีไฟล์</div> : s.files.map((f) => (
+                              <div key={f.id}><a className="link small" href={`/api/control-company/files/${f.driveItemId}/download`}>{f.name}</a></div>
+                            ))}
+                          </details>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        ))}
+      </div>
+    </>
+  );
+}
