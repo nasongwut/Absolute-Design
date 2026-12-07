@@ -12,7 +12,7 @@ type Item = {
   href?: string; // เมนูปกติ
   children?: SubItem[]; // เมนูที่มีเมนูย่อย
 };
-type Group = { title?: string; items: Item[] };
+type Group = { title?: string; separated?: boolean; items: Item[] }; // separated = มีเส้นคั่นด้านบน (ไม่มีหัวข้อ)
 
 // path ของไอคอน (viewBox 24x24, stroke)
 const icons = {
@@ -99,8 +99,11 @@ const groups: Group[] = [
     items: [
       { label: "ตั้งค่าบริษัท", href: "/ab-admin/settings/company", icon: "building" },
       { label: "เชื่อมต่อ Microsoft", href: "/ab-admin/settings/microsoft", icon: "cloud" },
-      { label: "คู่มือการใช้งาน", href: "/ab-admin/help", icon: "book" },
     ],
+  },
+  {
+    separated: true,
+    items: [{ label: "คู่มือการใช้งาน", href: "/ab-admin/help", icon: "book" }],
   },
 ];
 
@@ -167,7 +170,7 @@ function NavContent({ pathname, onLogout, loggingOut }: {
 
       <nav aria-label="เมนูผู้ดูแล" className="admin-scroll flex-1 overflow-y-auto px-3 pb-4">
         {groups.map((g, i) => (
-          <div key={i} className={g.title ? "mt-6" : ""}>
+          <div key={i} className={g.title ? "mt-6" : g.separated ? "mt-6 border-t border-white/10 pt-4" : ""}>
             {g.title && (
               <p className="mb-1.5 px-3 text-[0.7rem] font-semibold uppercase tracking-[0.14em] text-[#8cc5c5]">{g.title}</p>
             )}
