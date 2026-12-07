@@ -31,7 +31,7 @@ API: `/api/control-company/export/[name]` (CSV) · `/api/control-company/files` 
 - [x] **3 หน้าหลัก**: overview (กราฟ CSS) · customers · quotations (+actions) · services · jobs · inventory · register
 - [x] **4 เอกสาร**: docs/sales · buy · expenses · accounts ([type] + nav)
 - [x] **5 พิมพ์ + API + ไฟล์**: print/quotations · print/services · export CSV · files (SharePoint จาก DB) · โลโก้ลูกค้า · seed
-- [ ] **6 ตรวจ + เอกสาร**: typecheck · eslint · ทดสอบ migration กับ Postgres (PGlite) · คู่มือในระบบ · README Timeline
+- [x] **6 ตรวจ + เอกสาร**: typecheck · eslint · ทดสอบ migration กับ Postgres (PGlite) · คู่มือในระบบ · README Timeline
 
 ## วิธีตรวจและสร้าง Prisma client (ทุกเฟส)
 - สร้าง client ใหม่ได้เองโดยไม่ต้องดาวน์โหลด engine (ใช้ได้ทั้งบน Mac และ sandbox):
@@ -48,3 +48,9 @@ API: `/api/control-company/export/[name]` (CSV) · `/api/control-company/files` 
 - 08/12 00:15 · เฟส 3 · `8aaa683` · overview (กราฟ SVG) · customers · quotations (+actions, ผู้สร้าง = ผู้ดูแลที่ล็อกอิน) · services · jobs · inventory · register · ทุกหน้า await connection() · typecheck + eslint ผ่าน
 - 08/12 00:15 · เฟส 4 · `9f65566` · docs/sales · buy · expenses · accounts (layout + nav + [type]) · typecheck + eslint ผ่าน
 - 08/12 00:17 · เฟส 5 · `1136413` · print (ไม่มีหัวเว็บ/เมนู) · API export/files/download/logo (ตรวจสิทธิ์) · หน้าอยู่ใน route group (main) URL เท่าเดิม · seed `npm run db:seed:control` (ไม่รันกับฐานข้อมูลนอกเครื่อง) · typecheck + eslint ผ่าน
+- 08/12 00:26 · เฟส 6 · `9a034fe` `6e8e5b4` · ทดสอบจริง: build production ผ่าน · PostgreSQL จริง + migration ครบ 9 ชุด + seed (รันซ้ำได้ · ไม่รันกับฐานข้อมูลนอกเครื่อง) ·
+  เปิดทุกหน้า/ทุก API ด้วยเจ้าของระบบ 38 รายการ ผ่านทั้งหมด · ผู้ไม่มีสิทธิ์: หน้าแจ้งไม่มีสิทธิ์และไม่ได้รับข้อมูล, API ตอบ 403, ไม่ login: redirect / 401
+  - พบและแก้: ข้อมูลหลุดไปกับ response ของผู้ไม่มีสิทธิ์ (ตรวจสิทธิ์แค่ใน layout) · `export const dynamic` ใช้ไม่ได้กับ cacheComponents
+  - หมายเหตุ: /api/control-company/files (รายการไฟล์) ต้องเชื่อมต่อ SharePoint ก่อน — ยังไม่เชื่อมต่อตอบ 500 พร้อมข้อความแนะนำ (ไฟล์แนบ/โลโก้ใช้ฐานข้อมูลแทนได้)
+
+**สถานะ: ย้ายครบทุกเฟสแล้ว**
