@@ -11,7 +11,7 @@ import {
   updateMicrosoftRow,
 } from "@/lib/microsoft/settings";
 
-// การเชื่อมต่อ Microsoft 365 / SharePoint (หน้า ตั้งค่าบริษัท)
+// การเชื่อมต่อ Microsoft 365 / SharePoint (หน้า /ab-admin/settings/microsoft)
 // ดู: สิทธิ์ "ตั้งค่าบริษัท > ดู" · บันทึก: "ตั้งค่าบริษัท > แก้ไข"
 
 export async function GET() {

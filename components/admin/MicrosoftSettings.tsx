@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-// ส่วน "เชื่อมต่อ Microsoft SharePoint" ในหน้า ตั้งค่าบริษัท
+// ฟอร์มเชื่อมต่อ Microsoft SharePoint (หน้า /ab-admin/settings/microsoft)
 // ค่าทั้งหมดเก็บในฐานข้อมูล (ไม่ใช้ .env) · client secret ส่งไปเซิร์ฟเวอร์ได้อย่างเดียว ไม่เคยส่งกลับมา
 
 type Saved = {

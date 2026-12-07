@@ -462,7 +462,7 @@ model EnquiryFile {
 }
 
 // การเชื่อมต่อ Microsoft 365 (SharePoint) ผ่าน Microsoft Graph — มีแถวเดียว (id = 1)
-// ตั้งค่าจากหลังบ้าน (ตั้งค่าบริษัท) ไม่ใช้ .env · client secret เก็บแบบเข้ารหัส (lib/secret-box.ts)
+// ตั้งค่าจากหลังบ้าน (/ab-admin/settings/microsoft) ไม่ใช้ .env · client secret เก็บแบบเข้ารหัส (lib/secret-box.ts)
 model MicrosoftIntegration {
   id               Int       @id @default(1)
   enabled          Boolean   @default(false)

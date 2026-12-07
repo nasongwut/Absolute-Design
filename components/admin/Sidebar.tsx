@@ -31,6 +31,7 @@ const icons = {
   menu: "M4 7h16M4 12h16M4 17h16",
   close: "M6 6l12 12M18 6 6 18",
   chevron: "M6 9l6 6 6-6",
+  cloud: "M7 18.5h10.5a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.6 9.2 4.75 4.75 0 0 0 7 18.5Z",
   book: "M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5v-15ZM5 19.5A1.5 1.5 0 0 0 6.5 21H19M9 7h6",
   help: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01",
   external: "M14 4h6v6M20 4l-9 9M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10",
@@ -110,6 +111,7 @@ const groups: Group[] = [
     title: "ตั้งค่า",
     items: [
       { label: "ตั้งค่าบริษัท", href: "/ab-admin/settings/company", icon: "building" },
+      { label: "เชื่อมต่อ Microsoft", href: "/ab-admin/settings/microsoft", icon: "cloud" },
       { label: "คู่มือการใช้งาน", href: "/ab-admin/help", icon: "book" },
     ],
   },
