@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { canViewControl } from "@/lib/control/session";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -72,7 +73,7 @@ function DueList({ title, label, total, range, rows, param, value, href }: { tit
   );
 }
 
-export default async function OverviewPage({ searchParams }: { searchParams: Promise<OverviewPeriods> }) {
+async function OverviewPageContent({ searchParams }: { searchParams: Promise<OverviewPeriods> }) {
   await connection(); // อ่านข้อมูลจริงทุกครั้ง (Next 16 cacheComponents)
   if (!(await canViewControl())) return null; // ไม่มีสิทธิ์ → ไม่ดึงข้อมูล (layout แสดงข้อความแจ้ง)
   const p = await searchParams;
@@ -148,5 +149,14 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
         </div>
       </details>
     </>
+  );
+}
+
+// เนื้อหาหน้าอยู่ใน <Suspense> ของหน้าเอง (Next 16: อ่าน session/ข้อมูลภายใน Suspense → เปลี่ยนหน้าได้ทันที)
+export default function OverviewPage(props: Parameters<typeof OverviewPageContent>[0]) {
+  return (
+    <Suspense fallback={<p className="muted" style={{ padding: 24 }}>กำลังโหลด...</p>}>
+      <OverviewPageContent {...props} />
+    </Suspense>
   );
 }

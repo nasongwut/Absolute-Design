@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { canViewControl } from "@/lib/control/session";
 import { connection } from "next/server";
 import { listServiceReports, customerSelectOptions, quotationSelectOptions } from "@/lib/control/queries";
@@ -10,7 +11,7 @@ import { saveServiceReport, deleteServiceReport, importServiceReports } from "@/
 
 export const metadata = { title: "Service Report" };
 
-export default async function ServicesPage({ searchParams }: { searchParams: Promise<{ q?: string; customer?: string; warranty?: string; year?: string }> }) {
+async function ServicesPageContent({ searchParams }: { searchParams: Promise<{ q?: string; customer?: string; warranty?: string; year?: string }> }) {
   await connection(); // อ่านข้อมูลจริงทุกครั้ง (Next 16 cacheComponents)
   if (!(await canViewControl())) return null; // ไม่มีสิทธิ์ → ไม่ดึงข้อมูล (layout แสดงข้อความแจ้ง)
   const sp = await searchParams;
@@ -86,5 +87,14 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
         ))}
       </div>
     </>
+  );
+}
+
+// เนื้อหาหน้าอยู่ใน <Suspense> ของหน้าเอง (Next 16: อ่าน session/ข้อมูลภายใน Suspense → เปลี่ยนหน้าได้ทันที)
+export default function ServicesPage(props: Parameters<typeof ServicesPageContent>[0]) {
+  return (
+    <Suspense fallback={<p className="muted" style={{ padding: 24 }}>กำลังโหลด...</p>}>
+      <ServicesPageContent {...props} />
+    </Suspense>
   );
 }

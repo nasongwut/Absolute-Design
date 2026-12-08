@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { canViewControl } from "@/lib/control/session";
 import { connection } from "next/server";
 import { listJobs, unlinkedDocumentSummary, customerSelectOptions, quotationSelectOptions } from "@/lib/control/queries";
@@ -15,7 +16,7 @@ const KIND_LABEL: Record<string, string> = {
   DEBIT_NOTE: "ใบเพิ่มหนี้", PURCHASE_ORDER: "ใบสั่งซื้อ", RECEIVING: "ใบรับสินค้า", EXPENSE: "ค่าใช้จ่าย", WHT: "หัก ณ ที่จ่าย", PAYMENT_VOUCHER: "ใบสำคัญจ่าย",
 };
 
-export default async function JobsPage({ searchParams }: { searchParams: Promise<{ q?: string; view?: string }> }) {
+async function JobsPageContent({ searchParams }: { searchParams: Promise<{ q?: string; view?: string }> }) {
   await connection(); // อ่านข้อมูลจริงทุกครั้ง (Next 16 cacheComponents)
   if (!(await canViewControl())) return null; // ไม่มีสิทธิ์ → ไม่ดึงข้อมูล (layout แสดงข้อความแจ้ง)
   const { q, view } = await searchParams;
@@ -140,5 +141,14 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
         </div>
       </div>
     </>
+  );
+}
+
+// เนื้อหาหน้าอยู่ใน <Suspense> ของหน้าเอง (Next 16: อ่าน session/ข้อมูลภายใน Suspense → เปลี่ยนหน้าได้ทันที)
+export default function JobsPage(props: Parameters<typeof JobsPageContent>[0]) {
+  return (
+    <Suspense fallback={<p className="muted" style={{ padding: 24 }}>กำลังโหลด...</p>}>
+      <JobsPageContent {...props} />
+    </Suspense>
   );
 }

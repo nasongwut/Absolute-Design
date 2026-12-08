@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { canViewControl } from "@/lib/control/session";
 import { connection } from "next/server";
 import { listQuotations } from "@/lib/control/queries";
@@ -8,7 +9,7 @@ import { reviseQuotation, deleteQuotation, createJobFromQuotation } from "../quo
 
 export const metadata = { title: "รายการใบเสนอราคา" };
 
-export default async function RegisterPage({ searchParams }: { searchParams: Promise<{ q?: string; page?: string; year?: string; month?: string; status?: string; sort?: string }> }) {
+async function RegisterPageContent({ searchParams }: { searchParams: Promise<{ q?: string; page?: string; year?: string; month?: string; status?: string; sort?: string }> }) {
   await connection(); // อ่านข้อมูลจริงทุกครั้ง (Next 16 cacheComponents)
   if (!(await canViewControl())) return null; // ไม่มีสิทธิ์ → ไม่ดึงข้อมูล (layout แสดงข้อความแจ้ง)
   const sp = await searchParams;
@@ -64,5 +65,14 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
         <Pager total={total} page={page} pages={pages} query={{ ...sp, year, month }} label={<>รายการ<br />ต่อหน้า</>} />
       </div>
     </>
+  );
+}
+
+// เนื้อหาหน้าอยู่ใน <Suspense> ของหน้าเอง (Next 16: อ่าน session/ข้อมูลภายใน Suspense → เปลี่ยนหน้าได้ทันที)
+export default function RegisterPage(props: Parameters<typeof RegisterPageContent>[0]) {
+  return (
+    <Suspense fallback={<p className="muted" style={{ padding: 24 }}>กำลังโหลด...</p>}>
+      <RegisterPageContent {...props} />
+    </Suspense>
   );
 }

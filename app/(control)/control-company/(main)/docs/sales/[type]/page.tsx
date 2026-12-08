@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { canViewControl } from "@/lib/control/session";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
@@ -10,7 +11,7 @@ import { SALES, KIND } from "../../nav";
 
 type SP = { q?: string; page?: string; status?: string; source?: string; from?: string; to?: string };
 
-export default async function Page({ params, searchParams }: { params: Promise<{ type: string }>; searchParams: Promise<SP> }) {
+async function PageContent({ params, searchParams }: { params: Promise<{ type: string }>; searchParams: Promise<SP> }) {
   await connection(); // อ่านข้อมูลจริงทุกครั้ง (Next 16 cacheComponents)
   if (!(await canViewControl())) return null; // ไม่มีสิทธิ์ → ไม่ดึงข้อมูล (layout แสดงข้อความแจ้ง)
   const [{ type }, sp] = await Promise.all([params, searchParams]);
@@ -25,5 +26,14 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       setStatus={setDocumentStatus} remove={deleteDocument} duplicate={duplicateDocument}
       extraMenu={(r) => kind === "TAX_INVOICE" && r.status !== "RECEIPT_ISSUED" && r.status !== "PAID" && r.status !== "CANCELLED"
         ? [{ label: "ออกใบเสร็จรับเงิน", run: issueReceipt.bind(null, r.id), confirm: `ออกใบเสร็จรับเงินสำหรับ ${r.no}?` }] : []} />
+  );
+}
+
+// เนื้อหาหน้าอยู่ใน <Suspense> ของหน้าเอง (Next 16: อ่าน session/ข้อมูลภายใน Suspense → เปลี่ยนหน้าได้ทันที)
+export default function Page(props: Parameters<typeof PageContent>[0]) {
+  return (
+    <Suspense fallback={<p className="muted" style={{ padding: 24 }}>กำลังโหลด...</p>}>
+      <PageContent {...props} />
+    </Suspense>
   );
 }

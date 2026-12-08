@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { canViewControl } from "@/lib/control/session";
 import { connection } from "next/server";
 import { listProducts, productQuoteHistory, supplierOptions } from "@/lib/control/queries";
@@ -10,7 +11,7 @@ import { saveProduct, deleteProduct } from "@/lib/control/actions/products";
 
 export const metadata = { title: "สินค้าและสต็อก" };
 
-export default async function InventoryPage({ searchParams }: { searchParams: Promise<{ q?: string; page?: string; stock?: string }> }) {
+async function InventoryPageContent({ searchParams }: { searchParams: Promise<{ q?: string; page?: string; stock?: string }> }) {
   await connection(); // อ่านข้อมูลจริงทุกครั้ง (Next 16 cacheComponents)
   if (!(await canViewControl())) return null; // ไม่มีสิทธิ์ → ไม่ดึงข้อมูล (layout แสดงข้อความแจ้ง)
   const sp = await searchParams;
@@ -85,5 +86,14 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
         <Pager total={total} page={page} pages={pages} query={sp} />
       </div>
     </>
+  );
+}
+
+// เนื้อหาหน้าอยู่ใน <Suspense> ของหน้าเอง (Next 16: อ่าน session/ข้อมูลภายใน Suspense → เปลี่ยนหน้าได้ทันที)
+export default function InventoryPage(props: Parameters<typeof InventoryPageContent>[0]) {
+  return (
+    <Suspense fallback={<p className="muted" style={{ padding: 24 }}>กำลังโหลด...</p>}>
+      <InventoryPageContent {...props} />
+    </Suspense>
   );
 }
