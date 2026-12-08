@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { adminFont as plex } from "@/components/admin/font";
+import SettingsTabs from "@/components/admin/SettingsTabs";
 import {
   DAYS,
   defaultHours,
@@ -330,11 +331,12 @@ export default function CompanySettingsPage() {
         className="mx-auto max-w-4xl px-5 pb-28 pt-10 md:px-8"
       >
         <header className="mb-8">
-          <h1 className="text-3xl font-semibold">ตั้งค่าบริษัท</h1>
+          <h1 className="text-3xl font-semibold">ตั้งค่าระบบ</h1>
           <p className="mt-2 text-[#53696b]">
-            ข้อมูลนี้จะแสดงบนใบเสนอราคา ใบกำกับภาษี และอีเมลที่ระบบส่งออก
+            ข้อมูลบริษัทจะแสดงบนใบเสนอราคา ใบกำกับภาษี และอีเมลที่ระบบส่งออก
           </p>
         </header>
+        <SettingsTabs />
 
         <fieldset disabled={loading || saving} className="min-w-0">
           <Section

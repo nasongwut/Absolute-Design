@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 // ฟอร์มเชื่อมต่อ Microsoft SharePoint (หน้า /ab-admin/settings/microsoft)
@@ -423,16 +424,10 @@ export default function MicrosoftSettings() {
         </select>
       </Field>
       )}
-      <Field label="โฟลเดอร์หลัก (ไม่บังคับ)" htmlFor="ms-folder" hint='เช่น Website/Uploads · เว้นว่าง = ใช้โฟลเดอร์บนสุด'>
-        <input
-          id="ms-folder"
-          className={inputBase}
-          value={form.folderPath}
-          onChange={(e) => set("folderPath", e.target.value)}
-          placeholder="Website/Uploads"
-          autoComplete="off"
-        />
-      </Field>
+      <p className="text-sm text-[#53696b] sm:col-span-2">
+        Root path และโฟลเดอร์ของเอกสารแต่ละประเภท ตั้งที่แท็บ{" "}
+        <Link href="/ab-admin/settings/storage" className="font-medium text-[#008080] underline">ตั้งค่าการจัดเก็บข้อมูล</Link>
+      </p>
 
       {/* ผลการทดสอบ */}
       {test && (

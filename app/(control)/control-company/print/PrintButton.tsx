@@ -25,6 +25,7 @@ export default function PrintButton() {
       .then(async (r) => {
         const d = await r.json().catch(() => ({}));
         if (!r.ok || !d.ok) throw new Error(d.message || "บันทึก PDF ไม่สำเร็จ");
+        if (d.skipped) return setSaved({ state: "idle" }); // ปิดการบันทึกอัตโนมัติไว้ในตั้งค่า
         setSaved({ state: "ok", text: `บันทึกลง ${d.place ?? "SharePoint"} แล้ว: ${d.folder}/${d.name}`, url: d.webUrl });
       })
       .catch((e: Error) => setSaved({ state: "error", text: e.message }))

@@ -2,7 +2,7 @@
 import { requireControl } from "@/lib/control/session";
 import type { DocKind } from "@/lib/control/db";
 import { prisma } from "@/lib/control/db";
-import { CUSTOMER_FOLDER } from "@/lib/control/graph";
+import { customerFolder } from "@/lib/control/graph";
 import { DOC_STATUS_LABEL, JOB_STATUS_LABEL, WARRANTY_LABEL, docTone, num } from "@/lib/control/queries";
 
 const KIND_LABEL: Record<DocKind, string> = {
@@ -63,7 +63,7 @@ export async function getCustomerDetail(id: string) {
   return {
     meta: {
       createdAt: iso(c.createdAt), updatedAt: iso(c.updatedAt), lastActivity: iso(lastActivity),
-      logoFile: c.logoDriveItemId ? `${CUSTOMER_FOLDER}/${c.code}.jpg` : c.logoUrl ? "ลิงก์ภายนอก" : null,
+      logoFile: c.logoDriveItemId ? `${await customerFolder()}/${c.code}.jpg` : c.logoUrl ? "ลิงก์ภายนอก" : null,
     },
     stats: {
       quotations: qtCount, quotationTotal: num(qtSum._sum.total),

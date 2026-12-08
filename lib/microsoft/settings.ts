@@ -3,6 +3,7 @@ import { open } from "@/lib/secret-box";
 import type { MicrosoftIntegration } from "@/generated/prisma/client";
 import type { MsCredentials } from "@/lib/microsoft/graph";
 import { listChildren } from "@/lib/microsoft/sharepoint";
+import { readStorage } from "@/lib/microsoft/storage-paths";
 
 // การตั้งค่า Microsoft 365 / SharePoint มีแถวเดียว (id = 1) ในตาราง microsoft_integration
 
@@ -75,4 +76,10 @@ export async function getSharePoint() {
     /** รายการในโฟลเดอร์หลัก หรือโฟลเดอร์ย่อย (path ต่อจากโฟลเดอร์หลัก) */
     list: (sub = "") => listChildren(creds, row.driveId, [base, sub].filter(Boolean).join("/")),
   };
+}
+
+/** ตั้งค่าการจัดเก็บข้อมูล: Root path + path ย่อยของเอกสารแต่ละประเภท (ใช้ได้แม้ยังไม่เชื่อมต่อ) */
+export async function getStorageSettings() {
+  const row = await getMicrosoftRow();
+  return { root: row.folderPath, ...readStorage(row.storagePaths) };
 }

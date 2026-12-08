@@ -2,7 +2,7 @@
 import { requireControl } from "@/lib/control/session";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/control/db";
-import { CUSTOMER_FOLDER, uploadToPath, deleteById } from "@/lib/control/graph";
+import { customerFolder, uploadToPath, deleteById } from "@/lib/control/graph";
 import { s, n, b, fail, ok, prismaError } from "./util";
 
 export async function saveCustomer(fd: FormData) {
@@ -44,7 +44,7 @@ export async function saveCustomer(fd: FormData) {
     return prismaError(e, `รหัสลูกค้า ${code} มีอยู่แล้ว`);
   }
 
-  // ---------- โลโก้ → ไฟล์ใน SharePoint ({SHAREPOINT_CUSTOMER_FOLDER}/{code}.jpg) ----------
+  // ---------- โลโก้ → ไฟล์ใน SharePoint/OneDrive (<Root path>/<path โลโก้ลูกค้า>/{code}.jpg) ----------
   try {
     if (logoIn?.startsWith("data:")) {
       const [head, b64] = logoIn.split(",");
@@ -52,7 +52,7 @@ export async function saveCustomer(fd: FormData) {
       const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg";
       const buf = Buffer.from(b64, "base64");
       const safeCode = code.replace(/[^\w.-]/g, "_");
-      const item = await uploadToPath(`${CUSTOMER_FOLDER}/${safeCode}.${ext}`, buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer, mime);
+      const item = await uploadToPath(`${await customerFolder()}/${safeCode}.${ext}`, buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer, mime);
       if (saved.logoDriveItemId && saved.logoDriveItemId !== item.id) await deleteById(saved.logoDriveItemId).catch(() => {});
       await prisma.file.upsert({
         where: { driveItemId: item.id },

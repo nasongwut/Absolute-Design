@@ -1,9 +1,9 @@
 import { prisma } from "@/lib/prisma";
 import { getToken } from "@/lib/microsoft/graph";
-import { getSharePoint } from "@/lib/microsoft/settings";
+import { getSharePoint, getStorageSettings } from "@/lib/microsoft/settings";
 
 // แทน lib/graph.ts ของต้นทาง (MSAL + .env) — ฟังก์ชันชื่อเดิม แต่ใช้การเชื่อมต่อ SharePoint ที่เก็บในฐานข้อมูล
-// (หลังบ้าน › ตั้งค่าระบบ › เชื่อมต่อ Microsoft)
+// (หลังบ้าน › ตั้งค่าระบบ › ตั้งค่า Key ต่างๆ / ตั้งค่าการจัดเก็บข้อมูล)
 // ยังไม่เชื่อมต่อ SharePoint → ไฟล์ (เช่น โลโก้ลูกค้า) เก็บในตาราง media แทน id ขึ้นต้น "media_"
 
 const GRAPH = "https://graph.microsoft.com/v1.0";
@@ -32,7 +32,7 @@ async function sp() {
 }
 async function requireSp() {
   const s = await sp();
-  if (!s) throw new Error("ยังไม่ได้เชื่อมต่อ SharePoint / OneDrive — ตั้งค่าที่หลังบ้าน › ตั้งค่าระบบ › เชื่อมต่อ Microsoft");
+  if (!s) throw new Error("ยังไม่ได้เชื่อมต่อ SharePoint / OneDrive — ตั้งค่าที่หลังบ้าน › ตั้งค่าระบบ › ตั้งค่า Key ต่างๆ");
   return s;
 }
 
@@ -55,14 +55,18 @@ export async function getSiteAndDrive() {
   return { siteId: s.siteId, driveId: s.driveId };
 }
 
-/** โฟลเดอร์หลักที่แอปเข้าถึงได้ = "โฟลเดอร์หลัก" ในหน้าเชื่อมต่อ Microsoft ("" = root ของคลังเอกสาร) */
+/** Root path ที่แอปเข้าถึงได้ (หลังบ้าน › ตั้งค่าระบบ › ตั้งค่าการจัดเก็บข้อมูล · "" = รากของคลังเอกสาร) */
 export async function rootFolder() {
-  return cleanPath((await sp())?.folderPath ?? "");
+  return cleanPath((await getStorageSettings()).root);
 }
-/** โฟลเดอร์ปลายทางเริ่มต้นตอนอัปโหลด (ภายใต้โฟลเดอร์หลัก) */
-export const UPLOAD_FOLDER = "Uploads";
-/** โฟลเดอร์เก็บโลโก้ลูกค้า (ภายในคลังเอกสาร ไม่ขึ้นกับโฟลเดอร์หลัก) */
-export const CUSTOMER_FOLDER = "Customers";
+/** path ย่อยของเอกสารแต่ละประเภท (สัมพัทธ์กับ Root path) */
+export async function storagePath(kind: "uploads" | "customers" | "quotations" | "services") {
+  return cleanPath((await getStorageSettings()).paths[kind]);
+}
+/** โฟลเดอร์โลโก้ลูกค้า (path เต็มในคลังเอกสาร = Root path / path ย่อย) */
+export async function customerFolder() {
+  return resolveFolder(await storagePath("customers"));
+}
 
 export async function resolveFolder(sub = "") {
   return [await rootFolder(), cleanPath(sub)].filter(Boolean).join("/");
@@ -112,11 +116,11 @@ export async function downloadFile(itemId: string) {
   return graphFetch(`/drives/${driveId}/items/${encodeURIComponent(itemId)}/content`);
 }
 
-/** อัปโหลดไฟล์เล็ก (< 4MB) — folderPath สัมพัทธ์กับโฟลเดอร์หลัก ไม่ระบุ = UPLOAD_FOLDER */
+/** อัปโหลดไฟล์เล็ก (< 4MB) — folderPath สัมพัทธ์กับ Root path ไม่ระบุ = path "ไฟล์แนบทั่วไป" */
 export async function uploadSmallFile(fileName: string, body: ArrayBuffer, folderPath?: string) {
   const name = cleanPath(fileName);
   if (!name || name.includes("/")) throw new Error(`Invalid file name: ${fileName}`);
-  const target = [await resolveFolder(folderPath || UPLOAD_FOLDER), name].filter(Boolean).join("/");
+  const target = [await resolveFolder(folderPath || (await storagePath("uploads"))), name].filter(Boolean).join("/");
   const s = await sp();
   if (!s) return mediaUpload(target, body, "application/octet-stream");
   const res = await graphFetch(`/drives/${s.driveId}/root:/${encodePath(target)}:/content`, { method: "PUT", body });

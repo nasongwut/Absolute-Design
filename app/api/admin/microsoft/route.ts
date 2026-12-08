@@ -29,6 +29,7 @@ export async function PUT(req: Request) {
   if (!form) return bad(error ?? "ข้อมูลไม่ถูกต้อง");
 
   const current = await getMicrosoftRow();
+  form.folderPath = current.folderPath; // Root path ตั้งที่แท็บ "ตั้งค่าการจัดเก็บข้อมูล" (/api/admin/microsoft/storage)
   const secretChanged = Boolean(form.clientSecret) || form.clearSecret;
   const secretEnc = form.clientSecret ? seal(form.clientSecret) : form.clearSecret ? "" : current.clientSecretEnc;
   const secretHint = form.clientSecret ? form.clientSecret.slice(-4) : form.clearSecret ? "" : current.clientSecretHint;
@@ -46,7 +47,6 @@ export async function PUT(req: Request) {
     storage: form.storage,
     oneDriveUser: form.oneDriveUser,
     siteUrl: form.siteUrl,
-    folderPath: form.folderPath,
     updatedBy: user.name || user.email,
     siteId: siteChanged ? "" : current.siteId,
     siteName: siteChanged ? "" : current.siteName,

@@ -1,23 +1,24 @@
 import { prisma } from "@/lib/control/db";
-import { getSharePoint } from "@/lib/microsoft/settings";
+import { getSharePoint, getStorageSettings } from "@/lib/microsoft/settings";
 import { getSiteAndDrive, uploadSmallFile } from "@/lib/control/graph";
 import { renderPrintPdf } from "@/lib/control/pdf";
 
 // เก็บ PDF ของทุกเอกสารที่มีหน้าพิมพ์ (/control-company/print/<kind>/<id>) ลง SharePoint หรือ OneDrive (ตามที่ตั้งค่าไว้)
-// ไฟล์อยู่ที่ <โฟลเดอร์หลัก>/<folder>/<ปี พ.ศ.>/<เลขเอกสาร>.pdf (ชื่อซ้ำ = เขียนทับด้วยฉบับล่าสุด)
+// ไฟล์อยู่ที่ <Root path>/<path ย่อย>/[<ปี พ.ศ.>/]<เลขเอกสาร>.pdf (ชื่อซ้ำ = เขียนทับด้วยฉบับล่าสุด)
+// path ตั้งที่ หลังบ้าน › ตั้งค่าระบบ › ตั้งค่าการจัดเก็บข้อมูล
 // เพิ่มหน้าพิมพ์ใหม่ → เพิ่มรายการใน PRINT_DOCS ด้วย ชื่อ key ต้องตรงกับโฟลเดอร์ใต้ /control-company/print/
 
 type DocInfo = { number: string; yearBE: number };
 
-export const PRINT_DOCS: Record<string, { label: string; folder: string; find: (id: string) => Promise<DocInfo | null> }> = {
+export const PRINT_DOCS: Record<string, { label: string; storage: "quotations" | "services"; find: (id: string) => Promise<DocInfo | null> }> = {
   quotations: {
     label: "ใบเสนอราคา",
-    folder: "Quotations",
+    storage: "quotations",
     find: (id) => prisma.quotation.findUnique({ where: { id }, select: { number: true, yearBE: true } }),
   },
   services: {
     label: "Service Report",
-    folder: "ServiceReports",
+    storage: "services",
     find: async (id) => {
       const r = await prisma.serviceReport.findUnique({ where: { id }, select: { number: true, date: true } });
       return r && { number: r.number, yearBE: r.date.getUTCFullYear() + 543 };
@@ -37,17 +38,19 @@ export class ArchiveError extends Error {
 export async function archivePrintPdf(kind: string, id: string, sessionToken: string, uploaderEmail?: string) {
   const def = Object.hasOwn(PRINT_DOCS, kind) ? PRINT_DOCS[kind] : null;
   if (!def || !/^[\w-]{1,64}$/.test(id)) throw new ArchiveError("ไม่รู้จักเอกสารนี้", 400);
+  const store = await getStorageSettings();
+  if (!store.autoArchive) return { skipped: true as const }; // ปิดการบันทึก PDF อัตโนมัติไว้
   const sp = await getSharePoint();
   if (!sp)
-    throw new ArchiveError("ยังไม่ได้เชื่อมต่อ SharePoint / OneDrive — ตั้งค่าที่หลังบ้าน › ตั้งค่าระบบ › เชื่อมต่อ Microsoft", 409);
+    throw new ArchiveError("ยังไม่ได้เชื่อมต่อ SharePoint / OneDrive — ตั้งค่าที่หลังบ้าน › ตั้งค่าระบบ › ตั้งค่า Key ต่างๆ", 409);
   const doc = await def.find(id);
   if (!doc) throw new ArchiveError("ไม่พบเอกสาร", 404);
 
   const pdf = await renderPrintPdf(`/control-company/print/${kind}/${id}`, sessionToken);
   const name = `${safeName(doc.number)}.pdf`;
-  const folder = `${def.folder}/${doc.yearBE}`;
+  const folder = [store.paths[def.storage], store.byYear ? String(doc.yearBE) : ""].filter(Boolean).join("/");
   const body = pdf.buffer.slice(pdf.byteOffset, pdf.byteOffset + pdf.byteLength) as ArrayBuffer;
-  const item = await uploadSmallFile(name, body, folder);
+  const item = await uploadSmallFile(name, body, folder || "/"); // "/" = Root path
 
   // บันทึกข้อมูลไฟล์ (ตาราง cc_files) ให้ค้นย้อนหลังได้
   const { driveId } = await getSiteAndDrive();

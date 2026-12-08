@@ -49,7 +49,7 @@ export async function POST(req: NextRequest) {
   try {
     const form = await req.formData();
     const file = form.get("file");
-    const folder = (form.get("folder") as string) || undefined; // ว่าง = SHAREPOINT_UPLOAD_FOLDER
+    const folder = (form.get("folder") as string) || undefined; // ว่าง = path "ไฟล์แนบทั่วไป" ในตั้งค่าการจัดเก็บข้อมูล
     if (!(file instanceof File)) {
       return Response.json({ error: "ต้องแนบไฟล์ในฟิลด์ 'file'" }, { status: 400 });
     }

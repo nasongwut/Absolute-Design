@@ -99,11 +99,7 @@ const groups: Group[] = [
     ],
   },
   {
-    title: "ตั้งค่าระบบ",
-    items: [
-      { label: "ตั้งค่าบริษัท", href: "/ab-admin/settings/company", icon: "building" },
-      { label: "เชื่อมต่อ Microsoft", href: "/ab-admin/settings/microsoft", icon: "cloud" },
-    ],
+    items: [{ label: "ตั้งค่าระบบ", href: "/ab-admin/settings", icon: "building" }], // แท็บ: ข้อมูลบริษัท · Key · การจัดเก็บข้อมูล
   },
   {
     separated: true,

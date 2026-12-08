@@ -19,6 +19,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, message: `กรอก Tenant ID, Client ID และ${missing || "ข้อมูลที่เก็บไฟล์"}ให้ครบ` }, { status: 400 });
 
   const current = await getMicrosoftRow();
+  form.folderPath = current.folderPath; // Root path จากแท็บ "ตั้งค่าการจัดเก็บข้อมูล"
   const creds = credentialsOf(
     { ...current, tenantId: form.tenantId, clientId: form.clientId, clientSecretEnc: form.clearSecret ? "" : current.clientSecretEnc },
     form.clientSecret

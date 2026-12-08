@@ -482,7 +482,8 @@ model MicrosoftIntegration {
   siteName         String    @default("")
   driveId          String    @default("") // คลังเอกสาร (document library)
   driveName        String    @default("")
-  folderPath       String    @default("") // โฟลเดอร์หลักในคลังเอกสาร ("" = ราก)
+  folderPath       String    @default("") // Root path: โฟลเดอร์หลักในคลังเอกสาร ("" = ราก)
+  storagePaths     Json      @default("{}") // path ย่อยของเอกสารแต่ละประเภท (lib/microsoft/storage.ts)
   lastTestAt       DateTime?
   lastTestOk       Boolean?
   lastTestMessage  String    @default("")
