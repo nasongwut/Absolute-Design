@@ -10,7 +10,7 @@
 | UI | Tailwind CSS 4 · กราฟ SVG/CSS (ไม่ใช้ไลบรารีกราฟ) |
 | ฐานข้อมูล | PostgreSQL 18 · Prisma 7 (`@prisma/adapter-pg`, `pg`) |
 | Login / ความปลอดภัย | bcryptjs + session token (แฮชใน `admin_sessions`) · สิทธิ์รายเมนู · secret เข้ารหัส AES-256-GCM |
-| เชื่อมต่อภายนอก | Microsoft Graph → SharePoint (ตั้งค่าในหลังบ้าน) |
+| เชื่อมต่อภายนอก | Microsoft Graph → SharePoint / OneDrive (ตั้งค่าในหลังบ้าน) · Puppeteer สร้าง PDF เอกสาร |
 | สถิติ | เก็บเองในตาราง `page_views` (ไม่ใช้ cookie / Google Analytics) |
 | เครื่องมือ | Node.js 24 · ESLint 9 · tsx · dotenv |
 | Server | Ubuntu · Nginx · PM2 (blue/green) · Certbot · UFW · Fail2ban · pgAdmin 4 (Docker) |
@@ -109,6 +109,10 @@ scripts/               ติดตั้ง dev / deploy server
 | 00:25 | `9a034fe` | เฟส 6: ทดสอบครบ 38 หน้า · แก้สิทธิ์ข้อมูลหลุด |
 | 11:49 | `16b483d` | แก้ error ตอน `npm run dev` |
 | 17:50 | `69c5968` | ปุ่มกลับหลังบ้าน |
+| 19:17 | `ba125ac` | คู่มือทีละขั้นในหน้าเชื่อมต่อ Microsoft |
+| 19:17 | `ee5c222` | สั่งพิมพ์เอกสาร → บันทึก PDF ลง SharePoint อัตโนมัติ (Puppeteer) |
+| 19:17 | `9cfb239` | เก็บไฟล์ใน OneDrive (บัญชีองค์กร) ได้ |
+| 19:17 | `d3f876d` | ลิงก์ Admin ที่ส่วนท้ายเว็บไซต์ |
 
 ### Migration
 
@@ -123,6 +127,7 @@ scripts/               ติดตั้ง dev / deploy server
 | `20261207120000_microsoft_integration` | การเชื่อมต่อ SharePoint |
 | `20261207130000_page_views` | สถิติการเข้าชม |
 | `20261207140000_control_company` | ตาราง `cc_*` ระบบควบคุมบริษัท |
+| `20261208130000_microsoft_onedrive` | เลือกเก็บไฟล์ใน OneDrive |
 
 ## หมายเหตุนักพัฒนา
 
