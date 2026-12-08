@@ -55,3 +55,4 @@ API: `/api/control-company/export/[name]` (CSV) · `/api/control-company/files` 
 
 **สถานะ: ย้ายครบทุกเฟสแล้ว**
 - 08/12 11:49 · แก้ไขหลังส่งมอบ · `16b483d` · error ใน `npm run dev` ที่ connection(): guard วางคู่กับหน้า + แต่ละหน้าห่อเนื้อหาด้วย <Suspense> (ทดสอบ dev + build แล้ว) — หน้าใหม่ในอนาคตให้ทำแบบเดียวกัน
+- 08/12 17:50 · แก้ไขหลังส่งมอบ · `69c5968` · เพิ่มปุ่ม "กลับหลังบ้าน" (/ab-admin) ในเมนูด้านซ้ายของ /control-company
