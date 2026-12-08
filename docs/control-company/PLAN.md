@@ -54,3 +54,4 @@ API: `/api/control-company/export/[name]` (CSV) · `/api/control-company/files` 
   - หมายเหตุ: /api/control-company/files (รายการไฟล์) ต้องเชื่อมต่อ SharePoint ก่อน — ยังไม่เชื่อมต่อตอบ 500 พร้อมข้อความแนะนำ (ไฟล์แนบ/โลโก้ใช้ฐานข้อมูลแทนได้)
 
 **สถานะ: ย้ายครบทุกเฟสแล้ว**
+- 08/12 11:49 · แก้ไขหลังส่งมอบ · `16b483d` · error ใน `npm run dev` ที่ connection(): guard วางคู่กับหน้า + แต่ละหน้าห่อเนื้อหาด้วย <Suspense> (ทดสอบ dev + build แล้ว) — หน้าใหม่ในอนาคตให้ทำแบบเดียวกัน
