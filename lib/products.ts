@@ -15,6 +15,7 @@ export type Product = {
   imageUrl: string; // URL หรือ data URL ของรูป ("" = ไม่มีรูป)
   isActive: boolean; // false = ปิดการขาย (ซ่อนจากหน้าร้าน)
   categoryId: string | null;
+  ccProductId: string | null; // ผูกกับ Part No. ในระบบควบคุมบริษัท → สต็อกมาจากที่นั่น
   createdAt: string;
   updatedAt: string;
 } & ProductWeb;
@@ -102,7 +103,7 @@ export const MAX_IMAGE_BYTES = 1024 * 1024; // 1 MB
 // ข้อมูลที่ผู้ใช้แก้ไขได้
 export type ProductInput = Pick<
   Product,
-  "sku" | "slug" | "name" | "nameEn" | "description" | "descriptionEn" | "price" | "stock" | "lowStockAt" | "imageUrl" | "isActive" | "categoryId"
+  "sku" | "slug" | "name" | "nameEn" | "description" | "descriptionEn" | "price" | "stock" | "lowStockAt" | "imageUrl" | "isActive" | "categoryId" | "ccProductId"
 > &
   ProductWeb;
 
@@ -123,6 +124,8 @@ export function parseProductInput(body: Record<string, unknown>): Result<Product
   const lowStockAt = body.lowStockAt === undefined || body.lowStockAt === "" ? 5 : Number(body.lowStockAt);
   const categoryId =
     typeof body.categoryId === "string" && body.categoryId !== "" ? body.categoryId : null;
+  const ccProductId =
+    typeof body.ccProductId === "string" && body.ccProductId !== "" ? body.ccProductId.slice(0, 64) : null;
 
   if (!name) return { ok: false, message: "กรุณากรอกชื่อสินค้า" };
   if (name.length > 120) return { ok: false, message: "ชื่อสินค้ายาวเกิน 120 ตัวอักษร" };
@@ -166,6 +169,7 @@ export function parseProductInput(body: Record<string, unknown>): Result<Product
       imageUrl,
       isActive: body.isActive !== false,
       categoryId,
+      ccProductId,
     },
   };
 }

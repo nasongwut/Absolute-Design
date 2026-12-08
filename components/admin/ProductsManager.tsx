@@ -19,6 +19,7 @@ import {
   type ProductCondition,
   type StockState,
 } from "@/lib/products";
+import type { CcProductOption } from "@/lib/stock-link";
 
 
 type Form = {
@@ -30,6 +31,7 @@ type Form = {
   categoryId: string;
   price: string;
   stock: string;
+  ccProductId: string; // ผูก Part No. ในระบบควบคุมบริษัท ("" = กรอกสต็อกเอง)
   lowStockAt: string;
   description: string;
   descriptionEn: string;
@@ -63,6 +65,7 @@ const blank: Form = {
   categoryId: "",
   price: "",
   stock: "0",
+  ccProductId: "",
   lowStockAt: "5",
   description: "",
   descriptionEn: "",
@@ -154,6 +157,16 @@ export default function ProductsManager() {
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
+  // Part No. จากระบบควบคุมบริษัท (โหลดใหม่หลังบันทึก / ลบ)
+  const [ccOptions, setCcOptions] = useState<CcProductOption[] | null>(null);
+  useEffect(() => {
+    if (ccOptions) return;
+    fetch("/api/admin/products/cc-options")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((x: CcProductOption[]) => setCcOptions(x))
+      .catch(() => setCcOptions([]));
+  }, [ccOptions]);
+  const ccById = useMemo(() => new Map((ccOptions ?? []).map((o) => [o.id, o])), [ccOptions]);
 
   const loadError = { ok: false, text: "โหลดรายการสินค้าไม่สำเร็จ" };
   const fetchAll = () =>
@@ -233,6 +246,7 @@ export default function ProductsManager() {
       categoryId: p.categoryId ?? "",
       price: String(p.price),
       stock: String(p.stock),
+      ccProductId: p.ccProductId ?? "",
       lowStockAt: String(p.lowStockAt),
       description: p.description,
       descriptionEn: p.descriptionEn,
@@ -345,6 +359,7 @@ export default function ProductsManager() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) return setFormError(data.message ?? "บันทึกไม่สำเร็จ กรุณาลองอีกครั้ง");
       await load();
+      setCcOptions(null); // โหลดสถานะการผูก Part No. ใหม่
       setEditing(null);
       setNotice({ ok: true, text: isNew ? `เพิ่ม ${check.data.name} แล้ว` : "บันทึกการเปลี่ยนแปลงแล้ว" });
     } catch {
@@ -362,6 +377,7 @@ export default function ProductsManager() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) return setFormError(data.message ?? "ลบไม่สำเร็จ");
       await load();
+      setCcOptions(null);
       setEditing(null);
       setNotice({ ok: true, text: `ลบ ${p.name} แล้ว` });
     } catch {
@@ -513,6 +529,11 @@ export default function ProductsManager() {
                     <td className="px-4 py-3 text-right tabular-nums">{baht(p.price)}</td>
                     <td className="px-4 py-3 text-right">
                       <span className="tabular-nums">{p.stock.toLocaleString("th-TH")}</span>
+                      {p.ccProductId && (
+                        <span className="ml-2 inline-block rounded bg-[#e6f4f4] px-2 py-0.5 text-xs text-[#064f4f]" title="สต็อกมาจากระบบควบคุมบริษัท">
+                          🔗 {ccById.get(p.ccProductId)?.partNo ?? "เชื่อมแล้ว"}
+                        </span>
+                      )}
                       {st !== "ok" && (
                         <span className={`ml-2 inline-block rounded px-2 py-0.5 text-xs ${stockBadge[st]}`}>
                           {STOCK_LABEL[st]}
@@ -676,6 +697,39 @@ export default function ProductsManager() {
                     onChange={(e) => set("price", e.target.value)}
                   />
                 </div>
+                <div className="flex flex-col sm:col-span-2">
+                  <label htmlFor="p-cc" className="mb-1.5 text-sm font-medium">สต็อกจากระบบควบคุมบริษัท</label>
+                  <select
+                    id="p-cc"
+                    className={inputCls}
+                    value={form.ccProductId}
+                    onChange={(e) => {
+                      const o = ccById.get(e.target.value);
+                      setForm((x) => ({ ...x, ccProductId: e.target.value, stock: o ? String(o.ready) : x.stock }));
+                    }}
+                    aria-describedby="p-cc-hint"
+                  >
+                    <option value="">ไม่เชื่อม — กรอกจำนวนสต็อกเอง</option>
+                    {(ccOptions ?? [])
+                      .filter((o) => o.publishable || o.id === form.ccProductId)
+                      .map((o) => {
+                        const taken = o.linkedProductId && o.linkedProductId !== (editing === "new" ? "" : editing?.id);
+                        return (
+                          <option key={o.id} value={o.id} disabled={!!taken}>
+                            {o.partNo} — พร้อมขาย {o.ready}
+                            {o.stockNote ? ` (${o.stockNote})` : ""} · {o.description.slice(0, 50)}
+                            {taken ? " · ผูกกับสินค้าอื่นแล้ว" : ""}
+                            {!o.publishable ? " · เผยแพร่ไม่ได้" : ""}
+                          </option>
+                        );
+                      })}
+                  </select>
+                  <p id="p-cc-hint" className="mt-1.5 text-sm text-[#53696b]">
+                    {ccOptions === null
+                      ? "กำลังโหลด Part No. ..."
+                      : `เลือกได้เฉพาะ Part No. ที่ตั้งเป็น "เผยแพร่ได้" ใน ระบบควบคุมบริษัท › สินค้าและสต็อก (${(ccOptions ?? []).filter((o) => o.publishable).length} รายการ) · เชื่อมแล้วสต็อกบนเว็บ = "พร้อมขาย" และอัปเดตเองเมื่อแก้สต็อกที่นั่น`}
+                  </p>
+                </div>
                 <div className="flex flex-col">
                   <label htmlFor="p-stock" className="mb-1.5 text-sm font-medium">จำนวนในสต็อก</label>
                   <input
@@ -684,10 +738,12 @@ export default function ProductsManager() {
                     inputMode="numeric"
                     min="0"
                     step="1"
-                    className={`${inputCls} tabular-nums`}
+                    className={`${inputCls} tabular-nums disabled:bg-[#f3f7f7] disabled:text-[#53696b]`}
                     value={form.stock}
+                    disabled={!!form.ccProductId}
                     onChange={(e) => set("stock", e.target.value)}
                   />
+                  {form.ccProductId && <p className="mt-1.5 text-sm text-[#53696b]">ดึงจากระบบควบคุมบริษัท</p>}
                 </div>
                 <div className="flex flex-col">
                   <label htmlFor="p-low" className="mb-1.5 text-sm font-medium">แจ้งเตือนใกล้หมดเมื่อเหลือ</label>

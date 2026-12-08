@@ -5,6 +5,7 @@ import { isAdmin } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 import { parseProductInput } from "@/lib/products";
 import { toProduct } from "@/lib/repo/catalog";
+import { checkLink } from "@/lib/stock-link";
 
 const bad = (message: string, status = 400) =>
   NextResponse.json({ message }, { status });
@@ -32,6 +33,15 @@ export async function PATCH(req: Request, { params }: Ctx) {
   if (await prisma.product.findFirst({ where: { slug: input.slug, id: { not: id } } }))
 
     return bad("ลิงก์ (slug) นี้ถูกใช้แล้ว กรุณาตั้งใหม่");
+
+  // ผูก Part No. → สต็อกมาจากระบบควบคุมบริษัท (ไม่ใช้ค่าที่กรอก)
+  if (input.ccProductId) {
+    const link = await checkLink(input.ccProductId, input.isActive);
+    if ("error" in link) return bad(link.error);
+    if (await prisma.product.findFirst({ where: { ccProductId: input.ccProductId, id: { not: id } } }))
+      return bad("Part No. นี้ผูกกับสินค้าอื่นบนเว็บแล้ว");
+    input.stock = link.stock;
+  }
 
   const updated = await prisma.product.update({ where: { id }, data: input });
   revalidateTag(PRODUCTS_TAG, { expire: 0 }); // หน้าเว็บ /products อัปเดตทันที

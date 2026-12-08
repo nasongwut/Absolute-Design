@@ -11,7 +11,7 @@ import { saveProduct, deleteProduct } from "@/lib/control/actions/products";
 
 export const metadata = { title: "สินค้าและสต็อก" };
 
-async function InventoryPageContent({ searchParams }: { searchParams: Promise<{ q?: string; page?: string; stock?: string }> }) {
+async function InventoryPageContent({ searchParams }: { searchParams: Promise<{ q?: string; page?: string; stock?: string; pub?: string }> }) {
   await connection(); // อ่านข้อมูลจริงทุกครั้ง (Next 16 cacheComponents)
   if (!(await canViewControl())) return null; // ไม่มีสิทธิ์ → ไม่ดึงข้อมูล (layout แสดงข้อความแจ้ง)
   const sp = await searchParams;
@@ -30,6 +30,9 @@ async function InventoryPageContent({ searchParams }: { searchParams: Promise<{ 
           <FilterSelect param="stock" width={174} options={[
             { value: "", label: "ทั้งหมด" }, { value: "in", label: "มีสต็อก" }, { value: "none", label: "ไม่มีสต็อก" }, { value: "pending", label: "รอยืนยันจำนวน" },
           ]} />
+          <FilterSelect param="pub" width={190} options={[
+            { value: "", label: "เผยแพร่: ทั้งหมด" }, { value: "yes", label: "เผยแพร่ได้" }, { value: "no", label: "เผยแพร่ไม่ได้ (ภายใน)" },
+          ]} />
         </div>
         <div className="table-wrap">
           <table className="tbl teal">
@@ -43,7 +46,14 @@ async function InventoryPageContent({ searchParams }: { searchParams: Promise<{ 
               {products.length === 0 && <tr><td colSpan={9} className="empty">ไม่พบสินค้า</td></tr>}
               {products.map((p, i) => (
                 <tr key={p.id}>
-                  <td style={{ textAlign: "left", width: 150 }}><span className="link" style={{ lineHeight: 1.6 }}>{p.part}</span></td>
+                  <td style={{ textAlign: "left", width: 150 }}><span className="link" style={{ lineHeight: 1.6 }}>{p.part}</span>
+                    <span className="sub" style={{ color: p.publishable ? "var(--primary)" : "var(--muted-2)" }}>{p.publishable ? "● เผยแพร่ได้" : "○ ภายในเท่านั้น"}</span>
+                    {p.web && (
+                      <a className="sub" href={`/th/products/${p.web.slug}`} target="_blank" rel="noreferrer" title="สต็อกบนเว็บไซต์ = พร้อมขาย">
+                        🌐 บนเว็บ: {p.web.name}{p.web.isActive ? "" : " (ปิดขาย)"}
+                      </a>
+                    )}
+                  </td>
                   <td style={{ maxWidth: 290, lineHeight: 1.6 }}>{p.desc}</td>
                   <td style={{ width: 80, lineHeight: 1.6 }}>{p.stock}</td>
                   <td>{p.reserved}</td>

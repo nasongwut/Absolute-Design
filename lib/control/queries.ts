@@ -179,15 +179,16 @@ export async function unlinkedDocumentSummary() {
 }
 
 // ---------------------------------------------------------------- products
-export async function listProducts({ q, page, stock }: { q?: string; page?: string; stock?: string }) {
+export async function listProducts({ q, page, stock, pub }: { q?: string; page?: string; stock?: string; pub?: string }) {
   const where: Prisma.CcProductWhereInput = {
     ...(q ? { OR: [{ partNo: { contains: q, mode: "insensitive" } }, { description: { contains: q, mode: "insensitive" } }, { supplier: { name: { contains: q, mode: "insensitive" } } }] } : {}),
     ...(stock === "in" ? { stockQty: { gt: 0 } } : stock === "none" ? { stockQty: null, stockNote: null } : stock === "pending" ? { stockNote: { not: null } } : {}),
+    ...(pub === "yes" ? { publishable: true } : pub === "no" ? { publishable: false } : {}),
   };
   const p = pageOf(page);
   const [total, rows] = await Promise.all([
     prisma.product.count({ where }),
-    prisma.product.findMany({ where, orderBy: { partNo: "asc" }, skip: (p - 1) * PAGE_SIZE, take: PAGE_SIZE, include: { supplier: { select: { name: true } } } }),
+    prisma.product.findMany({ where, orderBy: { partNo: "asc" }, skip: (p - 1) * PAGE_SIZE, take: PAGE_SIZE, include: { supplier: { select: { name: true } }, webProduct: { select: { name: true, slug: true, isActive: true } } } }),
   ]);
   const money = (v: Prisma.Decimal | null) => (v == null ? null : num(v).toLocaleString("en-US", { minimumFractionDigits: 2 }));
   return {
@@ -200,10 +201,13 @@ export async function listProducts({ q, page, stock }: { q?: string; page?: stri
         cost: money(x.refCost) ? `${money(x.refCost)} THB` : x.refCostNote === "หลายราคา" ? "หลายราคา" : "—",
         supplier: x.supplier ? `${x.supplier.name}${x.refCostNote && x.refCostNote !== "หลายราคา" ? ` · ${x.refCostNote}` : ""}` : "",
         last: money(x.lastQuotedPrice) ?? "—",
+        publishable: x.publishable,
+        web: x.webProduct, // สินค้าบนเว็บที่ผูกกับ Part No. นี้ (สต็อกบนเว็บ = พร้อมขาย)
         raw: {
           partNo: x.partNo, description: x.description, stockQty: x.stockQty, stockNote: x.stockNote, reservedQty: x.reservedQty,
           condition: x.condition, refCost: x.refCost == null ? null : num(x.refCost), refCostNote: x.refCostNote,
           lastQuotedPrice: x.lastQuotedPrice == null ? null : num(x.lastQuotedPrice), supplierId: x.supplierId,
+          publishable: x.publishable ? "yes" : "no",
         },
       };
     }),

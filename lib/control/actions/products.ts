@@ -3,6 +3,7 @@ import { requireControl } from "@/lib/control/session";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/control/db";
 import { s, n, fail, ok, prismaError } from "./util";
+import { syncWebStock } from "@/lib/stock-link";
 
 export async function saveProduct(fd: FormData) {
   await requireControl("edit");
@@ -18,11 +19,11 @@ export async function saveProduct(fd: FormData) {
   const data = {
     partNo, description, stockQty: stockQty == null ? null : Math.round(stockQty), stockNote: s(fd, "stockNote"),
     reservedQty: Math.round(reservedQty ?? 0), condition: s(fd, "condition"), refCost, refCostNote: s(fd, "refCostNote"),
-    lastQuotedPrice, supplierId: s(fd, "supplierId"),
+    lastQuotedPrice, supplierId: s(fd, "supplierId"), publishable: s(fd, "publishable") === "yes",
   };
   try {
-    if (id) await prisma.product.update({ where: { id }, data });
-    else await prisma.product.create({ data });
+    const saved = id ? await prisma.product.update({ where: { id }, data }) : await prisma.product.create({ data });
+    await syncWebStock(saved.id, saved.publishable); // สินค้าบนเว็บที่ผูก Part No. นี้ → สต็อกตาม "พร้อมขาย" / ปิดขายถ้าเผยแพร่ไม่ได้
   } catch (e) {
     return prismaError(e, `Part No. ${partNo} มีอยู่แล้ว`);
   }

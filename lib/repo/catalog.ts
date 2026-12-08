@@ -26,6 +26,7 @@ export const toProduct = (p: DbProduct): Product => ({
   imageUrl: p.imageUrl,
   isActive: p.isActive,
   categoryId: p.categoryId,
+  ccProductId: p.ccProductId,
   createdAt: p.createdAt.toISOString(),
   updatedAt: p.updatedAt.toISOString(),
   brand: p.brand,

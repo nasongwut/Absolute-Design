@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="560" viewBox="0 0 760 560" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>เชื่อมสต็อก: ระบบควบคุมบริษัท → สินค้าบนเว็บไซต์</title>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#5F5E5A" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+  <rect width="760" height="560" fill="#FFFFFF"/>
+  <g dominant-baseline="central">
+    <!-- หัวคอลัมน์ -->
+    <text x="180" y="26" font-size="14" font-weight="600" fill="#3C3489" text-anchor="middle">ระบบควบคุมบริษัท</text>
+    <text x="180" y="44" font-size="12" fill="#5F5E5A" text-anchor="middle">/control-company/inventory</text>
+    <text x="580" y="26" font-size="14" font-weight="600" fill="#085041" text-anchor="middle">หลังบ้านเว็บไซต์</text>
+    <text x="580" y="44" font-size="12" fill="#5F5E5A" text-anchor="middle">/ab-admin/products</text>
+
+    <!-- cc_products -->
+    <rect x="30" y="64" width="300" height="196" rx="12" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.8"/>
+    <text x="48" y="88" font-size="14" font-weight="600" fill="#3C3489">cc_products (สินค้าและสต็อก)</text>
+    <text x="48" y="116" font-size="12" fill="#2C2C2A">Part No. · รายละเอียด · Supplier</text>
+    <text x="48" y="138" font-size="12" fill="#2C2C2A">คงเหลือยืนยัน · จองแล้ว</text>
+    <rect x="44" y="152" width="272" height="30" rx="6" fill="#FFFFFF" stroke="#534AB7" stroke-width="0.6"/>
+    <text x="58" y="167" font-size="12" font-weight="600" fill="#3C3489">พร้อมขาย = คงเหลือยืนยัน − จองแล้ว</text>
+    <text x="48" y="200" font-size="12" fill="#2C2C2A">ราคาซื้ออ้างอิง · ราคาเสนอล่าสุด</text>
+    <text x="48" y="230" font-size="12" font-weight="600" fill="#854F0B">publishable: เผยแพร่ได้ / ไม่ได้</text>
+
+    <!-- products -->
+    <rect x="430" y="64" width="300" height="196" rx="12" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.8"/>
+    <text x="448" y="88" font-size="14" font-weight="600" fill="#085041">products (สินค้าบนเว็บ)</text>
+    <text x="448" y="116" font-size="12" fill="#2C2C2A">ชื่อ ไทย/อังกฤษ · SKU · slug</text>
+    <text x="448" y="138" font-size="12" fill="#2C2C2A">ราคา · รูป · แบรนด์ · ประกัน · กลุ่ม</text>
+    <rect x="444" y="152" width="272" height="30" rx="6" fill="#FFFFFF" stroke="#0F6E56" stroke-width="0.6"/>
+    <text x="458" y="167" font-size="12" font-weight="600" fill="#085041">ccProductId → Part No. (ไม่บังคับ)</text>
+    <text x="448" y="200" font-size="12" fill="#2C2C2A">stock = พร้อมขาย (อัปเดตอัตโนมัติ)</text>
+    <text x="448" y="230" font-size="12" fill="#5F5E5A">ไม่ผูก = กรอกสต็อกเอง เหมือนเดิม</text>
+
+    <!-- sync -->
+    <line x1="330" y1="167" x2="426" y2="167" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#a)"/>
+    <text x="380" y="150" font-size="11" fill="#5F5E5A" text-anchor="middle">syncWebStock</text>
+    <text x="380" y="186" font-size="11" fill="#5F5E5A" text-anchor="middle">ทุกครั้งที่บันทึก</text>
+
+    <!-- แยกเผยแพร่ -->
+    <line x1="105" y1="260" x2="105" y2="306" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#a)"/>
+    <line x1="255" y1="260" x2="255" y2="306" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#a)"/>
+    <rect x="190" y="310" width="140" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.8"/>
+    <text x="260" y="330" font-size="13" font-weight="600" fill="#085041" text-anchor="middle">● เผยแพร่ได้</text>
+    <text x="260" y="350" font-size="11" fill="#0F6E56" text-anchor="middle">ผูกกับสินค้าบนเว็บได้</text>
+    <rect x="30" y="310" width="150" height="56" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
+    <text x="105" y="330" font-size="13" font-weight="600" fill="#2C2C2A" text-anchor="middle">○ เผยแพร่ไม่ได้</text>
+    <text x="105" y="350" font-size="11" fill="#5F5E5A" text-anchor="middle">ใช้ภายในเท่านั้น</text>
+
+    <!-- เผยแพร่ได้ → เลือก Part No. -->
+    <path d="M330 338 H580 V264" fill="none" stroke="#0F6E56" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#a)"/>
+    <text x="455" y="324" font-size="11" fill="#0F6E56" text-anchor="middle">เลือก Part No. ในฟอร์มสินค้า</text>
+
+    <!-- เผยแพร่ไม่ได้ → เอกสาร -->
+    <line x1="105" y1="366" x2="105" y2="416" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#a)"/>
+    <rect x="20" y="420" width="250" height="62" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.8"/>
+    <text x="145" y="442" font-size="12" font-weight="600" fill="#2C2C2A" text-anchor="middle">ใบเสนอราคา / เอกสารซื้อขาย เท่านั้น</text>
+    <text x="145" y="462" font-size="11" fill="#5F5E5A" text-anchor="middle">ถ้าเคยผูกไว้ → สินค้าบนเว็บถูกปิดขาย</text>
+
+    <!-- เว็บไซต์ -->
+    <line x1="670" y1="260" x2="670" y2="416" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#a)"/>
+    <rect x="460" y="420" width="240" height="62" rx="8" fill="#FAEEDA" stroke="#854F0B" stroke-width="0.8"/>
+    <text x="580" y="442" font-size="13" font-weight="600" fill="#633806" text-anchor="middle">เว็บไซต์ /th/products</text>
+    <text x="580" y="462" font-size="11" fill="#854F0B" text-anchor="middle">สต็อก / สินค้าหมด ตามจำนวนพร้อมขาย</text>
+
+    <text x="380" y="530" font-size="11" fill="#8A8985" text-anchor="middle">ลบ Part No. ในระบบควบคุมบริษัท → สินค้าบนเว็บยังอยู่ แต่เลิกผูก (กลับเป็นกรอกสต็อกเอง)</text>
+  </g>
+</svg>
