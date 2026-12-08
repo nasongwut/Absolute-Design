@@ -4,22 +4,13 @@ import { connection } from "next/server";
 import AdminLoading from "../loading";
 import { adminFont as plex } from "@/components/admin/font";
 import { getAdminWith } from "@/lib/admin-auth";
-import { RANGES, getReport, pageLabel, type RangeDays, type Report } from "@/lib/analytics/report";
-import { DEVICE_LABEL, SOURCE_TYPE_LABEL, type SourceType } from "@/lib/analytics/source";
+import { RANGES, getPageReport, getReport, pageLabel, type RangeDays, type Report } from "@/lib/analytics/report";
+import { DEVICE_LABEL, SOURCE_TYPE_LABEL } from "@/lib/analytics/source";
+import PageDetail from "./PageDetail";
+import { Bar, DailyChart, TYPE_COLOR, card, detailHref, nf, timeFmt } from "./ui";
 
 // สถิติการเข้าชมเว็บไซต์ — ข้อมูลจากตาราง page_views (เก็บโดย /api/track)
-
-const nf = new Intl.NumberFormat("th-TH");
-const card = "rounded-2xl border border-[#d4e3e3] bg-white shadow-[0_1px_3px_rgba(16,41,43,0.06)]";
-
-const TYPE_COLOR: Record<SourceType, string> = {
-  search: "bg-[#008080]",
-  social: "bg-[#3b82c4]",
-  ai: "bg-[#8a5cc2]",
-  referral: "bg-[#e0a526]",
-  campaign: "bg-[#d0613b]",
-  direct: "bg-[#9cbfbf]",
-};
+// ?path=/th/xxx → รายละเอียดของหน้านั้น (PageDetail) · ?all=1 → แสดงทุกหน้า
 
 function change(cur: number, prev: number) {
   if (prev === 0) return cur > 0 ? { text: "ใหม่", cls: "text-[#1b6e3c]" } : { text: "–", cls: "text-[#53696b]" };
@@ -43,28 +34,22 @@ async function Stats({ searchParams }: { searchParams: PageProps<"/ab-admin/stat
         <p className="rounded-lg bg-[#fdecea] px-4 py-3 text-[#b3261e]">ไม่มีสิทธิ์ดูสถิติการเข้าชม</p>
       </main>
     );
-  const raw = Number((await searchParams).days);
+  const sp = await searchParams;
+  const raw = Number(sp.days);
   const days = (RANGES as readonly number[]).includes(raw) ? (raw as RangeDays) : 30;
+  const path = typeof sp.path === "string" ? sp.path : "";
+  if (path.startsWith("/") && path.length <= 500) return <PageDetail r={await getPageReport(days, path)} />;
   const r = await getReport(days);
-  return <Dashboard r={r} />;
+  return <Dashboard r={r} all={sp.all === "1"} />;
 }
 
-function Bar({ value, max, cls = "bg-[#b3dede]" }: { value: number; max: number; cls?: string }) {
-  return (
-    <div className="h-2 w-full overflow-hidden rounded-full bg-[#eef5f5]" aria-hidden="true">
-      <div className={`h-full rounded-full ${cls}`} style={{ width: `${max ? Math.max(2, (value / max) * 100) : 0}%` }} />
-    </div>
-  );
-}
-
-function Dashboard({ r }: { r: Report }) {
+function Dashboard({ r, all }: { r: Report; all: boolean }) {
   const empty = r.cur.views === 0 && r.prev.views === 0;
-  const maxDay = Math.max(1, ...r.series.map((d) => d.visitors));
   const totalVisits = r.types.reduce((a, t) => a + t.visits, 0);
   const totalDevices = r.devices.reduce((a, d) => a + d.visitors, 0);
   const totalLangs = r.langs.reduce((a, l) => a + l.views, 0);
-  const dayFmt = new Intl.DateTimeFormat("th-TH", { day: "numeric", month: "short", timeZone: "UTC" });
-  const labelEvery = r.days <= 7 ? 1 : r.days <= 30 ? 5 : 15;
+  const shownPages = all ? r.pages : r.pages.slice(0, 20);
+  const maxSection = Math.max(1, ...r.sections.map((x) => x.views));
 
   const kpis = [
     { label: "ผู้เข้าชม", hint: "นับไม่ซ้ำรายวัน", cur: r.cur.visitors, prev: r.prev.visitors },
@@ -131,23 +116,7 @@ function Dashboard({ r }: { r: Report }) {
           <h2 id="daily-h" className="text-lg font-semibold">
             ผู้เข้าชมรายวัน
           </h2>
-          <ul className="mt-5 flex h-48 items-end gap-px border-b border-[#9cbfbf] sm:gap-1" aria-label="กราฟแท่งผู้เข้าชมรายวัน">
-            {r.series.map((d, i) => (
-              <li key={d.day} className="flex h-full flex-1 flex-col justify-end" title={`${dayFmt.format(new Date(d.day))}: ผู้เข้าชม ${d.visitors} · เปิด ${d.views} หน้า`}>
-                <div
-                  className={`rounded-t ${i === r.series.length - 1 ? "bg-[#008080]" : "bg-[#b3dede]"}`}
-                  style={{ height: `${(d.visitors / maxDay) * 92}%`, minHeight: d.visitors ? 2 : 0 }}
-                />
-              </li>
-            ))}
-          </ul>
-          <ul className="mt-2 flex gap-px text-xs text-[#53696b] sm:gap-1" aria-hidden="true">
-            {r.series.map((d, i) => (
-              <li key={d.day} className="flex-1 overflow-visible whitespace-nowrap text-center">
-                {(r.series.length - 1 - i) % labelEvery === 0 ? dayFmt.format(new Date(d.day)) : ""}
-              </li>
-            ))}
-          </ul>
+          <DailyChart series={r.series} days={r.days} />
         </section>
 
         <div className="mt-8 grid gap-8 lg:grid-cols-2">
@@ -175,6 +144,19 @@ function Dashboard({ r }: { r: Report }) {
                     <div className="mt-1">
                       <Bar value={s.visits} max={r.sources[0].visits} cls={TYPE_COLOR[s.sourceType] ?? "bg-[#b3dede]"} />
                     </div>
+                    {/* เข้ามาที่หน้าไหน */}
+                    <p className="mt-1 text-xs leading-relaxed text-[#53696b]">
+                      เข้าที่:{" "}
+                      {(r.landing[`${s.sourceType}:${s.source}`] ?? []).slice(0, 3).map((l, i) => (
+                        <span key={l.path}>
+                          {i > 0 && " · "}
+                          <Link href={detailHref(r.days, l.path)} className="hover:text-[#008080] hover:underline">
+                            {pageLabel(l.path)}
+                          </Link>{" "}
+                          ({nf.format(l.visits)})
+                        </span>
+                      ))}
+                    </p>
                   </li>
                 ))}
               </ul>
@@ -240,38 +222,115 @@ function Dashboard({ r }: { r: Report }) {
           </section>
         </div>
 
-        {/* หน้ายอดนิยม */}
-        <section aria-labelledby="pages-h" className="mt-8">
-          <h2 id="pages-h" className="text-lg font-semibold">
-            หน้าที่มีคนเข้าชมมากที่สุด
+        {/* หมวดที่เข้าบ่อย */}
+        <section aria-labelledby="sec-h" className={`${card} mt-8 p-5`}>
+          <h2 id="sec-h" className="text-lg font-semibold">
+            หมวดที่เข้าบ่อย
           </h2>
+          {r.sections.length === 0 ? (
+            <p className="mt-4 text-[#53696b]">ยังไม่มีข้อมูล</p>
+          ) : (
+            <ul className="mt-4 grid gap-x-8 gap-y-3 sm:grid-cols-2">
+              {r.sections.map((x) => (
+                <li key={x.section} className="text-sm">
+                  <div className="flex justify-between gap-3">
+                    <span className="font-medium">
+                      {x.section} <span className="text-xs font-normal text-[#8aa0a2]">{nf.format(x.pages)} หน้า</span>
+                    </span>
+                    <span className="tabular-nums">
+                      {nf.format(x.views)} <span className="text-xs text-[#53696b]">ครั้ง</span>
+                    </span>
+                  </div>
+                  <Bar value={x.views} max={maxSection} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        {/* ทุกหน้า */}
+        <section aria-labelledby="pages-h" className="mt-8">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="pages-h" className="text-lg font-semibold">
+              หน้าที่มีคนเข้าชม {all ? `ทั้งหมด ${nf.format(r.pages.length)} หน้า` : "มากที่สุด"}
+            </h2>
+            <p className="text-sm text-[#53696b]">กดชื่อหน้าเพื่อดูรายละเอียด: มาจากไหน ไปหน้าไหนต่อ</p>
+          </div>
           <div className={`${card} mt-3 overflow-x-auto`}>
             {r.pages.length === 0 ? (
               <p className="px-4 py-8 text-center text-[#53696b]">ยังไม่มีข้อมูล</p>
             ) : (
-              <table className="w-full min-w-[34rem] text-left">
+              <table className="w-full min-w-[40rem] text-left">
                 <thead>
                   <tr className="border-b border-[#d4e3e3] bg-[#f6fbfb] text-sm text-[#53696b]">
+                    <th scope="col" className="w-10 px-4 py-3 font-medium">#</th>
                     <th scope="col" className="px-4 py-3 font-medium">หน้า</th>
                     <th scope="col" className="px-4 py-3 text-right font-medium">ผู้เข้าชม</th>
                     <th scope="col" className="px-4 py-3 text-right font-medium">เปิดหน้า</th>
+                    <th scope="col" className="px-4 py-3 text-right font-medium" title="จำนวนครั้งที่หน้านี้เป็นหน้าแรกที่เข้ามา">
+                      เป็นหน้าแรก
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#e3eded]">
-                  {r.pages.map((p) => (
+                  {shownPages.map((p, i) => (
                     <tr key={p.path} className="hover:bg-[#f3f9f9]">
+                      <td className="px-4 py-3 text-sm tabular-nums text-[#8aa0a2]">{i + 1}</td>
                       <td className="px-4 py-3">
-                        <a href={p.path} target="_blank" rel="noreferrer" className="font-medium hover:text-[#008080] hover:underline">
+                        <Link href={detailHref(r.days, p.path)} className="font-medium hover:text-[#008080] hover:underline">
                           {pageLabel(p.path)}
+                        </Link>
+                        <a href={p.path} target="_blank" rel="noreferrer" className="ml-2 text-xs text-[#8aa0a2] hover:text-[#008080]">
+                          {p.path} ↗
                         </a>
-                        <span className="ml-2 text-xs text-[#8aa0a2]">{p.path}</span>
                       </td>
                       <td className="px-4 py-3 text-right tabular-nums">{nf.format(p.visitors)}</td>
                       <td className="px-4 py-3 text-right tabular-nums">{nf.format(p.views)}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">{nf.format(p.entries)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+            )}
+          </div>
+          {r.pages.length > 20 && (
+            <Link
+              href={all ? `/ab-admin/stats?days=${r.days}` : `/ab-admin/stats?days=${r.days}&all=1#pages-h`}
+              className="mt-3 inline-block text-sm font-medium text-[#008080] hover:underline"
+            >
+              {all ? "แสดงแค่ 20 อันดับแรก" : `ดูทั้งหมด ${nf.format(r.pages.length)} หน้า`}
+            </Link>
+          )}
+        </section>
+
+        {/* การเข้าชมล่าสุด */}
+        <section aria-labelledby="visits-h" className="mt-8">
+          <h2 id="visits-h" className="text-lg font-semibold">
+            การเข้าชมล่าสุด
+          </h2>
+          <p className="mt-1 text-sm text-[#53696b]">แต่ละครั้งเปิดหน้าไหนบ้างตามลำดับ (30 ครั้งล่าสุด)</p>
+          <div className={`${card} mt-3 divide-y divide-[#e3eded]`}>
+            {r.visits.length === 0 ? (
+              <p className="px-4 py-8 text-center text-[#53696b]">ยังไม่มีข้อมูล</p>
+            ) : (
+              r.visits.map((v) => (
+                <div key={`${v.start}-${v.paths[0]}`} className="px-4 py-3">
+                  <p className="text-xs text-[#53696b]">
+                    {timeFmt.format(new Date(v.start))} · {v.source || "เข้าตรง"} · {DEVICE_LABEL[v.device] ?? v.device} ·{" "}
+                    {nf.format(v.paths.length)} หน้า
+                  </p>
+                  <p className="mt-1 text-sm leading-relaxed">
+                    {v.paths.map((path, i) => (
+                      <span key={i}>
+                        {i > 0 && <span className="px-1.5 text-[#8aa0a2]">→</span>}
+                        <Link href={detailHref(r.days, path)} className="hover:text-[#008080] hover:underline">
+                          {pageLabel(path)}
+                        </Link>
+                      </span>
+                    ))}
+                  </p>
+                </div>
+              ))
             )}
           </div>
         </section>
