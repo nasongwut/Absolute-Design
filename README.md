@@ -113,6 +113,7 @@ scripts/               ติดตั้ง dev / deploy server
 | 19:17 | `ee5c222` | สั่งพิมพ์เอกสาร → บันทึก PDF ลง SharePoint อัตโนมัติ (Puppeteer) |
 | 19:17 | `9cfb239` | เก็บไฟล์ใน OneDrive (บัญชีองค์กร) ได้ |
 | 19:17 | `d3f876d` | ลิงก์ Admin ที่ส่วนท้ายเว็บไซต์ |
+| 19:21 | `d9137eb` | แก้ hydration error ฟอร์มใบเสนอราคา |
 
 ### Migration
 
