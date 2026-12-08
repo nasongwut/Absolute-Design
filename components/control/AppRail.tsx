@@ -31,6 +31,12 @@ export default function AppRail({ logout }: { logout: React.ReactNode }) {
         </Link>
       ))}
       <div className="spacer" />
+      <Link href="/ab-admin" aria-label="กลับหลังบ้าน">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M4 11.5 12 5l8 6.5M6.5 9.5V19h11V9.5M10 19v-5h4v5" />
+        </svg>
+        <span className="tip">กลับหลังบ้าน</span>
+      </Link>
       {logout}
     </nav>
   );
