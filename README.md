@@ -57,6 +57,8 @@ ADMIN_PASSWORD="dev-admin-1234"
 | ระบบควบคุมบริษัท | `/control-company` | ลูกค้า ใบเสนอราคา Service Report งาน/PO สต็อก เอกสาร บัญชี · ใช้ login หลังบ้าน + สิทธิ์ `control` |
 | API | `/api/public`, `/api/admin`, `/api/control-company` | ดู `docs/public-api.md` |
 
+สินค้าบนเว็บผูกกับ Part No. ในระบบควบคุมบริษัทได้ (สต็อกบนเว็บ = พร้อมขาย) — ดู [แผนภาพ](docs/product-stock-link.svg)
+
 ## โครงสร้าง
 
 ```
@@ -115,6 +117,7 @@ scripts/               ติดตั้ง dev / deploy server
 | 19:17 | `d3f876d` | ลิงก์ Admin ที่ส่วนท้ายเว็บไซต์ |
 | 19:21 | `d9137eb` | แก้ hydration error ฟอร์มใบเสนอราคา |
 | 19:33 | `1d21693` | สถิติ: ทุกหน้า หมวดที่เข้าบ่อย เส้นทางการเข้าชม และรายละเอียดรายหน้า |
+| 19:39 | `e4d81ba` | เชื่อมสต็อกสินค้าบนเว็บกับระบบควบคุมบริษัท · แยก เผยแพร่ได้ / ไม่ได้ ([แผนภาพ](docs/product-stock-link.svg)) |
 
 ### Migration
 
@@ -130,6 +133,7 @@ scripts/               ติดตั้ง dev / deploy server
 | `20261207130000_page_views` | สถิติการเข้าชม |
 | `20261207140000_control_company` | ตาราง `cc_*` ระบบควบคุมบริษัท |
 | `20261208130000_microsoft_onedrive` | เลือกเก็บไฟล์ใน OneDrive |
+| `20261208140000_product_cc_link` | ผูกสินค้าบนเว็บกับ Part No. + เผยแพร่ได้/ไม่ได้ |
 
 ## หมายเหตุนักพัฒนา
 
