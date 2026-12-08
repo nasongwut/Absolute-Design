@@ -510,9 +510,9 @@ export const HELP_TOPICS: HelpTopic[] = [
   },
   {
     slug: "microsoft",
-    title: "เชื่อมต่อ Microsoft SharePoint",
+    title: "เชื่อมต่อ Microsoft SharePoint / OneDrive",
     group: "ตั้งค่า",
-    summary: "ให้ระบบเข้าถึงคลังเอกสารบน SharePoint ของบริษัท ตั้งค่าในหลังบ้าน ไม่ต้องแก้ .env",
+    summary: "ให้ระบบเก็บไฟล์ (เช่น PDF ใบเสนอราคา) ใน SharePoint หรือ OneDrive ของบริษัท ตั้งค่าในหลังบ้าน ไม่ต้องแก้ .env",
     adminPath: "/ab-admin/settings/microsoft",
     match: ["/ab-admin/settings/microsoft"],
     blocks: [
@@ -522,7 +522,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         items: [
           "เข้า **entra.microsoft.com** ด้วยบัญชีผู้ดูแล Microsoft 365 › **App registrations** › **New registration**",
           "คัดลอก **Application (client) ID** และ **Directory (tenant) ID** จากหน้า Overview",
-          "**API permissions** › Microsoft Graph › **Application permissions** › **Sites.Selected** (แนะนำ) หรือ **Sites.ReadWrite.All** แล้วกด **Grant admin consent** (ถ้าใช้ Sites.Selected ต้องให้สิทธิ์แอปกับไซต์ที่จะใช้ด้วย)",
+          "**API permissions** › Microsoft Graph › **Application permissions** › **Sites.Selected** (แนะนำ) หรือ **Sites.ReadWrite.All** แล้วกด **Grant admin consent** (ถ้าใช้ Sites.Selected ต้องให้สิทธิ์แอปกับไซต์ที่จะใช้ด้วย) · ถ้าเก็บใน **OneDrive** ต้องใช้ **Files.ReadWrite.All** แทน",
           "**Certificates & secrets** › New client secret › คัดลอกค่าในช่อง **Value** (เห็นครั้งเดียว) และจดวันหมดอายุ",
         ],
       },
@@ -530,8 +530,9 @@ export const HELP_TOPICS: HelpTopic[] = [
         type: "steps",
         title: "เชื่อมต่อในหลังบ้าน",
         items: [
-          "กรอก Tenant ID, Client ID, Client secret และ URL ของไซต์ SharePoint",
-          "กด **ทดสอบการเชื่อมต่อ** แล้วเลือกคลังเอกสาร (และโฟลเดอร์หลักถ้าต้องการ)",
+          "กรอก Tenant ID, Client ID และ Client secret",
+          "เลือก **เก็บไฟล์ที่**: SharePoint (ใส่ URL ของไซต์) หรือ OneDrive (ใส่อีเมลบัญชีองค์กร แนะนำบัญชีกลางของบริษัท)",
+          "กด **ทดสอบการเชื่อมต่อ** แล้วเลือกคลังเอกสาร (SharePoint เท่านั้น) และโฟลเดอร์หลักถ้าต้องการ",
           "ติ๊ก **เปิดใช้งาน** แล้วกด **บันทึกการเชื่อมต่อ** ระบบตรวจการเชื่อมต่ออีกครั้งก่อนบันทึก",
         ],
       },

@@ -471,6 +471,8 @@ model MicrosoftIntegration {
   clientSecretEnc  String    @default("") // เข้ารหัสแล้ว ห้ามส่งกลับไปหน้าเว็บ
   clientSecretHint String    @default("") // 4 ตัวท้ายของ secret ไว้บอกว่าใช้ตัวไหนอยู่
   secretExpiresAt  DateTime? // วันหมดอายุของ secret (ใช้เตือนล่วงหน้า)
+  storage          String    @default("sharepoint") // sharepoint | onedrive
+  oneDriveUser     String    @default("") // อีเมลเจ้าของ OneDrive (บัญชีองค์กร) เมื่อ storage = onedrive
   siteUrl          String    @default("") // https://<tenant>.sharepoint.com/sites/<site>
   siteId           String    @default("")
   siteName         String    @default("")

@@ -97,11 +97,30 @@ export async function listChildren(c: MsCredentials, driveId: string, folderPath
 
 export type VerifyResult = { site: SpSite; drives: SpDrive[]; drive: SpDrive | null; folder: SpItem | null };
 
-/** ตรวจการเชื่อมต่อครบทุกขั้น: token → ไซต์ → คลังเอกสาร → โฟลเดอร์ */
+/** OneDrive ของบัญชีองค์กร (ต้องมีสิทธิ์ Files.ReadWrite.All แบบ Application) */
+export async function resolveOneDrive(c: MsCredentials, email: string): Promise<SpDrive> {
+  try {
+    return await graph<SpDrive>(c, `/users/${encodeURIComponent(email)}/drive?$select=id,name,webUrl`);
+  } catch (e) {
+    if (e instanceof GraphError && e.status === 404)
+      throw new GraphError(`ไม่พบ OneDrive ของ ${email} — บัญชีต้องมี license และเคยเปิด OneDrive อย่างน้อยครั้งหนึ่ง`, 404, e.code);
+    if (e instanceof GraphError && e.status === 403)
+      throw new GraphError("แอปยังไม่มีสิทธิ์เข้า OneDrive — เพิ่มสิทธิ์ Files.ReadWrite.All (Application) แล้วกด Grant admin consent", 403, e.code);
+    throw e;
+  }
+}
+
+/** ตรวจการเชื่อมต่อครบทุกขั้น: token → ไซต์ (หรือ OneDrive) → คลังเอกสาร → โฟลเดอร์ */
 export async function verify(
   c: MsCredentials,
-  opts: { siteUrl: string; driveId?: string; folderPath?: string }
+  opts: { storage?: "sharepoint" | "onedrive"; oneDriveUser?: string; siteUrl: string; driveId?: string; folderPath?: string }
 ): Promise<VerifyResult> {
+  if (opts.storage === "onedrive") {
+    const drive = await resolveOneDrive(c, opts.oneDriveUser ?? "");
+    const folder = await getFolder(c, drive.id, opts.folderPath ?? "");
+    const site = { id: "", displayName: `OneDrive ของ ${opts.oneDriveUser}`, webUrl: drive.webUrl };
+    return { site, drives: [drive], drive, folder };
+  }
   const site = await resolveSite(c, opts.siteUrl);
   const drives = await listDrives(c, site.id);
   if (!opts.driveId) return { site, drives, drive: null, folder: null };

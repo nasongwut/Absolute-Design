@@ -12,6 +12,8 @@ type Saved = {
   secret: "none" | "ok" | "unreadable";
   secretHint: string;
   secretExpiresAt: string;
+  storage: "sharepoint" | "onedrive";
+  oneDriveUser: string;
   siteUrl: string;
   siteName: string;
   driveId: string;
@@ -31,6 +33,8 @@ type Form = {
   clientSecret: string;
   clearSecret: boolean;
   secretExpiresAt: string;
+  storage: "sharepoint" | "onedrive";
+  oneDriveUser: string;
   siteUrl: string;
   driveId: string;
   folderPath: string;
@@ -46,6 +50,8 @@ const toForm = (s: Saved): Form => ({
   clientSecret: "",
   clearSecret: false,
   secretExpiresAt: s.secretExpiresAt,
+  storage: s.storage,
+  oneDriveUser: s.oneDriveUser,
   siteUrl: s.siteUrl,
   driveId: s.driveId,
   folderPath: s.folderPath,
@@ -164,7 +170,7 @@ export default function MicrosoftSettings() {
       setSaved(data as Saved);
       setForm(toForm(data as Saved));
       setReplaceSecret(false);
-      setNotice({ ok: true, text: (data as Saved).enabled ? "บันทึกแล้ว — เชื่อมต่อ SharePoint สำเร็จ" : "บันทึกแล้ว (ยังไม่เปิดใช้งาน)" });
+      setNotice({ ok: true, text: (data as Saved).enabled ? `บันทึกแล้ว — เชื่อมต่อ ${(data as Saved).storage === "onedrive" ? "OneDrive" : "SharePoint"} สำเร็จ` : "บันทึกแล้ว (ยังไม่เปิดใช้งาน)" });
     } catch {
       setNotice({ ok: false, text: "ติดต่อเซิร์ฟเวอร์ไม่ได้" });
     } finally {
@@ -319,6 +325,61 @@ export default function MicrosoftSettings() {
       </Field>
       <div className="hidden sm:block" />
 
+      <fieldset className="sm:col-span-2">
+        <legend className="mb-1.5 text-sm font-medium">เก็บไฟล์ที่</legend>
+        <div className="flex flex-wrap gap-2">
+          {([
+            ["sharepoint", "SharePoint (ไซต์ของทีม)"],
+            ["onedrive", "OneDrive (บัญชีองค์กร)"],
+          ] as const).map(([v, label]) => (
+            <label
+              key={v}
+              className={`flex h-10 cursor-pointer items-center gap-2 rounded-lg border px-3.5 text-sm ${form.storage === v ? "border-[#008080] bg-[#e6f4f4] font-medium" : "border-[#c4d7d7] bg-white"}`}
+            >
+              <input
+                type="radio"
+                name="ms-storage"
+                value={v}
+                checked={form.storage === v}
+                onChange={() => {
+                  set("storage", v);
+                  set("driveId", "");
+                  setDrives([]);
+                  setTest(null);
+                }}
+                className="accent-[#008080]"
+              />
+              {label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      {form.storage === "onedrive" ? (
+      <div className="sm:col-span-2">
+        <Field
+          label="อีเมลเจ้าของ OneDrive"
+          htmlFor="ms-onedrive"
+          hint="บัญชี Microsoft 365 ขององค์กร (แนะนำบัญชีกลาง เช่น files@บริษัท) · แอปต้องมีสิทธิ์ Files.ReadWrite.All แบบ Application · ใช้กับ OneDrive ส่วนตัว (@outlook.com) ไม่ได้"
+        >
+          <input
+            id="ms-onedrive"
+            type="email"
+            className={inputBase}
+            value={form.oneDriveUser}
+            onChange={(e) => {
+              set("oneDriveUser", e.target.value);
+              set("driveId", "");
+              setDrives([]);
+              setTest(null);
+            }}
+            placeholder="files@contoso.com"
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </Field>
+      </div>
+      ) : (
       <div className="sm:col-span-2">
         <Field label="URL ของไซต์ SharePoint" htmlFor="ms-site" hint="เปิดไซต์ใน SharePoint แล้วคัดลอก URL จากแถบที่อยู่ (ส่วนท้าย เช่น /Shared Documents ตัดให้เอง)">
           <input
@@ -338,7 +399,9 @@ export default function MicrosoftSettings() {
           />
         </Field>
       </div>
+      )}
 
+      {form.storage === "sharepoint" && (
       <Field
         label="คลังเอกสาร (Document library)"
         htmlFor="ms-drive"
@@ -359,7 +422,8 @@ export default function MicrosoftSettings() {
           ))}
         </select>
       </Field>
-      <Field label="โฟลเดอร์หลัก (ไม่บังคับ)" htmlFor="ms-folder" hint='เช่น Website/Uploads · เว้นว่าง = ใช้รากของคลังเอกสาร'>
+      )}
+      <Field label="โฟลเดอร์หลัก (ไม่บังคับ)" htmlFor="ms-folder" hint='เช่น Website/Uploads · เว้นว่าง = ใช้โฟลเดอร์บนสุด'>
         <input
           id="ms-folder"
           className={inputBase}
@@ -378,15 +442,18 @@ export default function MicrosoftSettings() {
         >
           {test.ok ? (
             <>
-              <p className="font-medium">เชื่อมต่อได้ — ไซต์ “{test.site?.name}”</p>
+              <p className="font-medium">
+                {form.storage === "onedrive" ? `เชื่อมต่อได้ — ${test.site?.name}` : `เชื่อมต่อได้ — ไซต์ “${test.site?.name}”`}
+              </p>
               <p className="mt-0.5">
-                พบคลังเอกสาร {test.drives?.length ?? 0} รายการ
-                {form.driveId ? "" : " — เลือกคลังเอกสาร แล้วกดบันทึก"}
+                {form.storage === "onedrive"
+                  ? "เปิดใช้งาน แล้วกดบันทึก"
+                  : <>พบคลังเอกสาร {test.drives?.length ?? 0} รายการ{form.driveId ? "" : " — เลือกคลังเอกสาร แล้วกดบันทึก"}</>}
                 {test.folderUrl && (
                   <>
                     {" · "}
                     <a href={test.folderUrl} target="_blank" rel="noreferrer" className="underline">
-                      เปิดโฟลเดอร์ใน SharePoint
+                      เปิดโฟลเดอร์
                     </a>
                   </>
                 )}

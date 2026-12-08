@@ -32,7 +32,7 @@ async function sp() {
 }
 async function requireSp() {
   const s = await sp();
-  if (!s) throw new Error("ยังไม่ได้เชื่อมต่อ SharePoint — ตั้งค่าที่หลังบ้าน › ตั้งค่าระบบ › เชื่อมต่อ Microsoft");
+  if (!s) throw new Error("ยังไม่ได้เชื่อมต่อ SharePoint / OneDrive — ตั้งค่าที่หลังบ้าน › ตั้งค่าระบบ › เชื่อมต่อ Microsoft");
   return s;
 }
 

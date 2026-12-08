@@ -3,7 +3,7 @@ import { getAdminWith } from "@/lib/admin-auth";
 import { seal } from "@/lib/secret-box";
 import { GraphError, clearTokenCache } from "@/lib/microsoft/graph";
 import { verify } from "@/lib/microsoft/sharepoint";
-import { parseMicrosoftForm } from "@/lib/microsoft/form";
+import { missingLocation, parseMicrosoftForm } from "@/lib/microsoft/form";
 import {
   credentialsOf,
   getMicrosoftRow,
@@ -32,7 +32,9 @@ export async function PUT(req: Request) {
   const secretChanged = Boolean(form.clientSecret) || form.clearSecret;
   const secretEnc = form.clientSecret ? seal(form.clientSecret) : form.clearSecret ? "" : current.clientSecretEnc;
   const secretHint = form.clientSecret ? form.clientSecret.slice(-4) : form.clearSecret ? "" : current.clientSecretHint;
-  const siteChanged = form.siteUrl !== current.siteUrl;
+  // ที่เก็บไฟล์เปลี่ยน (ไซต์ / ชนิด / เจ้าของ OneDrive) = ต้องเลือกคลังเอกสารใหม่
+  const siteChanged =
+    form.siteUrl !== current.siteUrl || form.storage !== current.storage || form.oneDriveUser !== current.oneDriveUser;
 
   const data = {
     enabled: form.enabled,
@@ -41,10 +43,11 @@ export async function PUT(req: Request) {
     clientSecretEnc: secretEnc,
     clientSecretHint: secretHint,
     secretExpiresAt: form.secretExpiresAt,
+    storage: form.storage,
+    oneDriveUser: form.oneDriveUser,
     siteUrl: form.siteUrl,
     folderPath: form.folderPath,
     updatedBy: user.name || user.email,
-    // ไซต์เปลี่ยน = ต้องเลือกคลังเอกสารใหม่
     siteId: siteChanged ? "" : current.siteId,
     siteName: siteChanged ? "" : current.siteName,
     driveId: siteChanged && !form.driveId ? "" : form.driveId,
@@ -53,15 +56,17 @@ export async function PUT(req: Request) {
 
   if (form.enabled) {
     // เปิดใช้งานได้เมื่อเชื่อมต่อได้จริงเท่านั้น
-    if (!form.tenantId || !form.clientId || !form.siteUrl)
-      return bad("กรอก Tenant ID, Client ID และ URL ของไซต์ให้ครบก่อนเปิดใช้งาน");
+    const missing = missingLocation(form);
+    if (!form.tenantId || !form.clientId || missing)
+      return bad(`กรอก Tenant ID, Client ID และ${missing || "ข้อมูลที่เก็บไฟล์"}ให้ครบก่อนเปิดใช้งาน`);
     const creds = credentialsOf({ ...current, tenantId: form.tenantId, clientId: form.clientId, clientSecretEnc: secretEnc });
     if (!creds) return bad("กรอก Client secret ก่อนเปิดใช้งาน");
-    if (!form.driveId) return bad("กดทดสอบการเชื่อมต่อ แล้วเลือกคลังเอกสารก่อนเปิดใช้งาน");
+    if (form.storage === "sharepoint" && !form.driveId) return bad("กดทดสอบการเชื่อมต่อ แล้วเลือกคลังเอกสารก่อนเปิดใช้งาน");
     if (secretChanged) clearTokenCache();
     try {
-      const r = await verify(creds, { siteUrl: form.siteUrl, driveId: form.driveId, folderPath: form.folderPath });
-      Object.assign(data, { siteId: r.site.id, siteName: r.site.displayName, driveName: r.drive?.name ?? "" });
+      const r = await verify(creds, form);
+      // OneDrive: คลังเอกสารมีอันเดียว ได้ id จากการตรวจ
+      Object.assign(data, { siteId: r.site.id, siteName: r.site.displayName, driveId: r.drive?.id ?? data.driveId, driveName: r.drive?.name ?? "" });
     } catch (e) {
       const message = e instanceof GraphError ? e.message : "ตรวจการเชื่อมต่อไม่สำเร็จ";
       await updateMicrosoftRow({ lastTestAt: new Date(), lastTestOk: false, lastTestMessage: message });

@@ -6,7 +6,7 @@ type Saved = { state: "idle" | "saving" | "ok" | "error"; text?: string; url?: s
 
 export default function PrintButton() {
   const preview = useSearchParams().get("preview") === "1";
-  // /control-company/print/<kind>/<id> → บันทึก PDF ลง SharePoint ทุกครั้งที่สั่งพิมพ์ (ทุกเอกสารที่มีหน้าพิมพ์)
+  // /control-company/print/<kind>/<id> → บันทึก PDF ลง SharePoint / OneDrive ทุกครั้งที่สั่งพิมพ์ (ทุกเอกสารที่มีหน้าพิมพ์)
   const m = usePathname().match(/\/control-company\/print\/([^/]+)\/([^/]+)/);
   const kind = m?.[1];
   const id = m?.[2];
@@ -16,7 +16,7 @@ export default function PrintButton() {
   const archive = useCallback(() => {
     if (!kind || !id || busy.current || navigator.webdriver) return; // webdriver = Chrome ฝั่งเซิร์ฟเวอร์ที่กำลังสร้าง PDF
     busy.current = true;
-    setSaved({ state: "saving", text: "กำลังบันทึก PDF ลง SharePoint..." });
+    setSaved({ state: "saving", text: "กำลังบันทึก PDF..." });
     fetch("/api/control-company/print-pdf", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -24,8 +24,8 @@ export default function PrintButton() {
     })
       .then(async (r) => {
         const d = await r.json().catch(() => ({}));
-        if (!r.ok || !d.ok) throw new Error(d.message || "บันทึกลง SharePoint ไม่สำเร็จ");
-        setSaved({ state: "ok", text: `บันทึกลง SharePoint แล้ว: ${d.folder}/${d.name}`, url: d.webUrl });
+        if (!r.ok || !d.ok) throw new Error(d.message || "บันทึก PDF ไม่สำเร็จ");
+        setSaved({ state: "ok", text: `บันทึกลง ${d.place ?? "SharePoint"} แล้ว: ${d.folder}/${d.name}`, url: d.webUrl });
       })
       .catch((e: Error) => setSaved({ state: "error", text: e.message }))
       .finally(() => {

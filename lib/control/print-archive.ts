@@ -3,7 +3,7 @@ import { getSharePoint } from "@/lib/microsoft/settings";
 import { getSiteAndDrive, uploadSmallFile } from "@/lib/control/graph";
 import { renderPrintPdf } from "@/lib/control/pdf";
 
-// เก็บ PDF ของทุกเอกสารที่มีหน้าพิมพ์ (/control-company/print/<kind>/<id>) ลง SharePoint
+// เก็บ PDF ของทุกเอกสารที่มีหน้าพิมพ์ (/control-company/print/<kind>/<id>) ลง SharePoint หรือ OneDrive (ตามที่ตั้งค่าไว้)
 // ไฟล์อยู่ที่ <โฟลเดอร์หลัก>/<folder>/<ปี พ.ศ.>/<เลขเอกสาร>.pdf (ชื่อซ้ำ = เขียนทับด้วยฉบับล่าสุด)
 // เพิ่มหน้าพิมพ์ใหม่ → เพิ่มรายการใน PRINT_DOCS ด้วย ชื่อ key ต้องตรงกับโฟลเดอร์ใต้ /control-company/print/
 
@@ -37,8 +37,9 @@ export class ArchiveError extends Error {
 export async function archivePrintPdf(kind: string, id: string, sessionToken: string, uploaderEmail?: string) {
   const def = Object.hasOwn(PRINT_DOCS, kind) ? PRINT_DOCS[kind] : null;
   if (!def || !/^[\w-]{1,64}$/.test(id)) throw new ArchiveError("ไม่รู้จักเอกสารนี้", 400);
-  if (!(await getSharePoint()))
-    throw new ArchiveError("ยังไม่ได้เชื่อมต่อ SharePoint — ตั้งค่าที่หลังบ้าน › ตั้งค่าระบบ › เชื่อมต่อ Microsoft", 409);
+  const sp = await getSharePoint();
+  if (!sp)
+    throw new ArchiveError("ยังไม่ได้เชื่อมต่อ SharePoint / OneDrive — ตั้งค่าที่หลังบ้าน › ตั้งค่าระบบ › เชื่อมต่อ Microsoft", 409);
   const doc = await def.find(id);
   if (!doc) throw new ArchiveError("ไม่พบเอกสาร", 404);
 
@@ -62,5 +63,5 @@ export async function archivePrintPdf(kind: string, id: string, sessionToken: st
   };
   await prisma.file.upsert({ where: { driveItemId: item.id }, create: { driveItemId: item.id, ...meta }, update: meta });
 
-  return { name: item.name, folder, webUrl: item.webUrl ?? null, label: def.label };
+  return { name: item.name, folder, webUrl: item.webUrl ?? null, label: def.label, place: sp.label };
 }

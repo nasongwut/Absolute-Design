@@ -37,6 +37,8 @@ export function microsoftToApi(row: MicrosoftIntegration) {
     secret: secretState(row),
     secretHint: row.clientSecretHint,
     secretExpiresAt: day(row.secretExpiresAt),
+    storage: row.storage === "onedrive" ? ("onedrive" as const) : ("sharepoint" as const),
+    oneDriveUser: row.oneDriveUser,
     siteUrl: row.siteUrl,
     siteId: row.siteId,
     siteName: row.siteName,
@@ -68,6 +70,8 @@ export async function getSharePoint() {
     siteId: row.siteId,
     driveId: row.driveId,
     folderPath: base,
+    /** ชื่อที่เก็บไฟล์สำหรับแสดงผู้ใช้ */
+    label: row.storage === "onedrive" ? "OneDrive" : "SharePoint",
     /** รายการในโฟลเดอร์หลัก หรือโฟลเดอร์ย่อย (path ต่อจากโฟลเดอร์หลัก) */
     list: (sub = "") => listChildren(creds, row.driveId, [base, sub].filter(Boolean).join("/")),
   };
