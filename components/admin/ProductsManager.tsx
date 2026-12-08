@@ -709,7 +709,7 @@ export default function ProductsManager() {
                     }}
                     aria-describedby="p-cc-hint"
                   >
-                    <option value="">ไม่เชื่อม — กรอกจำนวนสต็อกเอง</option>
+                    <option value="">สร้าง Part No. ใหม่จาก SKU (อัตโนมัติ)</option>
                     {(ccOptions ?? [])
                       .filter((o) => o.publishable || o.id === form.ccProductId)
                       .map((o) => {
@@ -727,7 +727,7 @@ export default function ProductsManager() {
                   <p id="p-cc-hint" className="mt-1.5 text-sm text-[#53696b]">
                     {ccOptions === null
                       ? "กำลังโหลด Part No. ..."
-                      : `เลือกได้เฉพาะ Part No. ที่ตั้งเป็น "เผยแพร่ได้" ใน ระบบควบคุมบริษัท › สินค้าและสต็อก (${(ccOptions ?? []).filter((o) => o.publishable).length} รายการ) · เชื่อมแล้วสต็อกบนเว็บ = "พร้อมขาย" และอัปเดตเองเมื่อแก้สต็อกที่นั่น`}
+                      : `สินค้าบนเว็บกับระบบควบคุมบริษัทเป็นข้อมูลชุดเดียวกัน — สต็อกบนเว็บ = "พร้อมขาย" แก้ที่ ระบบควบคุมบริษัท › สินค้าและสต็อก · ไม่เลือก = ผูกกับ Part No. ที่ตรงกับ SKU หรือสร้างใหม่ (จำนวนที่กรอกเป็นคงเหลือเริ่มต้น)`}
                   </p>
                 </div>
                 <div className="flex flex-col">
@@ -743,7 +743,7 @@ export default function ProductsManager() {
                     disabled={!!form.ccProductId}
                     onChange={(e) => set("stock", e.target.value)}
                   />
-                  {form.ccProductId && <p className="mt-1.5 text-sm text-[#53696b]">ดึงจากระบบควบคุมบริษัท</p>}
+                  <p className="mt-1.5 text-sm text-[#53696b]">{form.ccProductId ? "ดึงจากระบบควบคุมบริษัท" : "จำนวนเริ่มต้น (ต่อไปแก้ที่ระบบควบคุมบริษัท)"}</p>
                 </div>
                 <div className="flex flex-col">
                   <label htmlFor="p-low" className="mb-1.5 text-sm font-medium">แจ้งเตือนใกล้หมดเมื่อเหลือ</label>

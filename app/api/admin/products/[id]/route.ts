@@ -5,7 +5,7 @@ import { isAdmin } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 import { parseProductInput } from "@/lib/products";
 import { toProduct } from "@/lib/repo/catalog";
-import { checkLink } from "@/lib/stock-link";
+import { checkLink, ensureCcForWebProduct } from "@/lib/stock-link";
 
 const bad = (message: string, status = 400) =>
   NextResponse.json({ message }, { status });
@@ -43,7 +43,11 @@ export async function PATCH(req: Request, { params }: Ctx) {
     input.stock = link.stock;
   }
 
-  const updated = await prisma.product.update({ where: { id }, data: input });
+  let updated = await prisma.product.update({ where: { id }, data: input });
+  if (!updated.ccProductId) {
+    await ensureCcForWebProduct(id); // ข้อมูลชุดเดียวกัน: ทุกสินค้าบนเว็บมี Part No.
+    updated = (await prisma.product.findUnique({ where: { id } })) ?? updated;
+  }
   revalidateTag(PRODUCTS_TAG, { expire: 0 }); // หน้าเว็บ /products อัปเดตทันที
   return NextResponse.json(toProduct(updated));
 }
@@ -52,6 +56,9 @@ export async function PATCH(req: Request, { params }: Ctx) {
 export async function DELETE(_req: Request, { params }: Ctx) {
   if (!(await isAdmin())) return bad("Unauthorized", 401);
   const { id } = await params;
+  // ลบจากเว็บ = Part No. ยังอยู่ในระบบควบคุมบริษัท แต่เปลี่ยนเป็น "เผยแพร่ไม่ได้" (ไม่สร้างกลับมาเอง)
+  const linked = await prisma.product.findUnique({ where: { id }, select: { ccProductId: true } });
+  if (linked?.ccProductId) await prisma.ccProduct.update({ where: { id: linked.ccProductId }, data: { publishable: false } });
   const r = await prisma.product.deleteMany({ where: { id } });
   if (r.count === 0) return bad("ไม่พบสินค้า", 404);
   revalidateTag(PRODUCTS_TAG, { expire: 0 }); // หน้าเว็บ /products อัปเดตทันที

@@ -56,7 +56,7 @@ export type PublicProduct = {
   sku: string;
   name: string;
   description: string;
-  price: number;
+  price: number | null; // null = ไม่แสดงราคา (ตั้ง "แสดงราคา" ไว้ปิด) — ไม่เปิดเผยราคาที่ซ่อนบนหน้าเว็บ
   imageUrl: string;
   stockStatus: StockState; // ok | low | out (ไม่เปิดเผยจำนวนสต็อกจริง)
   category: { id: string; name: string } | null;
@@ -71,7 +71,7 @@ function toPublicProduct(p: DbProductWithCat, locale: Locale): PublicProduct {
     sku: p.sku,
     name: pick(p.name, p.nameEn, locale),
     description: pick(p.description, p.descriptionEn, locale),
-    price: Number(p.price),
+    price: p.showPrice ? Number(p.price) : null,
     imageUrl: p.imageUrl,
     stockStatus: stockState(p),
     category: ref(p.category, locale),

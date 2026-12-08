@@ -3,7 +3,7 @@ import { requireControl } from "@/lib/control/session";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/control/db";
 import { s, n, fail, ok, prismaError } from "./util";
-import { syncWebStock } from "@/lib/stock-link";
+import { ensureWebForCc, syncWebStock } from "@/lib/stock-link";
 
 export async function saveProduct(fd: FormData) {
   await requireControl("edit");
@@ -23,7 +23,9 @@ export async function saveProduct(fd: FormData) {
   };
   try {
     const saved = id ? await prisma.product.update({ where: { id }, data }) : await prisma.product.create({ data });
-    await syncWebStock(saved.id, saved.publishable); // สินค้าบนเว็บที่ผูก Part No. นี้ → สต็อกตาม "พร้อมขาย" / ปิดขายถ้าเผยแพร่ไม่ได้
+    // ข้อมูลชุดเดียวกัน: เผยแพร่ได้ → มีสินค้าบนเว็บ (สร้างให้ถ้ายังไม่มี เฉพาะข้อมูลที่เปิดเผยได้)
+    if (saved.publishable) await ensureWebForCc(saved.id);
+    await syncWebStock(saved.id, saved.publishable); // สต็อกบนเว็บ = พร้อมขาย / ปิดขายถ้าเผยแพร่ไม่ได้
   } catch (e) {
     return prismaError(e, `Part No. ${partNo} มีอยู่แล้ว`);
   }
@@ -33,6 +35,8 @@ export async function saveProduct(fd: FormData) {
 
 export async function deleteProduct(id: string) {
   await requireControl("edit");
+  const web = await prisma.product.findUnique({ where: { id }, select: { webProduct: { select: { name: true } } } });
+  if (web?.webProduct) return fail(`ลบไม่ได้ Part No. นี้เป็นสินค้าบนเว็บ "${web.webProduct.name}" — ลบที่หลังบ้าน › สินค้า ก่อน หรือตั้งเป็นเผยแพร่ไม่ได้`);
   const used = await prisma.quotationItem.count({ where: { productId: id } }) + await prisma.documentItem.count({ where: { productId: id } });
   if (used) return fail(`ลบไม่ได้ สินค้านี้ถูกใช้ในเอกสาร ${used} รายการ`);
   try { await prisma.product.delete({ where: { id } }); } catch (e) { return prismaError(e); }

@@ -364,6 +364,14 @@ async function seedWorks() {
   for (const w of works) await prisma.work.upsert({ where: { slug: w.slug }, update: {}, create: w });
 }
 
+// สินค้าบนเว็บกับระบบควบคุมบริษัทเป็นข้อมูลชุดเดียวกัน (prisma/sql/unify-products.sql — รันซ้ำได้)
+async function unifyProducts() {
+  const { readFileSync } = await import("node:fs");
+  const sql = readFileSync(`${process.cwd()}/prisma/sql/unify-products.sql`, "utf8");
+  for (const stmt of sql.split(/;\s*\n/).map((x) => x.replace(/^\s*--.*$/gm, "").trim()).filter(Boolean))
+    await prisma.$executeRawUnsafe(stmt);
+}
+
 async function main() {
   await seedUsers();
   await seedCompany();
@@ -373,6 +381,7 @@ async function main() {
   await seedOrders();
   await seedWorks();
   await seedWebsiteProducts();
+  await unifyProducts();
   console.log("seed เสร็จแล้ว");
 }
 

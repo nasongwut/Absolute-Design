@@ -5,7 +5,7 @@ import { isAdmin } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 import { parseProductInput } from "@/lib/products";
 import { toProduct } from "@/lib/repo/catalog";
-import { checkLink } from "@/lib/stock-link";
+import { checkLink, ensureCcForWebProduct } from "@/lib/stock-link";
 
 const bad = (message: string, status = 400) =>
   NextResponse.json({ message }, { status });
@@ -42,7 +42,12 @@ export async function POST(req: Request) {
     input.stock = link.stock;
   }
 
-  const product = await prisma.product.create({ data: input });
+  let product = await prisma.product.create({ data: input });
+  if (!product.ccProductId) {
+    // ข้อมูลชุดเดียวกัน: ไม่ได้เลือก Part No. → ผูกกับ Part No. ที่ตรงกับ SKU หรือสร้างใหม่ในระบบควบคุมบริษัท
+    await ensureCcForWebProduct(product.id);
+    product = (await prisma.product.findUnique({ where: { id: product.id } })) ?? product;
+  }
   revalidateTag(PRODUCTS_TAG, { expire: 0 }); // หน้าเว็บ /products อัปเดตทันที
   return NextResponse.json(toProduct(product), { status: 201 });
 }

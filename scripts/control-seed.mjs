@@ -256,8 +256,16 @@ async function main() {
     await prisma.file.upsert({ where: { driveItemId: id }, create: { driveItemId: id, ...data }, update: data });
   }
 
+  // ข้อมูลสินค้าชุดเดียวกับสินค้าบนเว็บ (prisma/sql/unify-products.sql — รันซ้ำได้)
+  await unifyProducts();
+
   const counts = await Promise.all([prisma.customer.count(), prisma.quotation.count(), prisma.document.count(), prisma.product.count(), prisma.journalEntry.count()]);
   console.log(`🌱 seed เสร็จ: ลูกค้า ${counts[0]} · ใบเสนอราคา ${counts[1]} · เอกสาร ${counts[2]} · สินค้า ${counts[3]} · สมุดรายวัน ${counts[4]}`);
+}
+
+async function unifyProducts() {
+  const sql = await import("node:fs").then((fs) => fs.readFileSync(`${process.cwd()}/prisma/sql/unify-products.sql`, "utf8"));
+  for (const stmt of sql.split(/;\s*\n/).map((x) => x.replace(/^\s*--.*$/gm, "").trim()).filter(Boolean)) await db.$executeRawUnsafe(stmt);
 }
 
 main()

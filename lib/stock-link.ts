@@ -1,8 +1,11 @@
 import { revalidateTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { PRODUCTS_TAG } from "@/lib/site/products";
+import { slugify } from "@/lib/slug";
 
-// เชื่อมสต็อก: สินค้าบนเว็บ (products) ←→ สินค้าในระบบควบคุมบริษัท (cc_products)
+// เชื่อมสต็อก: สินค้าบนเว็บ (products) ←→ สินค้าในระบบควบคุมบริษัท (cc_products) — ข้อมูลชุดเดียวกัน
+// · ทุกสินค้าบนเว็บมี Part No. (สร้างให้อัตโนมัติจาก SKU) · Part No. ที่ "เผยแพร่ได้" มีสินค้าบนเว็บ (สร้างให้อัตโนมัติ)
+// · ความลับทางการค้า (ราคาซื้อ ราคาที่เคยเสนอ Supplier จำนวนจอง หมายเหตุ) ไม่ถูกคัดลอกไปหน้าเว็บ
 // สินค้าบนเว็บที่ผูก Part No. ไว้ → stock = พร้อมขาย (คงเหลือยืนยัน − จองแล้ว, ไม่มีรายการสต็อก = 0)
 // อัปเดตทุกครั้งที่บันทึกสินค้าใน /control-company/inventory หรือบันทึกสินค้าในหลังบ้าน
 
@@ -53,3 +56,78 @@ export async function ccProductOptions() {
   }));
 }
 export type CcProductOption = Awaited<ReturnType<typeof ccProductOptions>>[number];
+
+const SKU_OK = /^[A-Za-z0-9][A-Za-z0-9._-]{1,39}$/;
+
+/** สินค้าบนเว็บที่ยังไม่มี Part No. → ผูกกับ Part No. ที่ตรงกับ SKU หรือสร้าง Part No. ใหม่ (เผยแพร่ได้) */
+export async function ensureCcForWebProduct(productId: string) {
+  const p = await prisma.product.findUnique({ where: { id: productId } });
+  if (!p || p.ccProductId) return;
+  const same = await prisma.ccProduct.findFirst({
+    where: { partNo: { equals: p.sku, mode: "insensitive" }, webProduct: null },
+    select: { id: true },
+  });
+  const ccId =
+    same?.id ??
+    (
+      await prisma.ccProduct.create({
+        data: {
+          partNo: p.sku,
+          description: p.name,
+          stockQty: p.stock, // คงเหลือยืนยันเริ่มต้น = สต็อกที่กรอกในหลังบ้าน
+          condition: p.condition === "used" ? "Used" : "New",
+          publishable: true,
+        },
+        select: { id: true },
+      })
+    ).id;
+  await prisma.ccProduct.update({ where: { id: ccId }, data: { publishable: true } });
+  await prisma.product.update({ where: { id: p.id }, data: { ccProductId: ccId } });
+  await syncWebStock(ccId);
+}
+
+async function uniqueValue(base: string, taken: (v: string) => Promise<boolean>, max: number) {
+  for (let i = 1; i < 100; i++) {
+    const suffix = i === 1 ? "" : `-${i}`;
+    const v = base.slice(0, max - suffix.length) + suffix;
+    if (!(await taken(v))) return v;
+  }
+  return `${base.slice(0, max - 9)}-${Date.now().toString(36)}`;
+}
+
+/**
+ * Part No. ที่ "เผยแพร่ได้" แต่ยังไม่มีสินค้าบนเว็บ → สร้างสินค้าบนเว็บให้ (เปิดขาย)
+ * คัดลอกเฉพาะข้อมูลที่เปิดเผยได้: Part No. (เป็น SKU) รายละเอียด (เป็นชื่อ) และสภาพ
+ * ไม่คัดลอก: ราคาซื้ออ้างอิง ราคาที่เคยเสนอ Supplier จำนวนจอง หมายเหตุสต็อก/ราคา
+ * ราคาและจำนวนไม่แสดงบนเว็บ (ติดต่อสอบถาม) จนกว่าจะตั้งที่หลังบ้าน › สินค้า
+ */
+export async function ensureWebForCc(ccProductId: string) {
+  const c = await prisma.ccProduct.findUnique({
+    where: { id: ccProductId },
+    select: { id: true, partNo: true, description: true, condition: true, publishable: true, stockQty: true, reservedQty: true, webProduct: { select: { id: true } } },
+  });
+  if (!c || !c.publishable || c.webProduct) return null;
+  const skuBase = SKU_OK.test(c.partNo) ? c.partNo.toUpperCase() : c.partNo.toUpperCase().replace(/[^A-Z0-9._-]+/g, "-").replace(/^[^A-Z0-9]+/, "") || "PART";
+  const sku = await uniqueValue(skuBase.length < 2 ? `${skuBase}-0` : skuBase, async (v) => !!(await prisma.product.findUnique({ where: { sku: v }, select: { id: true } })), 40);
+  const slug = await uniqueValue(slugify(c.partNo) || "part", async (v) => !!(await prisma.product.findUnique({ where: { slug: v }, select: { id: true } })), 80);
+  const ready = readyQty(c);
+  const product = await prisma.product.create({
+    data: {
+      sku,
+      slug,
+      name: c.description.replace(/\s+/g, " ").trim().slice(0, 120) || c.partNo,
+      price: 0,
+      showPrice: false, // ราคาไม่แสดงบนเว็บ ("ติดต่อสอบถามราคา")
+      showStock: false, // จำนวนไม่แสดงบนเว็บ ("สอบถามจำนวนกับทีมงาน")
+      stock: ready,
+      availability: ready > 0 ? "in_stock" : "enquire",
+      condition: c.condition === "Used" || c.condition === "Refurbished" ? "used" : "new",
+      conditionDetail: c.condition === "Refurbished" ? "Refurbished" : "",
+      isActive: true,
+      ccProductId: c.id,
+    },
+    select: { id: true, name: true },
+  });
+  revalidateTag(PRODUCTS_TAG, { expire: 0 });
+  return product;
+}

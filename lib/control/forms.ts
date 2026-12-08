@@ -26,7 +26,7 @@ export const productFields = (suppliers: { value: string; label: string }[]): Fi
   { name: "condition", label: "สภาพ", type: "select", options: ["New", "Used", "Refurbished"].map((v) => ({ value: v, label: v })) },
   { name: "publishable", label: "เผยแพร่บนเว็บไซต์", type: "select", required: true, options: [
     { value: "no", label: "เผยแพร่ไม่ได้ (ใช้ภายใน)" }, { value: "yes", label: "เผยแพร่ได้" },
-  ], hint: "เผยแพร่ได้ = ผูกกับสินค้าบนเว็บที่หลังบ้าน › สินค้า ได้ (สต็อกบนเว็บ = พร้อมขาย)" },
+  ], hint: "เผยแพร่ได้ = มีสินค้าบนเว็บ (สร้างให้อัตโนมัติ ไม่แสดงราคา/ต้นทุน/Supplier) · สต็อกบนเว็บ = พร้อมขาย" },
   { name: "supplierId", label: "Supplier", type: "select", options: suppliers },
   { name: "description", label: "รายละเอียดสินค้า", type: "textarea", required: true },
   { name: "stockQty", label: "คงเหลือยืนยัน", type: "number", hint: "ว่าง = ไม่มีรายการสต็อก" },
