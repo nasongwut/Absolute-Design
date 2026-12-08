@@ -6,9 +6,14 @@
 
 | ชั้น | เทคโนโลยี |
 | --- | --- |
-| แอป | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4 |
-| ฐานข้อมูล | PostgreSQL + Prisma 7 (`@prisma/adapter-pg`) |
-| Login | bcryptjs + session token (เก็บแฮชใน `admin_sessions`) |
+| Framework | Next.js 16 (App Router, Turbopack, cacheComponents), React 19, TypeScript 5 |
+| UI | Tailwind CSS 4 · กราฟ SVG/CSS (ไม่ใช้ไลบรารีกราฟ) |
+| ฐานข้อมูล | PostgreSQL 18 · Prisma 7 (`@prisma/adapter-pg`, `pg`) |
+| Login / ความปลอดภัย | bcryptjs + session token (แฮชใน `admin_sessions`) · สิทธิ์รายเมนู · secret เข้ารหัส AES-256-GCM |
+| เชื่อมต่อภายนอก | Microsoft Graph → SharePoint (ตั้งค่าในหลังบ้าน) |
+| สถิติ | เก็บเองในตาราง `page_views` (ไม่ใช้ cookie / Google Analytics) |
+| เครื่องมือ | Node.js 24 · ESLint 9 · tsx · dotenv |
+| Server | Ubuntu · Nginx · PM2 (blue/green) · Certbot · UFW · Fail2ban · pgAdmin 4 (Docker) |
 
 ## เริ่มต้น
 
