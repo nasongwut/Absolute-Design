@@ -41,6 +41,7 @@ export const layoutPage = {
     rights: text("ข้อความลิขสิทธิ์", "สงวนลิขสิทธิ์ทั้งหมด", "All Rights Reserved.", { max: 80 }),
     allProducts: text("ลิงก์สินค้าทั้งหมด", "สินค้าทั้งหมด", "All Products", { max: 40 }),
     ourServices: text("ลิงก์บริการของเรา", "บริการของเรา", "Our Services", { max: 40 }),
+    admin: text("ลิงก์เข้าระบบหลังบ้าน", "Admin", "Admin", { max: 40 }),
   }),
   channels: group("ช่องทางติดต่อ (ใช้ในส่วนท้ายและหน้าติดต่อเรา)", {
     phone: text("คำว่า โทรศัพท์", "โทรศัพท์", "Phone", { max: 40 }),

@@ -81,6 +81,10 @@ export default function SiteFooter({
             <Link href={href(locale, "services")} className="hover:text-white/90 transition-colors">
               {f.ourServices}
             </Link>
+            {/* ลิงก์เข้าหลังบ้าน (ยังไม่ล็อกอิน → /admin-login) · rel=nofollow ไม่ให้ search engine ตาม */}
+            <Link href="/ab-admin" prefetch={false} rel="nofollow" className="hover:text-white/90 transition-colors">
+              {f.admin}
+            </Link>
           </div>
         </div>
       </div>
