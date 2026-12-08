@@ -417,29 +417,6 @@ export default function MicrosoftSettings() {
         )}
       </div>
 
-      <details className="rounded-lg border border-[#d4e3e3] bg-white px-4 py-3 text-sm sm:col-span-2">
-        <summary className="cursor-pointer font-medium">วิธีสร้างแอปใน Microsoft Entra (ทำครั้งเดียว)</summary>
-        <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-[#3d5456]">
-          <li>
-            เข้า <b>entra.microsoft.com</b> ด้วยบัญชีผู้ดูแล Microsoft 365 › <b>App registrations</b> › <b>New registration</b> ตั้งชื่อ
-            เช่น “Absolute Website” แล้วกด Register
-          </li>
-          <li>คัดลอก <b>Application (client) ID</b> และ <b>Directory (tenant) ID</b> จากหน้า Overview มาใส่ด้านบน</li>
-          <li>
-            <b>API permissions</b> › Add a permission › Microsoft Graph › <b>Application permissions</b> › เลือก{" "}
-            <b>Sites.Selected</b> (แนะนำ: เข้าได้เฉพาะไซต์ที่อนุญาต) หรือ <b>Sites.ReadWrite.All</b> (ทุกไซต์) แล้วกด{" "}
-            <b>Grant admin consent</b>
-          </li>
-          <li>
-            ถ้าเลือก Sites.Selected ผู้ดูแล SharePoint ต้องให้สิทธิ์แอปกับไซต์ที่จะใช้ (สิทธิ์ write) อีกขั้น
-          </li>
-          <li>
-            <b>Certificates &amp; secrets</b> › New client secret › คัดลอกค่าในช่อง <b>Value</b> (เห็นครั้งเดียว) มาใส่ด้านบน
-            และจดวันหมดอายุไว้
-          </li>
-          <li>ใส่ URL ของไซต์ › กด <b>ทดสอบการเชื่อมต่อ</b> › เลือกคลังเอกสาร › เปิดใช้งาน › <b>บันทึกการเชื่อมต่อ</b></li>
-        </ol>
-      </details>
     </fieldset>
   );
 }

@@ -1,5 +1,6 @@
 import { adminFont as plex } from "@/components/admin/font";
 import MicrosoftSettings from "@/components/admin/MicrosoftSettings";
+import MicrosoftSetupGuide from "@/components/admin/MicrosoftSetupGuide";
 
 // เชื่อมต่อ Microsoft 365 / SharePoint — ค่าทั้งหมดเก็บในฐานข้อมูล (ไม่ใช้ .env)
 // สิทธิ์ตรวจที่ API: ดู = "ตั้งค่าบริษัท > ดู", บันทึก/ทดสอบ = "ตั้งค่าบริษัท > แก้ไข"
@@ -21,6 +22,7 @@ export default function MicrosoftSettingsPage() {
             <p className="mt-1 max-w-[32ch] text-sm leading-relaxed text-[#53696b]">
               กรอกข้อมูลแอปจาก Microsoft Entra กดทดสอบ เลือกคลังเอกสาร แล้วเปิดใช้งาน ระบบตรวจการเชื่อมต่ออีกครั้งก่อนบันทึก
             </p>
+            <MicrosoftSetupGuide className="mt-4" />
           </div>
           <div className="grid gap-5 sm:grid-cols-2">
             <MicrosoftSettings />
