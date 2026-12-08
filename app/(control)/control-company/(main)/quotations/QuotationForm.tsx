@@ -14,7 +14,8 @@ const WORK_TYPES = ["ขายสินค้า", "งานบริการ"
 const UNITS = ["ชิ้น", "ชุด", "Ea.", "Set", "Lot"];
 const VALIDITY = ["15 วัน", "30 วัน", "60 วัน"];
 const PAYMENT = ["เงินสด", "เครดิต 30 วัน", "เครดิต 60 วัน"];
-const newItem = (): Item => ({ key: Date.now() + Math.random(), detail: "", workType: "", qty: "", unit: "", price: "", cost: "" });
+// key ต้องเหมือนกันทั้งฝั่ง server และ client (ห้ามใช้ Date.now / Math.random → hydration error)
+const newItem = (key = 1): Item => ({ key, detail: "", workType: "", qty: "", unit: "", price: "", cost: "" });
 const n = (s: string) => Number(String(s).replace(/,/g, "")) || 0;
 const str = (v: number | string | null | undefined) => (v == null ? "" : String(v));
 
@@ -178,7 +179,7 @@ export default function QuotationForm({ customers, nextSeq, edit }: { customers:
               <section className="q-sec">
                 <div className="q-sec-head">
                   <span className="q-no">03</span><h3>รายละเอียดงาน</h3>
-                  <button className="btn" style={{ fontWeight: 700, color: "var(--text)" }} onClick={() => setItems((x) => [...x, newItem()])}>+ เพิ่มรายการ</button>
+                  <button className="btn" style={{ fontWeight: 700, color: "var(--text)" }} onClick={() => setItems((x) => [...x, newItem(Math.max(0, ...x.map((y) => y.key)) + 1)])}>+ เพิ่มรายการ</button>
                 </div>
                 {items.map((it, idx) => (
                   <div key={it.key} style={{ marginBottom: 28 }}>
