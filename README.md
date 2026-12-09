@@ -134,6 +134,24 @@ scripts/               ติดตั้ง dev / deploy server
 | 19:45 | `871559f` | ตั้งค่าระบบ 3 แท็บ: ข้อมูลบริษัท · Key · การจัดเก็บข้อมูล (Root path + path ย่อยของเอกสาร) |
 | 20:19 | `b83bf8f` | สินค้าบนเว็บ + ระบบควบคุมบริษัท = ข้อมูลชุดเดียวกัน · ไม่เปิดเผยราคาซื้อ/ราคาที่เสนอ/Supplier บนเว็บ |
 
+### 9 ธ.ค. 2569 — ตรวจและแก้ความปลอดภัย (OWASP Top 10 / ASVS L2)
+
+| เวลา | commit | งาน |
+| --- | --- | --- |
+| 12:51 | `8599214` | schema ความปลอดภัย: audit log, session idle timeout, ไฟล์ภายใน (media.isPublic) |
+| 13:00 | `4cd8598` | หลังบ้าน: ตรวจสิทธิ์รายเมนูทุก API · กันยกระดับสิทธิ์ผู้ใช้ · กันเดารหัสผ่าน · CSRF · audit log |
+| 13:02 | `2295c21` | ระบบควบคุมบริษัท: สิทธิ์ เพิ่ม/แก้/ลบ · CSV injection · จำกัดคลังเอกสาร · PDF แยก context |
+| 13:01 | `84643dc` | หน้าเว็บ: ฟอร์มติดต่อ (rate limit, ตรวจไฟล์จริง) · security headers/CSP · นโยบายความเป็นส่วนตัว |
+| 12:56 | `8e64e08` | SECRET_BOX_KEY + HKDF (เข้ารหัส secret) · สิทธิ์ Microsoft แบบน้อยที่สุด |
+| 13:09 | `4ee99e8` | สคริปต์ deploy/ติดตั้ง: backup เข้ารหัส · ไม่ restore อัตโนมัติ · seed production · pin เวอร์ชัน |
+| 13:12 | `d231351` | nginx rate limit · PDPA retention · enquiries 403 |
+| 13:27 | `808ad34` | ตรวจซ้ำรอบ 2 หลังบ้าน: login throttle แบบ lock · ยืนยันรหัสเดิม · owner ไม่ถูกลดสิทธิ์ |
+| 13:29 | `8a77724` | ตรวจซ้ำรอบ 2 ระบบควบคุมบริษัท: ใบเสร็จซ้ำ · ซ่อนปุ่มตามสิทธิ์ · error page |
+| 13:27 | `aaad0c3` | ตรวจซ้ำรอบ 2 หน้าเว็บ: Turnstile · public API ไม่ส่งรูป data URL · แคช 1 นาที |
+| 13:35 | `0e1b737` | ตรวจซ้ำรอบ 2 deploy: host key ed25519 · SECRET_BOX_KEY บังคับใน production · nginx --nginx-only |
+| 13:37 | `f6edf7c` | รวมงานรอบ 2 |
+| 13:42 | `51e05a2` | ปิดรายการจากการตรวจยืนยันรอบสุดท้าย |
+
 ### Migration
 
 | migration | เพิ่มอะไร |
@@ -151,6 +169,9 @@ scripts/               ติดตั้ง dev / deploy server
 | `20261208140000_product_cc_link` | ผูกสินค้าบนเว็บกับ Part No. + เผยแพร่ได้/ไม่ได้ |
 | `20261208150000_storage_paths` | path ย่อยของเอกสารแต่ละประเภท |
 | `20261208160000_unify_products` | (ข้อมูล) รวมสินค้าบนเว็บกับ Part No. เป็นชุดเดียวกัน |
+| `20261209100000_security_hardening` | audit log · session idle timeout · media.isPublic |
+| `20261209110000_enquiry_created_index` | index ข้อความติดต่อ (rate limit / retention) |
+| `20261209120000_media_private_backfill` | (ข้อมูล) ไฟล์ภายในที่ค้างเป็น private |
 
 ## หมายเหตุนักพัฒนา
 
