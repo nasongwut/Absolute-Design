@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { open } from "@/lib/secret-box";
+import { needsReseal, open, seal } from "@/lib/secret-box";
 import type { MicrosoftIntegration } from "@/generated/prisma/client";
 import type { MsCredentials } from "@/lib/microsoft/graph";
 import { listChildren } from "@/lib/microsoft/sharepoint";
@@ -9,20 +9,53 @@ import { readStorage } from "@/lib/microsoft/storage-paths";
 
 const ID = 1;
 
-export const getMicrosoftRow = () =>
-  prisma.microsoftIntegration.upsert({ where: { id: ID }, update: {}, create: { id: ID } });
+/** AAD ของ client secret ที่เข้ารหัส (ต้องใช้ค่าเดียวกันทั้ง seal และ open) */
+export const MS_SECRET_AAD = "microsoft.clientSecret";
+
+/** เข้ารหัส client secret สำหรับเก็บในฐานข้อมูล */
+export const sealClientSecret = (plain: string) => seal(plain, MS_SECRET_AAD);
+
+const openClientSecret = (sealed: string) => (sealed ? open(sealed, MS_SECRET_AAD) : null);
+
+/**
+ * ค่าเก่าเข้ารหัสแบบ v1 (กุญแจจาก DATABASE_URL) และตอนนี้ตั้ง SECRET_BOX_KEY แล้ว
+ * → เข้ารหัสใหม่เป็น v2 แล้วบันทึก (best effort: ล้มเหลวก็ใช้ค่าเดิมต่อ)
+ */
+async function resealIfLegacy(row: MicrosoftIntegration): Promise<MicrosoftIntegration> {
+  try {
+    if (!row.clientSecretEnc || !needsReseal(row.clientSecretEnc)) return row;
+    const plain = open(row.clientSecretEnc, MS_SECRET_AAD);
+    if (plain === null) return row; // อ่านไม่ได้ (รหัสผ่านฐานข้อมูลเปลี่ยน) — ให้ผู้ดูแลกรอกใหม่
+    const next = sealClientSecret(plain);
+    // เขียนเฉพาะเมื่อค่ายังเป็นค่าเดิม (กันทับ secret ใหม่ที่เพิ่งบันทึกพร้อมกัน)
+    const r = await prisma.microsoftIntegration.updateMany({
+      where: { id: ID, clientSecretEnc: row.clientSecretEnc },
+      data: { clientSecretEnc: next },
+    });
+    if (r.count === 1) {
+      console.info("[secret-box] re-sealed Microsoft client secret v1 -> v2");
+      return { ...row, clientSecretEnc: next };
+    }
+  } catch (e) {
+    console.warn("[secret-box] re-seal of Microsoft client secret failed:", (e as Error).message);
+  }
+  return row;
+}
+
+export const getMicrosoftRow = async () =>
+  resealIfLegacy(await prisma.microsoftIntegration.upsert({ where: { id: ID }, update: {}, create: { id: ID } }));
 
 export const updateMicrosoftRow = (data: Parameters<typeof prisma.microsoftIntegration.update>[0]["data"]) =>
   prisma.microsoftIntegration.update({ where: { id: ID }, data });
 
-/** none = ยังไม่ได้กรอก, ok = ใช้ได้, unreadable = ถอดรหัสไม่ได้ (รหัสผ่านฐานข้อมูลเปลี่ยน) ต้องกรอกใหม่ */
+/** none = ยังไม่ได้กรอก, ok = ใช้ได้, unreadable = ถอดรหัสไม่ได้ (SECRET_BOX_KEY / รหัสผ่านฐานข้อมูลเปลี่ยน) ต้องกรอกใหม่ */
 export function secretState(row: MicrosoftIntegration): "none" | "ok" | "unreadable" {
   if (!row.clientSecretEnc) return "none";
-  return open(row.clientSecretEnc) === null ? "unreadable" : "ok";
+  return openClientSecret(row.clientSecretEnc) === null ? "unreadable" : "ok";
 }
 
 export function credentialsOf(row: MicrosoftIntegration, newSecret = ""): MsCredentials | null {
-  const clientSecret = newSecret || open(row.clientSecretEnc) || "";
+  const clientSecret = newSecret || openClientSecret(row.clientSecretEnc) || "";
   if (!row.tenantId || !row.clientId || !clientSecret) return null;
   return { tenantId: row.tenantId, clientId: row.clientId, clientSecret };
 }

@@ -97,7 +97,14 @@ export default function StorageSettings() {
         className={`mt-6 rounded-lg px-4 py-3 text-sm ${data.connected ? "bg-[#e3f4e8] text-[#1b6e3c]" : "bg-[#fff4e0] text-[#7a5300]"}`}
       >
         {data.connected ? (
-          <>เก็บไฟล์ที่ {data.place}{data.location && ` — ${data.location}`}</>
+          <>
+            เก็บไฟล์ที่ {data.place}{data.location && ` — ${data.location}`}
+            {data.place === "OneDrive" && (
+              <span className="mt-1 block text-xs text-[#8c1d18]">
+                โหมด OneDrive ใช้สิทธิ์ Files.ReadWrite.All ทั้งองค์กร — แนะนำเปลี่ยนเป็น SharePoint + Sites.Selected
+              </span>
+            )}
+          </>
         ) : (
           <>
             ยังไม่ได้เชื่อมต่อ SharePoint / OneDrive — ระหว่างนี้ไฟล์เก็บในฐานข้อมูล ตั้งค่าได้ที่แท็บ{" "}

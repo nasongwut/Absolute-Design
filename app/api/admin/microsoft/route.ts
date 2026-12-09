@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAdminWith } from "@/lib/admin-auth";
-import { seal } from "@/lib/secret-box";
+import { audit } from "@/lib/audit";
 import { GraphError, clearTokenCache } from "@/lib/microsoft/graph";
 import { verify } from "@/lib/microsoft/sharepoint";
 import { missingLocation, parseMicrosoftForm } from "@/lib/microsoft/form";
@@ -8,11 +8,14 @@ import {
   credentialsOf,
   getMicrosoftRow,
   microsoftToApi,
+  sealClientSecret,
   updateMicrosoftRow,
 } from "@/lib/microsoft/settings";
 
 // การเชื่อมต่อ Microsoft 365 / SharePoint (หน้า /ab-admin/settings/microsoft)
 // ดู: สิทธิ์ "ตั้งค่าบริษัท > ดู" · บันทึก: "ตั้งค่าบริษัท > แก้ไข"
+// ทุกการบันทึก / เปลี่ยน client secret / เปลี่ยนที่เก็บไฟล์ (SharePoint ↔ OneDrive, เจ้าของ OneDrive)
+// บันทึกลง admin_audit_logs (ไม่มีค่า secret)
 
 export async function GET() {
   if (!(await getAdminWith("company", "view")))
@@ -31,7 +34,7 @@ export async function PUT(req: Request) {
   const current = await getMicrosoftRow();
   form.folderPath = current.folderPath; // Root path ตั้งที่แท็บ "ตั้งค่าการจัดเก็บข้อมูล" (/api/admin/microsoft/storage)
   const secretChanged = Boolean(form.clientSecret) || form.clearSecret;
-  const secretEnc = form.clientSecret ? seal(form.clientSecret) : form.clearSecret ? "" : current.clientSecretEnc;
+  const secretEnc = form.clientSecret ? sealClientSecret(form.clientSecret) : form.clearSecret ? "" : current.clientSecretEnc;
   const secretHint = form.clientSecret ? form.clientSecret.slice(-4) : form.clearSecret ? "" : current.clientSecretHint;
   // ที่เก็บไฟล์เปลี่ยน (ไซต์ / ชนิด / เจ้าของ OneDrive) = ต้องเลือกคลังเอกสารใหม่
   const siteChanged =
@@ -78,5 +81,35 @@ export async function PUT(req: Request) {
     ...data,
     ...(form.enabled ? { lastTestAt: new Date(), lastTestOk: true, lastTestMessage: "เชื่อมต่อสำเร็จ" } : {}),
   });
+
+  const actor = { id: user.id, email: user.email };
+  await audit("microsoft.settings.save", {
+    actor,
+    target: "microsoft_integration",
+    detail: {
+      enabled: { from: current.enabled, to: saved.enabled },
+      tenantIdChanged: current.tenantId !== saved.tenantId,
+      clientIdChanged: current.clientId !== saved.clientId,
+      storage: saved.storage,
+      siteUrl: saved.siteUrl,
+      driveChanged: current.driveId !== saved.driveId,
+      secretChanged,
+    },
+  });
+  if (secretChanged)
+    await audit(form.clientSecret ? "microsoft.secret.change" : "microsoft.secret.clear", {
+      actor,
+      target: "microsoft_integration",
+      detail: { hint: form.clientSecret ? saved.clientSecretHint : "", expiresAt: saved.secretExpiresAt?.toISOString().slice(0, 10) ?? "" },
+    });
+  if (current.storage !== saved.storage || current.oneDriveUser !== saved.oneDriveUser)
+    await audit("microsoft.storage_target.change", {
+      actor,
+      target: "microsoft_integration",
+      detail: {
+        storage: { from: current.storage, to: saved.storage },
+        oneDriveUser: { from: current.oneDriveUser, to: saved.oneDriveUser },
+      },
+    });
   return NextResponse.json(microsoftToApi(saved));
 }

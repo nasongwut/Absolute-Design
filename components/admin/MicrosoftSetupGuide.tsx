@@ -280,6 +280,9 @@ function ArtPermissions() {
       <T x={46} y={242} size={10} color={MUTED}>
         Sites.ReadWrite.All
       </T>
+      <T x={150} y={242} size={9} color="#b3261e">
+        (ไม่แนะนำ)
+      </T>
       <Btn x={26} y={254} w={110} label="Add permissions" primary />
       {/* ตารางผล */}
       <T x={256} y={108} bold size={10} color={MUTED}>
@@ -525,6 +528,8 @@ type Step = {
   fields?: { id: string; label: string }[];
   link?: { href: string; label: string };
   optional?: string;
+  /** คำเตือน / หมายเหตุด้านความปลอดภัยใต้เนื้อหา */
+  note?: ReactNode;
 };
 
 function CopyBox({ text }: { text: string }) {
@@ -631,18 +636,24 @@ function buildSteps(clientId: string, siteUrl: string): Step[] {
             เลือก <b>Microsoft Graph</b>
           </li>
           <li>
-            เลือก <b>Application permissions</b> (ไม่ใช่ Delegated) › ค้นคำว่า Sites › ติ๊ก <b>Sites.Selected</b> (แนะนำ — เข้าได้เฉพาะไซต์ที่อนุญาต)
-            หรือ <b>Sites.ReadWrite.All</b> (เข้าได้ทุกไซต์ ตั้งค่าง่ายกว่า) › Add permissions
+            เลือก <b>Application permissions</b> (ไม่ใช่ Delegated) › ค้นคำว่า Sites › ติ๊ก <b>Sites.Selected</b> เท่านั้น
+            (เข้าได้เฉพาะไซต์ที่อนุญาตในขั้นถัดไป) › Add permissions
           </li>
           <li>
             กด <b>Grant admin consent for …</b> จนสถานะเป็น <span className="text-[#1b6e3c]">✔ Granted</span>
           </li>
         </ol>
       ),
+      note: (
+        <p className="mt-3 rounded-lg border border-[#f0c9c4] bg-[#fdf3f2] px-3 py-2 text-[#8c1d18]">
+          <b>ไม่แนะนำ</b> Sites.ReadWrite.All หรือ Files.ReadWrite.All — เป็นสิทธิ์ทั้งองค์กร ถ้า Client secret รั่ว ผู้ไม่หวังดีอ่าน/เขียนไฟล์ได้ทุกไซต์และ
+          OneDrive ของทุกคน ใช้ Sites.Selected แล้วอนุญาตเฉพาะไซต์ที่ใช้เก็บไฟล์ของเว็บไซต์ · โหมด OneDrive ต้องใช้ Files.ReadWrite.All
+          (ทั้งองค์กร) จึงไม่แนะนำ ถ้าจำเป็นต้องใช้ ให้ใช้บัญชีบริการแยก (เช่น files@บริษัท) ที่ไม่มีไฟล์อื่น
+        </p>
+      ),
     },
     {
-      title: "อนุญาตแอปกับไซต์ (เฉพาะ Sites.Selected)",
-      optional: "ข้ามขั้นนี้ได้ถ้าเลือก Sites.ReadWrite.All",
+      title: "อนุญาตแอปกับไซต์ (Sites.Selected)",
       art: <ArtSitesSelected />,
       body: (
         <>
@@ -682,6 +693,12 @@ function buildSteps(clientId: string, siteUrl: string): Step[] {
           </li>
           <li>จดวันในคอลัมน์ Expires มาใส่ช่องวันหมดอายุ เพื่อให้ระบบเตือนก่อนหมดอายุ</li>
         </ol>
+      ),
+      note: (
+        <p className="mt-3 text-[#53696b]">
+          ความปลอดภัย: เลือกอายุ secret ให้สั้นที่สุดที่ดูแลได้ และหมุนเวียนก่อนหมดอายุ · Microsoft แนะนำให้ใช้ <b>certificate</b> แทน client secret
+          สำหรับแอปที่ทำงานบนเซิร์ฟเวอร์ (หน้าตั้งค่านี้ยังรองรับเฉพาะ client secret) · ค่าที่กรอกถูกเข้ารหัสด้วย SECRET_BOX_KEY ของเซิร์ฟเวอร์
+        </p>
       ),
       fields: [
         { id: "ms-secret", label: "ไปกรอก Client secret" },
@@ -826,7 +843,10 @@ export default function MicrosoftSetupGuide({ className = "" }: { className?: st
             {/* เนื้อหา */}
             <div className="min-w-0 p-5 md:p-6">
               {step.art}
-              <div className="mt-4 text-sm leading-relaxed text-[#2a4244]">{step.body}</div>
+              <div className="mt-4 text-sm leading-relaxed text-[#2a4244]">
+                {step.body}
+                {step.note}
+              </div>
               {(step.fields || step.link) && (
                 <div className="mt-4 flex flex-wrap gap-2">
                   {step.link && (

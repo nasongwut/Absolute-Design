@@ -246,7 +246,7 @@ export default function MicrosoftSettings() {
             htmlFor="ms-secret"
             hint={
               saved.secret === "unreadable"
-                ? "อ่าน secret เดิมไม่ได้แล้ว (รหัสผ่านฐานข้อมูลถูกเปลี่ยน) กรุณากรอกใหม่"
+                ? "อ่าน secret เดิมไม่ได้แล้ว (SECRET_BOX_KEY หรือรหัสผ่านฐานข้อมูลถูกเปลี่ยน) กรุณากรอกใหม่"
                 : "Certificates & secrets › Client secrets › ค่าในช่อง Value (คัดลอกได้ครั้งเดียวตอนสร้าง) · เก็บแบบเข้ารหัส"
             }
           >
@@ -330,8 +330,8 @@ export default function MicrosoftSettings() {
         <legend className="mb-1.5 text-sm font-medium">เก็บไฟล์ที่</legend>
         <div className="flex flex-wrap gap-2">
           {([
-            ["sharepoint", "SharePoint (ไซต์ของทีม)"],
-            ["onedrive", "OneDrive (บัญชีองค์กร)"],
+            ["sharepoint", "SharePoint + Sites.Selected (แนะนำ)"],
+            ["onedrive", "OneDrive (บัญชีองค์กร · ไม่แนะนำ)"],
           ] as const).map(([v, label]) => (
             <label
               key={v}
@@ -354,6 +354,17 @@ export default function MicrosoftSettings() {
             </label>
           ))}
         </div>
+        {form.storage === "onedrive" ? (
+          <p role="alert" className="mt-2 rounded-lg border border-[#f0c9c4] bg-[#fdf3f2] px-3 py-2 text-xs leading-relaxed text-[#8c1d18]">
+            <b>คำเตือน:</b> โหมด OneDrive ต้องให้แอปมีสิทธิ์ <b>Files.ReadWrite.All แบบ Application</b> ซึ่งอ่าน/เขียน OneDrive ของ
+            <b>ทุกคนในองค์กร</b>ได้ ถ้า Client secret รั่วจะกระทบไฟล์ทั้งบริษัท · แนะนำใช้ SharePoint + Sites.Selected แทน · ถ้าจำเป็นต้องใช้
+            OneDrive ให้ใช้บัญชีบริการแยก (เช่น files@บริษัท) ที่ไม่มีไฟล์อื่น ห้ามใช้บัญชีของผู้บริหารหรือพนักงาน · การเปลี่ยนที่เก็บไฟล์ถูกบันทึกใน log
+          </p>
+        ) : (
+          <p className="mt-2 text-xs text-[#53696b]">
+            แนะนำ: ให้แอปมีสิทธิ์ <b>Sites.Selected</b> เท่านั้น แล้วอนุญาตเฉพาะไซต์ที่ใช้เก็บไฟล์ (ดูคู่มือ) — ไม่ต้องใช้ Sites.ReadWrite.All
+          </p>
+        )}
       </fieldset>
 
       {form.storage === "onedrive" ? (
@@ -361,7 +372,7 @@ export default function MicrosoftSettings() {
         <Field
           label="อีเมลเจ้าของ OneDrive"
           htmlFor="ms-onedrive"
-          hint="บัญชี Microsoft 365 ขององค์กร (แนะนำบัญชีกลาง เช่น files@บริษัท) · แอปต้องมีสิทธิ์ Files.ReadWrite.All แบบ Application · ใช้กับ OneDrive ส่วนตัว (@outlook.com) ไม่ได้"
+          hint="ใช้บัญชีบริการแยกเท่านั้น (เช่น files@บริษัท) ไม่ใช่บัญชีของบุคคล · แอปต้องมีสิทธิ์ Files.ReadWrite.All แบบ Application (สิทธิ์ทั้งองค์กร) · ใช้กับ OneDrive ส่วนตัว (@outlook.com) ไม่ได้"
         >
           <input
             id="ms-onedrive"

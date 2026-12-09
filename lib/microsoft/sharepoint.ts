@@ -91,7 +91,10 @@ export async function listChildren(c: MsCredentials, driveId: string, folderPath
 
 export type VerifyResult = { site: SpSite; drives: SpDrive[]; drive: SpDrive | null; folder: SpItem | null };
 
-/** OneDrive ของบัญชีองค์กร (ต้องมีสิทธิ์ Files.ReadWrite.All แบบ Application) */
+/**
+ * OneDrive ของบัญชีองค์กร (ต้องมีสิทธิ์ Files.ReadWrite.All แบบ Application = เข้าถึง OneDrive ทุกคนในองค์กร)
+ * ไม่แนะนำ — ใช้ SharePoint + Sites.Selected เป็นหลัก ถ้าจำเป็นให้ใช้บัญชีบริการแยก
+ */
 export async function resolveOneDrive(c: MsCredentials, email: string): Promise<SpDrive> {
   try {
     return await graph<SpDrive>(c, `/users/${encodeURIComponent(email)}/drive?$select=id,name,webUrl`);
@@ -99,7 +102,7 @@ export async function resolveOneDrive(c: MsCredentials, email: string): Promise<
     if (e instanceof GraphError && e.status === 404)
       throw new GraphError(`ไม่พบ OneDrive ของ ${email} — บัญชีต้องมี license และเคยเปิด OneDrive อย่างน้อยครั้งหนึ่ง`, 404, e.code);
     if (e instanceof GraphError && e.status === 403)
-      throw new GraphError("แอปยังไม่มีสิทธิ์เข้า OneDrive — เพิ่มสิทธิ์ Files.ReadWrite.All (Application) แล้วกด Grant admin consent", 403, e.code);
+      throw new GraphError("แอปยังไม่มีสิทธิ์เข้า OneDrive — โหมดนี้ต้องใช้สิทธิ์ Files.ReadWrite.All (Application, ทั้งองค์กร) · แนะนำใช้ SharePoint + Sites.Selected แทน", 403, e.code);
     throw e;
   }
 }

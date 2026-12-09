@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAdminWith } from "@/lib/admin-auth";
+import { audit } from "@/lib/audit";
 import { GraphError } from "@/lib/microsoft/graph";
 import { getFolder } from "@/lib/microsoft/sharepoint";
 import { credentialsOf, getMicrosoftRow, getStorageSettings, updateMicrosoftRow } from "@/lib/microsoft/settings";
@@ -41,5 +42,10 @@ export async function PUT(req: Request) {
     }
   }
   await updateMicrosoftRow({ folderPath: parsed.root, storagePaths: parsed.settings, updatedBy: user.name || user.email });
+  await audit("microsoft.storage_paths.save", {
+    actor: { id: user.id, email: user.email },
+    target: "microsoft_integration",
+    detail: { root: { from: row.folderPath, to: parsed.root } },
+  });
   return NextResponse.json(await payload());
 }
