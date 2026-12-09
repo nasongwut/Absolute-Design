@@ -84,6 +84,9 @@ export async function DELETE(_req: Request, { params }: Ctx) {
   // ไม่มีสิทธิ์ = ลบสินค้าบนเว็บได้ แต่ไม่แตะ Part No. (บันทึกใน audit ว่าข้ามไป)
   const linked = await prisma.product.findUnique({ where: { id }, select: { ccProductId: true, sku: true, name: true } });
   const canEditControl = hasPerm(auth.admin, "control", "edit");
+  // สินค้าที่ผูก Part No. ลบได้เฉพาะผู้มีสิทธิ์แก้ระบบควบคุมบริษัท (ไม่งั้น Part No. ยัง "เผยแพร่ได้" แล้วถูกสร้างกลับมาเอง)
+  if (linked?.ccProductId && !canEditControl)
+    return bad("สินค้านี้ผูกกับระบบควบคุมบริษัท — ต้องมีสิทธิ์ \"ระบบควบคุมบริษัท › แก้ไข\" จึงลบได้ (หรือให้ผู้มีสิทธิ์ตั้ง Part No. เป็นเผยแพร่ไม่ได้)", 403);
   let ccUnpublished = false;
   if (linked?.ccProductId && canEditControl) {
     await prisma.ccProduct.updateMany({ where: { id: linked.ccProductId }, data: { publishable: false } });

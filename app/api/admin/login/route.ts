@@ -55,7 +55,8 @@ async function reserveAttempt(key: string, ip: string, userAgent: string): Promi
     ]);
     if (byEmailIp >= MAX_PER_EMAIL_IP) return { throttled: "email_ip" as const };
     if (byIp >= MAX_PER_IP) return { throttled: "ip" as const };
-    if (byEmail >= MAX_PER_EMAIL) return { throttled: "email" as const };
+    // เพดานรวมต่ออีเมลไม่ใช้กับคู่ (อีเมล, IP) ที่เพิ่งเข้าสู่ระบบสำเร็จ → ผู้โจมตีหลาย IP ล็อกผู้ใช้จริงจากเครื่องประจำไม่ได้
+    if (byEmail >= MAX_PER_EMAIL && !lastOk) return { throttled: "email" as const };
 
     const row = await tx.adminAuditLog.create({
       data: { action: "login.pending", target: key, ip, userAgent, detail: {} },
@@ -107,7 +108,8 @@ export async function POST(req: Request) {
     );
   }
 
-  const user = validEmail ? await prisma.adminUser.findUnique({ where: { email } }) : null;
+  // regex ใช้เลือก key ของการนับ/บันทึกเท่านั้น — ค้นผู้ใช้ด้วยอีเมลที่พิมพ์จริงเสมอ (อีเมลที่สร้างได้แต่ไม่ผ่าน regex ยังเข้าสู่ระบบได้)
+  const user = await prisma.adminUser.findUnique({ where: { email } });
   const ok = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
   if (!user || !user.passwordHash || !ok) {
     await settleAttempt(r.id, "login.fail", {

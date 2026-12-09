@@ -40,7 +40,19 @@ const RECEIPT_LOCK_MSG = "ใบกำกับภาษีนี้ออกใ
 
 /** ใบเสร็จรับเงิน (ที่ยังไม่ยกเลิก) ที่อ้างถึงใบกำกับภาษีเลขนี้ — issueReceipt เก็บ refs = เลขใบกำกับภาษี */
 function liveReceiptCount(invoiceNumber: string, db: Pick<ControlDb, "document"> = prisma) {
-  return db.document.count({ where: { kind: "RECEIPT", status: { not: "CANCELLED" }, refs: { contains: invoiceNumber } } });
+  // ตรงทั้งคำ (refs = เลขที่ หรือเป็นหนึ่งในรายการที่คั่นด้วย " / ") — ไม่ใช้ contains เพราะ INV-1 จะไปตรงกับ INV-10
+  return db.document.count({
+    where: {
+      kind: "RECEIPT",
+      status: { not: "CANCELLED" },
+      OR: [
+        { refs: invoiceNumber },
+        { refs: { startsWith: `${invoiceNumber} / ` } },
+        { refs: { endsWith: ` / ${invoiceNumber}` } },
+        { refs: { contains: ` / ${invoiceNumber} / ` } },
+      ],
+    },
+  });
 }
 
 export async function saveDocument(kind: DocKind, fd: FormData) {
