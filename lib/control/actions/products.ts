@@ -1,6 +1,6 @@
 "use server";
 import { controlUser, deniedMessage } from "@/lib/control/session";
-import { getAdminWith } from "@/lib/admin-auth";
+import { getAdmin } from "@/lib/admin-auth";
 import { MAX_AMOUNT } from "@/lib/control/validate";
 import { revalidatePath } from "next/cache";
 import { audit } from "@/lib/audit";
@@ -8,10 +8,6 @@ import { prisma } from "@/lib/control/db";
 import { s, n, fail, ok, prismaError } from "./util";
 import { ensureWebForCc, syncWebStock } from "@/lib/stock-link";
 
-// ensureWebForCc(ccId, { canPublish }) — ลายเซ็นใหม่ใน lib/stock-link.ts (อีกส่วนงานกำลังเพิ่ม)
-// canPublish = false/ไม่ระบุ → สร้างสินค้าบนเว็บแบบปิดขาย (isActive = false)
-// cast ไว้ให้ compile ได้กับลายเซ็นเดิม (อาร์กิวเมนต์ที่สองถูกเพิกเฉย) — ลบ cast ได้เมื่อ stock-link.ts รองรับแล้ว
-const ensureWeb = ensureWebForCc as (ccProductId: string, opts?: { canPublish?: boolean }) => Promise<unknown>;
 const isId = (v: unknown): v is string => typeof v === "string" && /^[\w-]{1,64}$/.test(v);
 
 export async function saveProduct(fd: FormData) {
@@ -41,8 +37,7 @@ export async function saveProduct(fd: FormData) {
     // ข้อมูลชุดเดียวกัน: เผยแพร่ได้ → มีสินค้าบนเว็บ (สร้างให้ถ้ายังไม่มี เฉพาะข้อมูลที่เปิดเผยได้)
     if (saved.publishable) {
       // เปิดขายบนเว็บทันทีได้เฉพาะผู้มีสิทธิ์ "สินค้า › เพิ่ม" ของหลังบ้าน (ไม่งั้นสร้างแบบปิดขายไว้ก่อน)
-      const canPublish = (await getAdminWith("products", "create")) !== null;
-      await ensureWeb(saved.id, { canPublish });
+      await ensureWebForCc(saved.id, await getAdmin());
     }
     await syncWebStock(saved.id, saved.publishable); // สต็อกบนเว็บ = พร้อมขาย / ปิดขายถ้าเผยแพร่ไม่ได้
   } catch (e) {

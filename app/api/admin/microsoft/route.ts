@@ -35,7 +35,14 @@ export async function PUT(req: Request) {
   const current = await getMicrosoftRow();
   form.folderPath = current.folderPath; // Root path ตั้งที่แท็บ "ตั้งค่าการจัดเก็บข้อมูล" (/api/admin/microsoft/storage)
   const secretChanged = Boolean(form.clientSecret) || form.clearSecret;
-  const secretEnc = form.clientSecret ? sealClientSecret(form.clientSecret) : form.clearSecret ? "" : current.clientSecretEnc;
+  let secretEnc: string;
+  try {
+    secretEnc = form.clientSecret ? sealClientSecret(form.clientSecret) : form.clearSecret ? "" : current.clientSecretEnc;
+  } catch (e) {
+    // production ไม่มี SECRET_BOX_KEY → ไม่ยอมเข้ารหัสด้วยกุญแจอ่อน (lib/secret-box.ts)
+    console.error("[microsoft] seal failed", (e as Error).message);
+    return NextResponse.json({ message: "เซิร์ฟเวอร์ยังไม่ได้ตั้งค่า SECRET_BOX_KEY — ให้ผู้ดูแลระบบตั้งค่าแล้ว restart ก่อนบันทึก Client secret" }, { status: 503 });
+  }
   const secretHint = form.clientSecret ? form.clientSecret.slice(-4) : form.clearSecret ? "" : current.clientSecretHint;
   // ที่เก็บไฟล์เปลี่ยน (ไซต์ / ชนิด / เจ้าของ OneDrive) = ต้องเลือกคลังเอกสารใหม่
   const siteChanged =
