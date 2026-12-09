@@ -138,7 +138,8 @@ export default function MicrosoftSettings() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form),
       });
-      const data: TestResult = await res.json().catch(() => ({ ok: false, message: "ทดสอบไม่สำเร็จ" }));
+      // 401/403 จาก adminApi ส่งมาแค่ { message } → ถือว่าไม่สำเร็จ
+      const data: TestResult = { ok: false, ...(await res.json().catch(() => ({ message: "ทดสอบไม่สำเร็จ" }))) };
       setTest(data);
       if (data.ok && data.drives) {
         setDrives(data.drives);

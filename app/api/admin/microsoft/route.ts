@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAdminWith } from "@/lib/admin-auth";
+import { actorOf, adminApi } from "@/lib/admin-api";
 import { audit } from "@/lib/audit";
 import { GraphError, clearTokenCache } from "@/lib/microsoft/graph";
 import { verify } from "@/lib/microsoft/sharepoint";
@@ -18,14 +18,15 @@ import {
 // บันทึกลง admin_audit_logs (ไม่มีค่า secret)
 
 export async function GET() {
-  if (!(await getAdminWith("company", "view")))
-    return NextResponse.json({ message: "ไม่มีสิทธิ์ดูการตั้งค่านี้" }, { status: 403 });
+  const g = await adminApi("company", "view"); // ไม่ได้ล็อกอิน = 401 · ไม่มีสิทธิ์ = 403
+  if (g.denied) return g.denied;
   return NextResponse.json(microsoftToApi(await getMicrosoftRow()));
 }
 
 export async function PUT(req: Request) {
-  const user = await getAdminWith("company", "edit");
-  if (!user) return NextResponse.json({ message: "ไม่มีสิทธิ์แก้ไขการตั้งค่านี้" }, { status: 403 });
+  const g = await adminApi("company", "edit");
+  if (g.denied) return g.denied;
+  const user = g.admin;
   const bad = (message: string) => NextResponse.json({ message }, { status: 400 });
 
   const { form, error } = parseMicrosoftForm(await req.json().catch(() => null));
@@ -82,7 +83,7 @@ export async function PUT(req: Request) {
     ...(form.enabled ? { lastTestAt: new Date(), lastTestOk: true, lastTestMessage: "เชื่อมต่อสำเร็จ" } : {}),
   });
 
-  const actor = { id: user.id, email: user.email };
+  const actor = actorOf(user);
   await audit("microsoft.settings.save", {
     actor,
     target: "microsoft_integration",

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { NEWS_TAG } from "@/lib/site/news";
 import { actorOf, adminApi } from "@/lib/admin-api";
-import { audit } from "@/lib/audit";
+import { audit, fieldsOf } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { parseContentCategoryInput } from "@/lib/contents";
 import { nameTaken, toContentCategory } from "@/lib/repo/catalog";
@@ -32,6 +32,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
     return bad("ลิงก์ (slug) นี้ถูกใช้แล้ว กรุณาตั้งใหม่");
 
   const updated = await prisma.contentCategory.update({ where: { id }, data: parsed.data, include: withCount });
+  await audit("content_category.update", { actor: actorOf(auth.admin), target: id, detail: { name: updated.name, fields: fieldsOf(body) } });
   revalidateTag(NEWS_TAG, { expire: 0 }); // หน้าเว็บอัปเดตทันที
   return NextResponse.json(toContentCategory(updated));
 }

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { PRODUCTS_TAG } from "@/lib/site/products";
-import { adminApi } from "@/lib/admin-api";
+import { actorOf, adminApi } from "@/lib/admin-api";
+import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { parseCategoryInput } from "@/lib/products";
 import { nameTaken, toCategory } from "@/lib/repo/catalog";
@@ -34,6 +35,7 @@ export async function POST(req: Request) {
     return bad("ลิงก์ (slug) นี้ถูกใช้แล้ว กรุณาตั้งใหม่");
 
   const category = await prisma.category.create({ data: parsed.data, include: withCount });
+  await audit("category.create", { actor: actorOf(auth.admin), target: category.id, detail: { name: category.name, slug: category.slug } });
   revalidateTag(PRODUCTS_TAG, { expire: 0 }); // หน้าเว็บ /products อัปเดตทันที
   return NextResponse.json(toCategory(category), { status: 201 });
 }

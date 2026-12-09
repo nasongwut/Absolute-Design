@@ -99,6 +99,7 @@ export type AdminUser = {
   lastLogin: string | null;
   createdAt: string;
   hasPassword: boolean; // false = ยังไม่ได้ตั้งรหัสผ่าน (เข้าสู่ระบบไม่ได้)
+  isSelf?: boolean; // true = บัญชีของผู้ที่ล็อกอินอยู่ (เปลี่ยนอีเมล/รหัสผ่านต้องยืนยันรหัสผ่านปัจจุบัน)
 };
 
 export function clonePerms(p: Permissions): Permissions {

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { PRODUCTS_TAG } from "@/lib/site/products";
-import { adminApi } from "@/lib/admin-api";
+import { actorOf, adminApi } from "@/lib/admin-api";
+import { audit } from "@/lib/audit";
 import { hasPerm } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 import { parseProductInput } from "@/lib/products";
@@ -58,6 +59,11 @@ export async function POST(req: Request) {
     });
     product = (await prisma.product.findUnique({ where: { id: product.id } })) ?? product;
   }
+  await audit("product.create", {
+    actor: actorOf(auth.admin),
+    target: product.id,
+    detail: { sku: product.sku, ...(cc !== "none" ? { cc } : {}) },
+  });
   revalidateTag(PRODUCTS_TAG, { expire: 0 }); // หน้าเว็บ /products อัปเดตทันที
   return NextResponse.json(
     { ...toProduct(product), ...(cc === "skipped" ? { message: CC_SKIPPED } : {}) },

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAdmin, hasPerm } from "@/lib/admin-auth";
+import { auditDenied } from "@/lib/admin-api";
 import type { ModuleKey } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 
@@ -7,6 +8,8 @@ import { prisma } from "@/lib/prisma";
 // (ไม่รับ SVG เพราะอาจมีสคริปต์แฝง)
 const ALLOWED = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 const MAX_MEDIA_BYTES = 8 * 1024 * 1024;
+// ขนาดคำขอทั้งหมด (ไฟล์ + ส่วนหัว multipart) — เกินนี้ปฏิเสธก่อนอ่าน body (A-N8)
+const MAX_REQUEST_BYTES = MAX_MEDIA_BYTES + 64 * 1024;
 
 // ตรวจชนิดไฟล์จากเนื้อไฟล์จริง ไม่เชื่อชื่อไฟล์
 function sniff(b: Uint8Array): string | null {
@@ -25,8 +28,15 @@ const UPLOAD_MODULES: ModuleKey[] = ["website", "products", "services", "content
 export async function POST(req: Request) {
   const admin = await getAdmin();
   if (!admin) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
-  if (!UPLOAD_MODULES.some((m) => hasPerm(admin, m, "create") || hasPerm(admin, m, "edit")))
+  if (!UPLOAD_MODULES.some((m) => hasPerm(admin, m, "create") || hasPerm(admin, m, "edit"))) {
+    await auditDenied(admin, UPLOAD_MODULES.join("|"), "create|edit");
     return NextResponse.json({ message: "ไม่มีสิทธิ์อัปโหลดรูป" }, { status: 403 });
+  }
+  // ตรวจขนาดจาก Content-Length ก่อน req.formData() (ไม่ให้ต้องอ่านไฟล์ใหญ่ทั้งก้อนเข้าหน่วยความจำ)
+  // ไม่มี Content-Length (ส่งแบบ chunked) → ไม่รับ (เบราว์เซอร์ส่ง FormData พร้อม Content-Length เสมอ)
+  const len = Number(req.headers.get("content-length") ?? NaN);
+  if (!Number.isFinite(len)) return NextResponse.json({ message: "ไม่ทราบขนาดไฟล์" }, { status: 411 });
+  if (len > MAX_REQUEST_BYTES) return NextResponse.json({ message: "ไฟล์รูปต้องไม่เกิน 8 MB" }, { status: 413 });
   const form = await req.formData().catch(() => null);
   const file = form?.get("file");
   if (!(file instanceof File)) return NextResponse.json({ message: "ไม่พบไฟล์" }, { status: 400 });

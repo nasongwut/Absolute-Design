@@ -46,6 +46,16 @@ export function readStorage(raw: unknown): StorageSettings {
   };
 }
 
+/** ข้อความเมื่อเชื่อมต่อ SharePoint / OneDrive อยู่แต่ไม่ได้กำหนด Root path
+ *  (ระบบควบคุมบริษัทไม่บันทึกไฟล์ถ้าไม่มี Root path — กันไฟล์ไปอยู่ที่โฟลเดอร์บนสุดของคลังเอกสาร) */
+export const ROOT_REQUIRED =
+  "เชื่อมต่อ SharePoint / OneDrive อยู่ ต้องกำหนด Root path (เช่น Absolute/Documents) — ถ้าไม่มี Root path ระบบควบคุมบริษัทจะไม่บันทึกไฟล์";
+
+/** Root path ว่างใช้ไม่ได้เมื่อเปิดใช้งาน SharePoint / OneDrive อยู่ (null = ผ่าน) */
+export function rootPathError(root: string, connected: boolean): string | null {
+  return connected && !root ? ROOT_REQUIRED : null;
+}
+
 /** ตรวจค่าที่ส่งมาจากหน้าตั้งค่า */
 export function parseStorageInput(body: unknown): { root: string; settings: StorageSettings } | { error: string } {
   if (!body || typeof body !== "object") return { error: "ข้อมูลไม่ถูกต้อง" };

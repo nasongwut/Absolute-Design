@@ -12,7 +12,7 @@ export async function GET() {
   const g = await adminApi("users", "view");
   if (g.denied) return g.denied;
   const users = await prisma.adminUser.findMany({ orderBy: { createdAt: "asc" } });
-  return NextResponse.json(users.map(toAdminUser));
+  return NextResponse.json(users.map((u) => ({ ...toAdminUser(u), isSelf: u.id === g.admin.id })));
 }
 
 export async function POST(req: Request) {

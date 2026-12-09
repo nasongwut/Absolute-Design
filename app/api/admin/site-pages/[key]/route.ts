@@ -39,6 +39,7 @@ export async function PUT(req: Request, { params }: Ctx) {
     update: { data },
     create: { key, data },
   });
+  await audit("site_page.update", { actor: actorOf(auth.admin), target: key });
   revalidateTag(pageTag(key), { expire: 0 }); // หน้าเว็บแสดงข้อความใหม่ทันที
   return NextResponse.json({ data, updatedAt: row.updatedAt.toISOString() });
 }

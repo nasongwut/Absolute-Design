@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
-import { getAdminSession } from "@/lib/admin-auth";
+import bcrypt from "bcryptjs";
+import { getAdminSession, hasPerm } from "@/lib/admin-auth";
 import { actorOf, adminApi } from "@/lib/admin-api";
 import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
-import { diffPerms, isSubsetPerms, matchRole, samePerms, sanitizePerms, type Permissions } from "@/lib/permissions";
+import { ROLES, clonePerms, diffPerms, isSubsetPerms, matchRole, samePerms, sanitizePerms, type Permissions, type RoleKey } from "@/lib/permissions";
 import { UserRuleError, countOtherActiveOwners, parsePassword, runSerializable, toAdminUser } from "@/lib/repo/users";
 
 const bad = (message: string, status = 400) =>
@@ -11,6 +12,15 @@ const bad = (message: string, status = 400) =>
 
 type Ctx = { params: Promise<{ id: string }> };
 const LAST_OWNER = "ต้องมีเจ้าของระบบที่ใช้งานอยู่อย่างน้อย 1 คน";
+const REAUTH_FAIL = "รหัสผ่านปัจจุบันไม่ถูกต้อง";
+const REAUTH_WINDOW_MS = 15 * 60_000;
+const REAUTH_MAX = 5;
+// แฮชหลอก (บัญชีไม่มีรหัสผ่าน) ให้เวลาตอบสนองเท่ากัน
+const DUMMY_HASH = "$2b$12$FvOLVupkNXA10AVZZWTzAugCpft4BzIzgpmz/FbY1f6YDy0q5MmBm";
+
+/** สิทธิ์ของผู้ใช้ตามที่ควรเป็น: เจ้าของระบบ = ชุดเต็มเสมอ (ค่าที่เก็บไว้อาจเก่ากว่าเมนูใหม่) */
+const effectivePerms = (u: { role: string; permissions: unknown }): Permissions =>
+  u.role === "owner" ? clonePerms(ROLES.owner.permissions) : sanitizePerms(u.permissions);
 
 // กฎการจัดการผู้ใช้ (C-01)
 // · เฉพาะเจ้าของระบบแก้ไข/ลบบัญชีเจ้าของระบบ หรือให้สิทธิ์ระดับเจ้าของระบบได้
@@ -20,7 +30,7 @@ const LAST_OWNER = "ต้องมีเจ้าของระบบที่
 function checkManage(actor: { role: string; permissions: unknown }, target: { role: string; permissions: unknown }) {
   if (actor.role === "owner") return null;
   if (target.role === "owner") return "เฉพาะเจ้าของระบบเท่านั้นที่จัดการบัญชีเจ้าของระบบได้";
-  if (!isSubsetPerms(sanitizePerms(target.permissions), sanitizePerms(actor.permissions)))
+  if (!isSubsetPerms(effectivePerms(target), sanitizePerms(actor.permissions)))
     return "จัดการผู้ใช้งานที่มีสิทธิ์มากกว่าตัวเองไม่ได้";
   return null;
 }
@@ -44,10 +54,17 @@ export async function PATCH(req: Request, { params }: Ctx) {
   if (!name) return bad("กรุณากรอกชื่อ-นามสกุล");
   if (!/^\S+@\S+\.\S+$/.test(email)) return bad("รูปแบบอีเมลไม่ถูกต้อง");
 
-  const beforePerms = sanitizePerms(user.permissions);
-  const permissions: Permissions =
-    body.permissions !== undefined ? sanitizePerms(body.permissions) : beforePerms;
-  const role = matchRole(permissions);
+  // เจ้าของระบบ (A-N4): คงบทบาท "owner" ไว้ ถ้าไม่ได้ส่งสิทธิ์มา หรือส่งมาเท่ากับสิทธิ์ที่เก็บไว้เดิม
+  // หรือเท่ากับชุดเต็มของเจ้าของระบบ → เก็บเป็นชุดเต็มของเจ้าของระบบ (ปรับให้เป็นมาตรฐาน)
+  // การแก้ชื่อ/อีเมล/รหัสผ่านของตัวเองจึงไม่ถูกนับเป็นการเปลี่ยนบทบาท
+  const storedPerms = sanitizePerms(user.permissions);
+  const beforePerms = effectivePerms(user);
+  const submitted: Permissions | null = body.permissions !== undefined ? sanitizePerms(body.permissions) : null;
+  const keepOwner =
+    user.role === "owner" &&
+    (submitted === null || samePerms(submitted, storedPerms) || samePerms(submitted, ROLES.owner.permissions));
+  const permissions: Permissions = keepOwner ? clonePerms(ROLES.owner.permissions) : (submitted ?? beforePerms);
+  const role: RoleKey = keepOwner ? "owner" : matchRole(permissions);
   const status: "active" | "suspended" =
     body.status === "suspended" || body.status === "active" ? body.status : user.status;
   const permsChanged = !samePerms(beforePerms, permissions);
@@ -64,6 +81,26 @@ export async function PATCH(req: Request, { params }: Ctx) {
 
   if (await prisma.adminUser.findFirst({ where: { email, id: { not: id } } }))
     return bad("อีเมลนี้ถูกใช้งานแล้ว");
+
+  // เปลี่ยนรหัสผ่าน/อีเมลของตัวเอง ต้องยืนยันรหัสผ่านปัจจุบัน (A-N3) — กัน session ที่ถูกขโมยยึดบัญชีถาวร
+  const pwRequested = typeof body.password === "string" && body.password !== "";
+  if (self && (pwRequested || email !== user.email)) {
+    const since = new Date(Date.now() - REAUTH_WINDOW_MS);
+    const fails = await prisma.adminAuditLog.count({ where: { action: "user.reauth_fail", target: id, createdAt: { gte: since } } });
+    if (fails >= REAUTH_MAX)
+      return bad("ยืนยันรหัสผ่านไม่สำเร็จหลายครั้งเกินไป กรุณารอ 15 นาทีแล้วลองใหม่", 429);
+    const current = typeof body.currentPassword === "string" ? body.currentPassword : "";
+    const ok = await bcrypt.compare(current.slice(0, 200), user.passwordHash ?? DUMMY_HASH);
+    if (!current || !user.passwordHash || !ok) {
+      await audit("user.reauth_fail", {
+        actor: actorOf(actor),
+        target: id,
+        detail: { reason: !current ? "missing" : "bad_password", changing: [pwRequested && "password", email !== user.email && "email"].filter(Boolean) },
+      });
+      return bad(REAUTH_FAIL, 403);
+    }
+  }
+
   const pw = await parsePassword(body.password);
   if (pw.error) return bad(pw.error);
 
@@ -76,6 +113,15 @@ export async function PATCH(req: Request, { params }: Ctx) {
       // อ่านค่าล่าสุดใน transaction แล้วตรวจ "เจ้าของคนสุดท้าย" ก่อนเขียน
       const cur = await tx.adminUser.findUnique({ where: { id } });
       if (!cur) throw new UserRuleError("ไม่พบผู้ใช้งาน", 404);
+      // ตรวจสิทธิ์จัดการซ้ำกับค่าล่าสุด (A-N7): ผู้ใช้เป้าหมาย/ผู้ทำ อาจถูกเปลี่ยนสิทธิ์ระหว่างนี้
+      const freshActor = await tx.adminUser.findUnique({ where: { id: actor.id } });
+      if (!freshActor || freshActor.status !== "active" || !hasPerm(freshActor, "users", "edit"))
+        throw new UserRuleError("ไม่มีสิทธิ์แก้ไขผู้ใช้งาน", 403);
+      const deniedNow = checkManage(freshActor, cur);
+      if (deniedNow) throw new UserRuleError(deniedNow, 403);
+      if (freshActor.role !== "owner" && (role === "owner" || !isSubsetPerms(permissions, sanitizePerms(freshActor.permissions))))
+        throw new UserRuleError("ให้สิทธิ์เกินกว่าสิทธิ์ของตัวเองไม่ได้", 403);
+      if (cur.role !== user.role) throw new UserRuleError("ข้อมูลผู้ใช้งานถูกเปลี่ยนระหว่างนี้ กรุณาโหลดหน้าใหม่แล้วลองอีกครั้ง", 409);
       const wasActiveOwner = cur.role === "owner" && cur.status === "active";
       const stillActiveOwner = role === "owner" && status === "active";
       if (wasActiveOwner && !stillActiveOwner && (await countOtherActiveOwners(tx, id)) < 1)
@@ -124,7 +170,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
       target: id,
       detail: { email: updated.email, self, sessionsRevoked: self ? "others" : "all" },
     });
-  return NextResponse.json(toAdminUser(updated));
+  return NextResponse.json({ ...toAdminUser(updated), isSelf: self });
 }
 
 export async function DELETE(_req: Request, { params }: Ctx) {
@@ -142,6 +188,11 @@ export async function DELETE(_req: Request, { params }: Ctx) {
     await runSerializable(async (tx) => {
       const cur = await tx.adminUser.findUnique({ where: { id } });
       if (!cur) throw new UserRuleError("ไม่พบผู้ใช้งาน", 404);
+      const freshActor = await tx.adminUser.findUnique({ where: { id: actor.id } });
+      if (!freshActor || freshActor.status !== "active" || !hasPerm(freshActor, "users", "delete"))
+        throw new UserRuleError("ไม่มีสิทธิ์ลบผู้ใช้งาน", 403);
+      const deniedNow = checkManage(freshActor, cur);
+      if (deniedNow) throw new UserRuleError(deniedNow, 403);
       if (cur.role === "owner" && cur.status === "active" && (await countOtherActiveOwners(tx, id)) < 1)
         throw new UserRuleError(LAST_OWNER);
       await tx.adminUser.delete({ where: { id } }); // session ถูกลบตาม (onDelete: Cascade)

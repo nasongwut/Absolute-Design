@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { actorOf, adminApi } from "@/lib/admin-api";
-import { audit } from "@/lib/audit";
+import { audit, fieldsOf } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { parseWorkInput } from "@/lib/works";
 import { WORKS_TAG, toWork } from "@/lib/repo/works";
@@ -24,6 +24,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
   if (await prisma.work.findFirst({ where: { slug: parsed.data.slug, id: { not: id } } }))
     return bad("ลิงก์ (slug) นี้ถูกใช้แล้ว");
   const updated = await prisma.work.update({ where: { id }, data: parsed.data });
+  await audit("work.update", { actor: actorOf(auth.admin), target: id, detail: { slug: updated.slug, fields: fieldsOf(body) } });
   revalidateTag(WORKS_TAG, { expire: 0 });
   return NextResponse.json(toWork(updated));
 }

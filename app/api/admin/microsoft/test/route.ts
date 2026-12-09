@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAdminWith } from "@/lib/admin-auth";
+import { adminApi } from "@/lib/admin-api";
 import { GraphError } from "@/lib/microsoft/graph";
 import { verify } from "@/lib/microsoft/sharepoint";
 import { missingLocation, parseMicrosoftForm } from "@/lib/microsoft/form";
@@ -9,8 +9,8 @@ import { credentialsOf, getMicrosoftRow } from "@/lib/microsoft/settings";
 // client secret ที่เว้นว่าง = ใช้ค่าที่บันทึกไว้
 
 export async function POST(req: Request) {
-  if (!(await getAdminWith("company", "edit")))
-    return NextResponse.json({ ok: false, message: "ไม่มีสิทธิ์แก้ไขการตั้งค่านี้" }, { status: 403 });
+  const g = await adminApi("company", "edit"); // ไม่ได้ล็อกอิน = 401 · ไม่มีสิทธิ์ = 403
+  if (g.denied) return g.denied;
 
   const { form, error } = parseMicrosoftForm(await req.json().catch(() => null));
   if (!form) return NextResponse.json({ ok: false, message: error }, { status: 400 });

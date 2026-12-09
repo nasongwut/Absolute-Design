@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { NEWS_TAG } from "@/lib/site/news";
-import { adminApi } from "@/lib/admin-api";
+import { actorOf, adminApi } from "@/lib/admin-api";
+import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { parseContentInput } from "@/lib/contents";
 import { toContent } from "@/lib/repo/catalog";
@@ -33,6 +34,7 @@ export async function POST(req: Request) {
   const content = await prisma.content.create({
     data: { ...input, publishedAt: input.status === "published" ? new Date() : null },
   });
+  await audit("content.create", { actor: actorOf(auth.admin), target: content.id, detail: { slug: content.slug, status: content.status } });
   revalidateTag(NEWS_TAG, { expire: 0 }); // หน้าเว็บอัปเดตทันที
   return NextResponse.json(toContent(content), { status: 201 });
 }

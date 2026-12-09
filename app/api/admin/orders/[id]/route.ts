@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { adminApi } from "@/lib/admin-api";
+import { actorOf, adminApi } from "@/lib/admin-api";
+import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { CARRIERS, TRANSITIONS, type OrderAction } from "@/lib/orders";
 import { findOrder, orderInclude, toOrder } from "@/lib/repo/orders";
@@ -51,5 +52,10 @@ export async function PATCH(
     return tx.order.findUnique({ where: { id: orderId }, include: orderInclude });
   });
   if (!updated) return bad("คำสั่งซื้อนี้ถูกเปลี่ยนสถานะไปแล้ว กรุณาโหลดหน้าใหม่", 409);
+  await audit("order.status", {
+    actor: actorOf(admin),
+    target: String(orderId),
+    detail: { action, from: order.status, to: rule.to, ...(action === "ship" ? shipping : {}) },
+  });
   return NextResponse.json(toOrder(updated));
 }

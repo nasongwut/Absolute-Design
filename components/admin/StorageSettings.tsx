@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { normalizeFolder } from "@/lib/microsoft/folder";
-import { STORAGE_KINDS, type StorageKind } from "@/lib/microsoft/storage-paths";
+import { ROOT_REQUIRED, STORAGE_KINDS, type StorageKind } from "@/lib/microsoft/storage-paths";
 
 // ฟอร์มตั้งค่าการจัดเก็บข้อมูล (หน้า /ab-admin/settings/storage)
 // ไฟล์อยู่ที่ <Root path>/<path ย่อย>/[ปี พ.ศ./]<ชื่อไฟล์>
@@ -14,6 +14,7 @@ type Data = {
   byYear: boolean;
   autoArchive: boolean;
   connected: boolean;
+  rootRequired?: boolean; // เปิดใช้งาน SharePoint / OneDrive อยู่ → Root path ห้ามว่าง
   place: string;
   location: string;
 };
@@ -69,8 +70,11 @@ export default function StorageSettings() {
     setNotice(null);
   };
 
+  const rootMissing = Boolean(data.rootRequired) && !clean(form.root);
+
   async function save() {
     if (!form) return;
+    if (rootMissing) return setNotice({ ok: false, text: ROOT_REQUIRED });
     setBusy(true);
     setNotice(null);
     try {
@@ -113,10 +117,22 @@ export default function StorageSettings() {
         )}
       </p>
 
-      <Section title="Root path" desc="โฟลเดอร์หลักในคลังเอกสาร ทุก path ด้านล่างอยู่ใต้โฟลเดอร์นี้ เว้นว่าง = โฟลเดอร์บนสุด">
-        <label htmlFor="st-root" className="mb-1.5 block text-sm font-medium">Root path</label>
+      <Section
+        title="Root path"
+        desc={
+          data.rootRequired
+            ? "โฟลเดอร์หลักในคลังเอกสาร ทุก path ด้านล่างอยู่ใต้โฟลเดอร์นี้ — ต้องกำหนดเมื่อเชื่อมต่อ SharePoint / OneDrive"
+            : "โฟลเดอร์หลักในคลังเอกสาร ทุก path ด้านล่างอยู่ใต้โฟลเดอร์นี้ (ต้องกำหนดก่อนใช้งานกับ SharePoint / OneDrive)"
+        }
+      >
+        <label htmlFor="st-root" className="mb-1.5 block text-sm font-medium">
+          Root path{data.rootRequired && <span className="text-[#b3261e]"> *</span>}
+        </label>
         <input
           id="st-root"
+          required={Boolean(data.rootRequired)}
+          aria-invalid={rootMissing || undefined}
+          aria-describedby="st-root-hint"
           className={inputBase}
           value={form.root}
           onChange={(e) => {
@@ -127,9 +143,10 @@ export default function StorageSettings() {
           autoComplete="off"
           spellCheck={false}
         />
-        <p className="mt-1.5 text-sm text-[#53696b]">
+        <p id="st-root-hint" className="mt-1.5 text-sm text-[#53696b]">
           {data.connected ? "ต้องมีโฟลเดอร์นี้อยู่แล้ว ระบบตรวจก่อนบันทึก" : "ระบบตรวจว่ามีโฟลเดอร์นี้จริงเมื่อเชื่อมต่อแล้ว"}
         </p>
+        {rootMissing && <p className="mt-1.5 text-sm text-[#b3261e]">{ROOT_REQUIRED}</p>}
       </Section>
 
       <Section title="Path ย่อยของเอกสาร" desc="ต่อจาก Root path ระบบสร้างโฟลเดอร์ย่อยให้เองตอนบันทึกไฟล์แรก เว้นว่าง = เก็บที่ Root path">

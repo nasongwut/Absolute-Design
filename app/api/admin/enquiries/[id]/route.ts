@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { getAdminWith } from "@/lib/admin-auth";
 import { adminApi, actorOf } from "@/lib/admin-api";
 import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
@@ -11,8 +10,9 @@ type Ctx = { params: Promise<{ id: string }> };
 // body: { status?: EnquiryStatus, comment?: string (ลงในประวัติ), note?: string (บันทึกภายในของข้อความนี้) }
 // การเปลี่ยนสถานะ/เพิ่มความเห็น จะบันทึกลงประวัติพร้อมชื่อผู้ดูแล
 export async function PATCH(req: Request, { params }: Ctx) {
-  const admin = await getAdminWith("enquiries", "edit");
-  if (!admin) return bad("ไม่มีสิทธิ์แก้ไขข้อความติดต่อ", 403);
+  const g = await adminApi("enquiries", "edit"); // ไม่ได้ล็อกอิน = 401 · ไม่มีสิทธิ์ = 403
+  if (g.denied) return g.denied;
+  const admin = g.admin;
   const { id } = await params;
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== "object") return bad("ข้อมูลไม่ถูกต้อง");

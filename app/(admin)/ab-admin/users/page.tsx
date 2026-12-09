@@ -24,12 +24,14 @@ type Form = {
   status: AdminUser["status"];
   permissions: Permissions;
   password: string; // ว่าง = ไม่เปลี่ยนรหัสผ่าน
+  currentPassword: string; // ใช้เมื่อเปลี่ยนอีเมล/รหัสผ่านของบัญชีตัวเอง
 };
 
 const blank: Form = {
   name: "",
   email: "",
   password: "",
+  currentPassword: "",
   role: "viewer",
   status: "active",
   permissions: clonePerms(ROLES.viewer.permissions),
@@ -120,6 +122,7 @@ export default function UsersPage() {
       status: u.status,
       permissions: clonePerms(u.permissions),
       password: "",
+      currentPassword: "",
     });
     setFormError("");
     setEditing(u);
@@ -173,6 +176,13 @@ export default function UsersPage() {
     setPerms(next);
   }
 
+  // แก้บัญชีตัวเองแล้วเปลี่ยนอีเมลหรือรหัสผ่าน → ต้องยืนยันรหัสผ่านปัจจุบัน
+  const needCurrent =
+    editing !== null &&
+    editing !== "new" &&
+    editing.isSelf === true &&
+    (form.password !== "" || form.email.trim().toLowerCase() !== editing.email);
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     setFormError("");
@@ -180,6 +190,8 @@ export default function UsersPage() {
     if (!/^\S+@\S+\.\S+$/.test(form.email)) return setFormError("รูปแบบอีเมลไม่ถูกต้อง");
     if (form.password && form.password.length < 8)
       return setFormError("รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร");
+    if (needCurrent && !form.currentPassword)
+      return setFormError("กรุณากรอกรหัสผ่านปัจจุบันเพื่อยืนยันการเปลี่ยนอีเมลหรือรหัสผ่าน");
 
     setSaving(true);
     try {
@@ -189,7 +201,9 @@ export default function UsersPage() {
         {
           method: isNew ? "POST" : "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(form),
+          body: JSON.stringify(
+            needCurrent ? form : { ...form, currentPassword: undefined }
+          ),
         }
       );
       const data = await res.json().catch(() => ({}));
@@ -474,6 +488,25 @@ export default function UsersPage() {
                       : "อย่างน้อย 8 ตัวอักษร ถ้าเว้นว่าง ผู้ใช้จะยังเข้าสู่ระบบไม่ได้"}
                   </p>
                 </div>
+                {needCurrent && (
+                  <div className="flex flex-col sm:col-span-2">
+                    <label htmlFor="u-current-password" className="mb-1.5 text-sm font-medium">
+                      รหัสผ่านปัจจุบันของคุณ
+                    </label>
+                    <input
+                      id="u-current-password"
+                      type="password"
+                      autoComplete="current-password"
+                      className={inputCls}
+                      value={form.currentPassword}
+                      onChange={(e) => setForm({ ...form, currentPassword: e.target.value })}
+                      aria-describedby="u-current-password-hint"
+                    />
+                    <p id="u-current-password-hint" className="mt-1.5 text-sm text-[#53696b]">
+                      เปลี่ยนอีเมลหรือรหัสผ่านของบัญชีตัวเอง ต้องยืนยันด้วยรหัสผ่านปัจจุบัน
+                    </p>
+                  </div>
+                )}
               </div>
 
               <div className="mt-8 border-t border-[#d4e3e3] pt-6">

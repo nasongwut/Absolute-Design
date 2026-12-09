@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { COMPANY_TAG } from "@/lib/site/cached";
-import { adminApi } from "@/lib/admin-api";
+import { actorOf, adminApi } from "@/lib/admin-api";
+import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { sanitizeHours, validateHours } from "@/lib/business-hours";
 import type { CompanySetting } from "@/generated/prisma/client";
@@ -94,6 +95,14 @@ export async function PUT(req: Request) {
       logoUrl: body.logo === undefined ? current.logoUrl : logo,
     },
   });
+  // บันทึกเฉพาะชื่อฟิลด์ที่เปลี่ยน (ไม่เก็บค่า/โลโก้ ลง log)
+  const changed = [
+    ...TEXT_FIELDS.filter((k) => current[k] !== saved[k]),
+    ...(current.latitude !== saved.latitude || current.longitude !== saved.longitude ? ["location"] : []),
+    ...(JSON.stringify(current.hours) !== JSON.stringify(saved.hours) ? ["hours"] : []),
+    ...(current.logoUrl !== saved.logoUrl ? ["logo"] : []),
+  ];
+  await audit("company.update", { actor: actorOf(auth.admin), target: "company_settings", detail: { changed } });
   revalidateTag(COMPANY_TAG, { expire: 0 }); // หน้าเว็บแสดงข้อมูลใหม่ทันที
   return NextResponse.json(toApi(saved));
 }

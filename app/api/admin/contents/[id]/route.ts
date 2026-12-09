@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { NEWS_TAG } from "@/lib/site/news";
 import { actorOf, adminApi } from "@/lib/admin-api";
-import { audit } from "@/lib/audit";
+import { audit, fieldsOf } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { parseContentInput } from "@/lib/contents";
 import { toContent } from "@/lib/repo/catalog";
@@ -35,6 +35,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
   const publishedAt =
     input.status === "draft" ? null : (content.publishedAt ?? new Date());
   const updated = await prisma.content.update({ where: { id }, data: { ...input, publishedAt } });
+  await audit("content.update", { actor: actorOf(auth.admin), target: id, detail: { slug: updated.slug, status: updated.status, fields: fieldsOf(body) } });
   revalidateTag(NEWS_TAG, { expire: 0 }); // หน้าเว็บอัปเดตทันที
   return NextResponse.json(toContent(updated));
 }

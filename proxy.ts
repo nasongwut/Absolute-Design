@@ -18,12 +18,53 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const isProtectedApi = (p: string) =>
   p === "/api/admin" || p.startsWith("/api/admin/") || p === "/api/control-company" || p.startsWith("/api/control-company/");
 
-function hostOf(value: string) {
+type HostPort = { hostname: string; port: string };
+
+/** แยก "host[:port]" → { hostname, port } (port = "" ถ้าไม่ได้ระบุ) */
+function splitHost(value: string): HostPort | null {
   try {
-    return new URL(value).host.toLowerCase();
+    const u = new URL(`http://${value.trim()}`);
+    // URL ตัด port ค่าเริ่มต้นของ http (80) ทิ้ง → อ่านจากข้อความเดิมแทน
+    const m = /:(\d+)$/.exec(value.trim());
+    return { hostname: u.hostname.toLowerCase(), port: m ? m[1] : "" };
   } catch {
     return null;
   }
+}
+
+/** origin ของ SITE_URL (เช่น https://example.com:8443) — null ถ้าไม่ได้ตั้ง */
+function siteOrigin() {
+  const v = process.env.SITE_URL;
+  if (!v) return null;
+  try {
+    return new URL(v).origin.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+// Origin ตรงกับ Host / X-Forwarded-Host หรือไม่
+// · เทียบ hostname เสมอ · เทียบ port เฉพาะเมื่อ Host ระบุ port มา
+//   (nginx ที่ตั้ง proxy_set_header Host $host จะตัด port ทิ้ง — เปิดเว็บที่ port อื่นต้องไม่ถูกปฏิเสธ)
+// · หรือเท่ากับ origin ของ SITE_URL (ถ้าตั้งไว้)
+function originAllowed(req: NextRequest, origin: string) {
+  let o: URL;
+  try {
+    o = new URL(origin);
+  } catch {
+    return false;
+  }
+  if (o.protocol !== "https:" && o.protocol !== "http:") return false;
+  const site = siteOrigin();
+  if (site && o.origin.toLowerCase() === site) return true;
+  const oHost = o.hostname.toLowerCase();
+  const oPort = o.port || (o.protocol === "https:" ? "443" : "80");
+  const h = req.headers;
+  const candidates = [h.get("host"), h.get("x-forwarded-host")?.split(",")[0], req.nextUrl.host]
+    .filter((v): v is string => !!v && !!v.trim())
+    .map(splitHost)
+    .filter((v): v is HostPort => !!v);
+  return candidates.some((c) => c.hostname === oHost && (!c.port || c.port === oPort));
 }
 
 function csrfRejected(req: NextRequest): string | null {
@@ -33,14 +74,7 @@ function csrfRejected(req: NextRequest): string | null {
   if (site && site !== "same-origin" && site !== "none") return "cross-site";
   const origin = h.get("origin");
   if (origin) {
-    // เทียบกับ Host ที่เบราว์เซอร์ส่งมา (nginx ส่งต่อด้วย proxy_set_header Host $host)
-    const allowed = new Set(
-      [h.get("host"), h.get("x-forwarded-host")?.split(",")[0], req.nextUrl.host]
-        .filter((v): v is string => !!v)
-        .map((v) => v.trim().toLowerCase())
-    );
-    const o = origin === "null" ? null : hostOf(origin);
-    if (!o || !allowed.has(o)) return "origin";
+    if (origin === "null" || !originAllowed(req, origin)) return "origin";
   }
   const hasBody = Number(h.get("content-length") ?? "0") > 0 || h.has("transfer-encoding");
   const type = (h.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
@@ -54,7 +88,10 @@ export function proxy(req: NextRequest) {
   if (isProtectedApi(pathname)) {
     if (csrfRejected(req))
       return NextResponse.json({ message: "คำขอถูกปฏิเสธ: ต้องส่งจากหน้าเว็บนี้เท่านั้น" }, { status: 403 });
-    return NextResponse.next();
+    // path ของคำขอ สำหรับบันทึก audit "authz.denied" (lib/admin-api.ts) — เขียนทับค่าที่ผู้ใช้ส่งมาเสมอ
+    const fwd = new Headers(req.headers);
+    fwd.set("x-admin-path", pathname.slice(0, 200));
+    return NextResponse.next({ request: { headers: fwd } });
   }
 
   // หลังบ้าน: ไม่มี cookie session = ส่งไปหน้าเข้าสู่ระบบ แล้วกลับมาหน้าเดิมหลังล็อกอิน

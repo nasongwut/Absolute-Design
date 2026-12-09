@@ -34,3 +34,11 @@ export async function audit(action: string, opts: { actor?: AuditActor; target?:
     console.error("[audit] write failed", action, (e as Error).message);
   }
 }
+
+/** ชื่อฟิลด์ที่ส่งมาในคำขอ (สำหรับ detail ของ *.update — เก็บแค่ชื่อ ไม่เก็บค่า) */
+export function fieldsOf(body: unknown): string[] {
+  if (!body || typeof body !== "object") return [];
+  return Object.keys(body as object)
+    .slice(0, 40)
+    .map((k) => k.slice(0, 40));
+}

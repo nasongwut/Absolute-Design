@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { SERVICES_TAG } from "@/lib/site/services";
-import { adminApi } from "@/lib/admin-api";
+import { actorOf, adminApi } from "@/lib/admin-api";
+import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { parseServiceInput } from "@/lib/services";
 import { toService } from "@/lib/repo/catalog";
@@ -35,6 +36,7 @@ export async function POST(req: Request) {
     return bad("ลิงก์ (slug) นี้ถูกใช้แล้ว กรุณาตั้งใหม่");
 
   const service = await prisma.service.create({ data: input });
+  await audit("service.create", { actor: actorOf(auth.admin), target: service.id, detail: { code: service.code, slug: service.slug } });
   revalidateTag(SERVICES_TAG, { expire: 0 }); // หน้าเว็บอัปเดตทันที
   return NextResponse.json(toService(service), { status: 201 });
 }

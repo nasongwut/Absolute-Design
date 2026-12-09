@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { NEWS_TAG } from "@/lib/site/news";
-import { adminApi } from "@/lib/admin-api";
+import { actorOf, adminApi } from "@/lib/admin-api";
+import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { parseContentCategoryInput } from "@/lib/contents";
 import { nameTaken, toContentCategory } from "@/lib/repo/catalog";
@@ -34,6 +35,7 @@ export async function POST(req: Request) {
     return bad("ลิงก์ (slug) นี้ถูกใช้แล้ว กรุณาตั้งใหม่");
 
   const c = await prisma.contentCategory.create({ data: parsed.data, include: withCount });
+  await audit("content_category.create", { actor: actorOf(auth.admin), target: c.id, detail: { name: c.name, slug: c.slug } });
   revalidateTag(NEWS_TAG, { expire: 0 }); // หน้าเว็บอัปเดตทันที
   return NextResponse.json(toContentCategory(c), { status: 201 });
 }

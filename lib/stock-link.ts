@@ -1,5 +1,7 @@
 import { revalidateTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { hasPerm } from "@/lib/admin-auth";
+import type { AdminUser as DbAdminUser } from "@/generated/prisma/client";
 import { PRODUCTS_TAG } from "@/lib/site/products";
 import { slugify } from "@/lib/slug";
 
@@ -112,12 +114,18 @@ async function uniqueValue(base: string, taken: (v: string) => Promise<boolean>,
 }
 
 /**
- * Part No. ที่ "เผยแพร่ได้" แต่ยังไม่มีสินค้าบนเว็บ → สร้างสินค้าบนเว็บให้ (เปิดขาย)
+ * Part No. ที่ "เผยแพร่ได้" แต่ยังไม่มีสินค้าบนเว็บ → สร้างสินค้าบนเว็บให้
+ * เปิดขายทันทีเฉพาะเมื่อผู้ทำ (actor) มีสิทธิ์ "สินค้า > เพิ่ม" ของเว็บไซต์ (B-N12)
+ * ไม่ส่ง actor / ไม่มีสิทธิ์ → สร้างเป็น "ปิดขาย" (isActive: false) ให้ผู้มีสิทธิ์สินค้าตรวจแล้วเปิดเองที่หลังบ้าน › สินค้า
  * คัดลอกเฉพาะข้อมูลที่เปิดเผยได้: Part No. (เป็น SKU) รายละเอียด (เป็นชื่อ) และสภาพ
  * ไม่คัดลอก: ราคาซื้ออ้างอิง ราคาที่เคยเสนอ Supplier จำนวนจอง หมายเหตุสต็อก/ราคา
  * ราคาและจำนวนไม่แสดงบนเว็บ (ติดต่อสอบถาม) จนกว่าจะตั้งที่หลังบ้าน › สินค้า
  */
-export async function ensureWebForCc(ccProductId: string) {
+export async function ensureWebForCc(
+  ccProductId: string,
+  actor?: Pick<DbAdminUser, "role" | "permissions"> | null
+) {
+  const canPublish = actor ? hasPerm(actor, "products", "create") : false;
   const c = await prisma.ccProduct.findUnique({
     where: { id: ccProductId },
     select: { id: true, partNo: true, description: true, condition: true, publishable: true, stockQty: true, reservedQty: true, webProduct: { select: { id: true } } },
@@ -139,7 +147,7 @@ export async function ensureWebForCc(ccProductId: string) {
       availability: ready > 0 ? "in_stock" : "enquire",
       condition: c.condition === "Used" || c.condition === "Refurbished" ? "used" : "new",
       conditionDetail: c.condition === "Refurbished" ? "Refurbished" : "",
-      isActive: true,
+      isActive: canPublish,
       ccProductId: c.id,
     },
     select: { id: true, name: true },

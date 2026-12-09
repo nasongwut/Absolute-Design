@@ -1,7 +1,7 @@
 import bcrypt from "bcryptjs";
 import { Prisma, type AdminUser as DbAdminUser } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { sanitizePerms, type AdminUser } from "@/lib/permissions";
+import { ROLES, clonePerms, sanitizePerms, type AdminUser } from "@/lib/permissions";
 
 export const toAdminUser = (u: DbAdminUser): AdminUser => ({
   id: u.id,
@@ -9,7 +9,8 @@ export const toAdminUser = (u: DbAdminUser): AdminUser => ({
   email: u.email,
   role: u.role,
   status: u.status,
-  permissions: sanitizePerms(u.permissions),
+  // เจ้าของระบบ = สิทธิ์ครบทุกเมนูเสมอ (แม้ค่าที่เก็บไว้จะเก่ากว่าเมนูใหม่)
+  permissions: u.role === "owner" ? clonePerms(ROLES.owner.permissions) : sanitizePerms(u.permissions),
   lastLogin: u.lastLoginAt?.toISOString() ?? null,
   createdAt: u.createdAt.toISOString(),
   hasPassword: Boolean(u.passwordHash),

@@ -1,4 +1,4 @@
-import { sanitizePerms, type Action, type ModuleKey } from "@/lib/permissions";
+import { ROLES, sanitizePerms, type Action, type ModuleKey } from "@/lib/permissions";
 import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
@@ -81,8 +81,16 @@ export async function getAdminSession(): Promise<{ sessionId: string; user: DbAd
 
 // ผู้ดูแลที่ล็อกอินอยู่ (null = ไม่ได้ล็อกอิน, session หมดอายุ/ไม่ได้ใช้งานนาน หรือบัญชีถูกระงับ)
 // ใช้เพื่อ "ระบุตัวตน" เท่านั้น — การอนุญาตให้ทำอะไรต้องใช้ getAdminWith(module, action)
+// เจ้าของระบบ: คืนสิทธิ์เป็นชุดเต็มของเจ้าของระบบเสมอ (สิทธิ์ที่เก็บไว้อาจเก่ากว่าเมนูใหม่ เช่น "control")
 export async function getAdmin() {
-  return (await getAdminSession())?.user ?? null;
+  const user = (await getAdminSession())?.user ?? null;
+  return user ? normalizeOwner(user) : null;
+}
+
+/** role "owner" → permissions = ROLES.owner.permissions (ชุดเต็ม) ใช้ตอนแสดงผล/ตรวจสิทธิ์ */
+export function normalizeOwner<T extends Pick<DbAdminUser, "role" | "permissions">>(user: T): T {
+  if (user.role !== "owner") return user;
+  return { ...user, permissions: ROLES.owner.permissions as DbAdminUser["permissions"] };
 }
 
 /** ผู้ใช้นี้มีสิทธิ์ action ในเมนู module หรือไม่ (เจ้าของระบบมีทุกสิทธิ์) */

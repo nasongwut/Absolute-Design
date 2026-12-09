@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { SERVICES_TAG } from "@/lib/site/services";
-import { adminApi } from "@/lib/admin-api";
+import { actorOf, adminApi } from "@/lib/admin-api";
+import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { parseServiceGroupInput } from "@/lib/services";
 import { nameTaken, toServiceGroup } from "@/lib/repo/catalog";
@@ -34,6 +35,7 @@ export async function POST(req: Request) {
     return bad("ลิงก์ (slug) นี้ถูกใช้แล้ว กรุณาตั้งใหม่");
 
   const group = await prisma.serviceGroup.create({ data: parsed.data, include: withCount });
+  await audit("service_group.create", { actor: actorOf(auth.admin), target: group.id, detail: { name: group.name, slug: group.slug } });
   revalidateTag(SERVICES_TAG, { expire: 0 }); // หน้าเว็บอัปเดตทันที
   return NextResponse.json(toServiceGroup(group), { status: 201 });
 }

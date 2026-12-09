@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
-import { adminApi } from "@/lib/admin-api";
+import { actorOf, adminApi } from "@/lib/admin-api";
+import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { parseWorkInput } from "@/lib/works";
 import { WORKS_TAG, toWork } from "@/lib/repo/works";
@@ -23,6 +24,7 @@ export async function POST(req: Request) {
   if (!parsed.ok) return bad(parsed.message);
   if (await prisma.work.findUnique({ where: { slug: parsed.data.slug } })) return bad("ลิงก์ (slug) นี้ถูกใช้แล้ว");
   const work = await prisma.work.create({ data: parsed.data });
+  await audit("work.create", { actor: actorOf(auth.admin), target: work.id, detail: { slug: work.slug } });
   revalidateTag(WORKS_TAG, { expire: 0 });
   return NextResponse.json(toWork(work), { status: 201 });
 }
