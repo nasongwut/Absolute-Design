@@ -57,3 +57,6 @@ backups/
 *.sql.gz
 *.age
 *.gpg
+
+# age private key for decrypting backups (docs suggest backup-key.txt) — never commit
+backup-key.txt

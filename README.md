@@ -36,12 +36,17 @@ SECRET_BOX_KEY="<openssl rand -base64 32>"
 - `.env.dev` ใช้ตอนพัฒนา · `.env.prod` / `shared/.env` ใช้บน server (ห้าม commit)
 - `SECRET_BOX_KEY` (32 ไบต์ base64/hex) เข้ารหัสค่าลับที่เก็บในฐานข้อมูล เช่น Microsoft client secret
   — **เก็บสำเนาไว้นอก server และนอกชุด backup** · ทำหาย = ต้องกรอก Microsoft client secret ใหม่ในหลังบ้าน
-  · ไม่ตั้ง = ใช้กุญแจจาก `DATABASE_URL` แบบเดิม (มีคำเตือน; ไม่ยอมทำงานถ้า URL ไม่มีรหัสผ่าน) · ค่าเดิม (v1) เข้ารหัสใหม่เป็น v2 ให้อัตโนมัติ
-- `npm run db:seed` = ข้อมูลตัวอย่าง (dev) · production ใช้ `SEED_MODE=production` (สร้างเฉพาะบัญชีเจ้าของระบบ ไม่มีข้อมูลตัวอย่าง)
+  · **production ต้องตั้ง** (ไม่ตั้ง = แอปไม่ยอมเข้ารหัสค่าลับ, `deploy.sh` ไม่ยอม deploy, `scripts/first_deploy.sh` สร้างให้บน server)
+  · dev ที่ไม่ตั้ง = ใช้กุญแจจาก `DATABASE_URL` แบบเดิม (มีคำเตือน) · ค่าเดิม (v1) เข้ารหัสใหม่เป็น v2 ให้อัตโนมัติ
+  · เปลี่ยนกุญแจ: ย้ายค่าเดิมไป `SECRET_BOX_KEY_PREVIOUS` (ใช้ถอดรหัสอย่างเดียว) แล้วใส่ค่าใหม่ — ดู `scripts/README.md`
+- `npm run db:seed` = ข้อมูลตัวอย่าง (dev) · `npm run db:seed:prod` ตั้ง `SEED_MODE=production` ให้ (สร้างเฉพาะบัญชีเจ้าของระบบ ไม่มีข้อมูลตัวอย่าง)
+  — สคริปต์นี้ใช้รูปแบบ `VAR=value command` ของ shell (macOS / Linux / WSL / Git Bash); บน Windows `cmd`/PowerShell ให้รันใน Git Bash
+  หรือ `set SEED_MODE=production&& npx dotenv run -q -f .env.prod -- prisma db seed`
 - **Backup ฐานข้อมูลก่อน deploy migration `20261208160000_unify_products`** (migration ข้อมูล: รวมสินค้าบนเว็บกับ Part No. และเขียนทับสต็อกบนเว็บ)
   — `scripts/first_deploy.sh` และ `deploy.sh` backup ให้ก่อน migrate ทุกครั้ง
 - เว็บไซต์ http://localhost:3000 · หลังบ้าน `/ab-admin` · ระบบควบคุมบริษัท `/control-company`
 - ขึ้น server: `npm run production` (migrate → build → start) · สคริปต์ server อยู่ใน `scripts/` (ดู `scripts/README.md`)
+  — Next.js ฟังเฉพาะ `127.0.0.1` บน server จึงต้องมี nginx เป็น reverse proxy (ส่ง `X-Real-IP`) · PM2 รัน 1 instance (cache ของ Next อยู่ในหน่วยความจำ)
 
 ## คำสั่ง
 

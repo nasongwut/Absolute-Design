@@ -1,7 +1,12 @@
 // ecosystem.config.js — ตั้งค่า PM2 สำหรับ production (ใช้คู่กับ deploy.sh)
 /* eslint-disable @typescript-eslint/no-require-imports -- PM2 อ่านไฟล์นี้เป็น CommonJS */
 //
-// - exec_mode "cluster" + instances >= 2 ทำให้ `pm2 reload` restart ทีละตัว → เว็บไม่ล่ม
+// - instances: 1 เสมอ — Next.js เก็บ cache ของหน้า/ข้อมูล (use cache, revalidateTag/revalidatePath) ไว้ใน
+//   หน่วยความจำของแต่ละ process และโปรเจกต์นี้ไม่มี cacheHandler ที่แชร์กัน (เช่น Redis) ถ้ารันหลาย instance
+//   แอดมินแก้ข้อมูลแล้ว revalidateTag ล้าง cache ได้แค่ process ที่รับ request นั้น อีก process ยังแสดงข้อมูลเก่า
+//   ถ้าจะเพิ่ม instance ต้องตั้ง cacheHandler ที่แชร์กันก่อน (next.config.ts)
+// - exec_mode "cluster" (1 instance): `pm2 reload` เปิด process ใหม่ให้พร้อม (listen) ก่อนแล้วจึงปิดตัวเก่า → เว็บไม่ล่ม
+//   (scripts/first_deploy.sh ใช้ blue/green ของตัวเอง 1 process ต่อ port ไม่ได้ใช้ไฟล์นี้)
 // - cwd ชี้ไปที่ symlink "current" เสมอ deploy.sh จะสลับ symlink ไปยัง release ใหม่
 // - อ่านค่าจาก .env.prod ทุกครั้งที่ deploy (deploy.sh ใช้ startOrReload)
 //
@@ -52,7 +57,7 @@ module.exports = {
       // ฟังเฉพาะ 127.0.0.1 — เข้าได้ผ่าน nginx เท่านั้น (กันยิง port 3000 ตรง ๆ แล้วปลอม X-Real-IP)
       args: "start -H 127.0.0.1",
       exec_mode: "cluster",
-      instances: 2,                             // หรือ "max"
+      instances: 1,                             // ห้ามเพิ่มจนกว่าจะมี cacheHandler ที่แชร์กัน (ดูหมายเหตุด้านบน)
       listen_timeout: 15000,
       kill_timeout: 5000,
       max_memory_restart: "700M",

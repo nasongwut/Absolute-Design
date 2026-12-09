@@ -19,11 +19,12 @@ const openClientSecret = (sealed: string) => (sealed ? open(sealed, MS_SECRET_AA
 
 /**
  * ค่าเก่าเข้ารหัสแบบ v1 (กุญแจจาก DATABASE_URL) และตอนนี้ตั้ง SECRET_BOX_KEY แล้ว
- * → เข้ารหัสใหม่เป็น v2 แล้วบันทึก (best effort: ล้มเหลวก็ใช้ค่าเดิมต่อ)
+ * หรือค่า v2 ที่อ่านได้ด้วย SECRET_BOX_KEY_PREVIOUS เท่านั้น (ระหว่างเปลี่ยนกุญแจ)
+ * → เข้ารหัสใหม่ด้วยกุญแจปัจจุบันแล้วบันทึก (best effort: ล้มเหลวก็ใช้ค่าเดิมต่อ)
  */
 async function resealIfLegacy(row: MicrosoftIntegration): Promise<MicrosoftIntegration> {
   try {
-    if (!row.clientSecretEnc || !needsReseal(row.clientSecretEnc)) return row;
+    if (!row.clientSecretEnc || !needsReseal(row.clientSecretEnc, MS_SECRET_AAD)) return row;
     const plain = open(row.clientSecretEnc, MS_SECRET_AAD);
     if (plain === null) return row; // อ่านไม่ได้ (รหัสผ่านฐานข้อมูลเปลี่ยน) — ให้ผู้ดูแลกรอกใหม่
     const next = sealClientSecret(plain);
@@ -33,7 +34,7 @@ async function resealIfLegacy(row: MicrosoftIntegration): Promise<MicrosoftInteg
       data: { clientSecretEnc: next },
     });
     if (r.count === 1) {
-      console.info("[secret-box] re-sealed Microsoft client secret v1 -> v2");
+      console.info("[secret-box] re-sealed Microsoft client secret with the current SECRET_BOX_KEY (v2)");
       return { ...row, clientSecretEnc: next };
     }
   } catch (e) {

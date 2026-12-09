@@ -97,9 +97,11 @@ bash scripts/Install_server.sh
 สคริปต์จะถาม: IP, root password, ชื่อ user ใหม่ + รหัสผ่าน (ใช้กับ sudo), email GitHub,
 domain, email ของ admin คนแรก และการ backup (age public key, จำนวนวัน, rclone remote) ตอบ `n` ที่คำถาม "Issue SSL now?" ถ้า DNS ยังไม่ชี้มาที่ server (ไปทำในขั้นที่ 2)
 
-**ครั้งแรกที่เชื่อมต่อ** สคริปต์แสดง fingerprint ของ SSH host key ของ server — **เทียบกับหน้า console ของผู้ให้บริการ**
-(บน server: `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`) ก่อนตอบ `y` (กันคนดักกลางทางขโมยรหัส root)
-หรือระบุล่วงหน้า: `SSH_HOST_FINGERPRINT=SHA256:xxxx bash scripts/Install_server.sh`
+**ครั้งแรกที่เชื่อมต่อ** สคริปต์อ่านเฉพาะ host key แบบ **ed25519** ของ server แล้วแสดง fingerprint `SHA256:...` —
+**เทียบกับหน้า console ของผู้ให้บริการ** (บน server: `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`) ก่อนตอบ `y`
+(กันคนดักกลางทางขโมยรหัส root) หรือระบุล่วงหน้า: `SSH_HOST_FINGERPRINT=SHA256:xxxx bash scripts/Install_server.sh`
+(ต้องตรงทั้งข้อความ — ไม่ใช่แค่บางส่วน) บันทึกลง `known_hosts` เฉพาะ key ed25519 ตัวนั้น และทุกการเชื่อมต่อใช้
+`HostKeyAlgorithms=ssh-ed25519` + `StrictHostKeyChecking=yes`
 
 **Service ที่ติดตั้งให้**
 
@@ -244,19 +246,30 @@ bash scripts/deploy.sh
 (เช่น Microsoft client secret) แยกจากรหัสผ่านฐานข้อมูล
 - **เก็บสำเนาไว้นอก server และนอกชุด backup ของ server** (password manager / vault) — backup ฐานข้อมูลอย่างเดียวจึงถอดรหัสค่าลับไม่ได้
 - **ทำหาย = ต้องกรอก Microsoft client secret ใหม่** ในหลังบ้าน (ตั้งค่า Key ต่างๆ)
-- server เดิมที่ยังไม่มี `SECRET_BOX_KEY`: เพิ่มบรรทัดใน `shared/.env` แล้ว deploy — ค่าที่เข้ารหัสแบบเดิม (v1) ยังอ่านได้
-  และระบบเข้ารหัสใหม่เป็น v2 ให้อัตโนมัติเมื่อมีการอ่านครั้งแรก
-- ถ้าไม่ตั้ง `SECRET_BOX_KEY` ระบบใช้กุญแจจาก `DATABASE_URL` แบบเดิม (มีคำเตือนใน log) และ**ไม่ยอมทำงาน**ถ้า `DATABASE_URL` ไม่มีรหัสผ่าน
+- **production ต้องมีเสมอ** (`NODE_ENV=production`): ไม่ตั้ง = แอปไม่ยอมเข้ารหัสค่าลับ (บันทึก Microsoft client secret ไม่ได้ — fail closed)
+  ค่าเก่าแบบ v1 ยังอ่านได้เพื่อย้ายข้อมูล (มีคำเตือนใน log) · รหัสผู้เข้าชม (สถิติ) ใช้กุญแจสุ่มชั่วคราวแทน (ไม่คงที่ข้ามการ restart)
+- server เดิมที่ยังไม่มี `SECRET_BOX_KEY`: `scripts/first_deploy.sh` **สร้างให้เอง** (`openssl rand -base64 32`) ใน `shared/.env` (600)
+  แล้วเตือนให้คัดลอกไปเก็บนอก server · `deploy.sh` ที่ root ของโปรเจกต์**ไม่ยอม deploy** ถ้า `shared/.env.prod` ไม่มี (พิมพ์คำสั่งสร้างให้)
+  ค่าที่เข้ารหัสแบบเดิม (v1) ยังอ่านได้ และระบบเข้ารหัสใหม่เป็น v2 ให้อัตโนมัติเมื่อมีการอ่านครั้งแรก
+- เครื่อง dev ที่ไม่ตั้ง `SECRET_BOX_KEY` ใช้กุญแจจาก `DATABASE_URL` แบบเดิม (มีคำเตือน) และไม่ยอมทำงานถ้า `DATABASE_URL` ไม่มีรหัสผ่าน
+- **เปลี่ยนกุญแจ (rotation):** ย้ายค่าเดิมไปที่ `SECRET_BOX_KEY_PREVIOUS` ใส่ค่าใหม่ใน `SECRET_BOX_KEY` แล้ว deploy —
+  กุญแจเดิมใช้ถอดรหัสอย่างเดียว ค่าที่อ่านได้ด้วยกุญแจเดิมจะถูกเข้ารหัสใหม่ด้วยกุญแจใหม่ให้อัตโนมัติ
+  (เปิดหน้า ตั้งค่า Key ต่างๆ ในหลังบ้านหนึ่งครั้ง) จากนั้นลบ `SECRET_BOX_KEY_PREVIOUS` ออก
 
 **Backup รายคืน** (ติดตั้งโดย `Install_server.sh`)
 - `/usr/local/sbin/absolute-db-backup` + `absolute-db-backup.timer` (02:30) ตั้งค่าใน `/etc/absolute-backup.conf`:
   `BACKUP_AGE_RECIPIENT` (age public key `age1...`) หรือ `BACKUP_GPG_RECIPIENT`, `KEEP_DAYS`, `RCLONE_REMOTE`
-- ไม่ตั้ง recipient = ไฟล์ไม่เข้ารหัส (600) และมีคำเตือนใน journal ทุกครั้ง
+- ไม่ตั้ง recipient = ไฟล์ไม่เข้ารหัส (600) และมีคำเตือนใน journal ทุกครั้ง — ตอนติดตั้งต้องพิมพ์ `plaintext` เพื่อยืนยันว่าจะไม่เข้ารหัส
+- สร้างกุญแจ age **บนเครื่องของคุณ** (ไม่ใช่บน server): `age-keygen -o backup-key.txt` → ใส่บรรทัด `age1...` (public key) ใน config
+  แล้วเก็บ `backup-key.txt` ไว้นอก server
 - copy นอกเครื่อง: `sudo apt install rclone && sudo rclone config` แล้วตั้ง `RCLONE_REMOTE=<remote>:<path>`
 - ทดสอบ: `sudo systemctl start absolute-db-backup.service && sudo journalctl -u absolute-db-backup -n 20`
 - ทดลองกู้คืนเป็นระยะ (บนเครื่องที่มี private key): `age -d -i key.txt <file>.dump.age > /tmp/x.dump && pg_restore -l /tmp/x.dump`
 - backup ตอน deploy (`/var/www/absolute/backups/<เวลา>/`) มีเฉพาะ dump ของฐานข้อมูล + roles (ไม่มี hash รหัสผ่าน) + nginx config
-  **ไม่มี `.env`, ข้อมูล pgAdmin หรือ env ของ pm2** อีกต่อไป
+  **ไม่มี `.env`, ข้อมูล pgAdmin หรือ env ของ pm2** อีกต่อไป และ**เข้ารหัสด้วย recipient เดียวกับ backup รายคืน**
+  (อ่านจาก `/etc/absolute-backup.conf`: `*.dump.age` / `*.sql.age` หรือ `.gpg`) — ไม่มี recipient = ไฟล์ 600 + คำเตือนทุก deploy
+- `deploy.sh` ที่ root ของโปรเจกต์: ใช้ `BACKUP_AGE_RECIPIENT` / `BACKUP_GPG_RECIPIENT` ใน `deploy.conf` ก่อน ถ้าไม่ตั้งจะอ่านจาก
+  `/etc/<app>-backup.conf` (ถ้า user ที่ deploy อ่านได้)
 
 ---
 
@@ -284,6 +297,14 @@ bash scripts/Install_server.sh
 bash scripts/Install_server.sh --stack-only
 ```
 
+อัปเดตเฉพาะ nginx config ของ server ที่ติดตั้งไปแล้ว (rate limit, keepalive, ขนาด upload) — **ไม่ทับ SSL ของ certbot**:
+
+```bash
+bash scripts/Install_server.sh --nginx-only
+```
+
+ดูรายละเอียดในหัวข้อ "nginx: rate limit / keepalive / HSTS" ด้านล่าง
+
 ## สคริปต์จะถามอะไรบ้าง
 
 | คำถาม | ตัวอย่าง / ค่าเริ่มต้น |
@@ -301,23 +322,25 @@ bash scripts/Install_server.sh --stack-only
 | Email ของ admin คนแรก | `admin@<domain>` |
 | Email pgAdmin | email GitHub |
 | ออก SSL ตอนนี้ไหม | `n` |
-| age recipient สำหรับ backup | `age1...` (เว้นว่าง = ไม่เข้ารหัส — ไม่แนะนำ) |
+| age recipient สำหรับ backup (รายคืน + ตอน deploy) | `age1...` · ไม่เข้ารหัสต้องพิมพ์ `plaintext` (ไม่แนะนำ — backup มีข้อมูลลูกค้าทั้งหมด) · หรือตั้ง `BACKUP_GPG_RECIPIENT=<key>` ก่อนรัน |
 | เก็บ backup กี่วัน | `14` |
 | rclone remote (copy นอกเครื่อง) | เว้นว่างได้ |
 
 รหัสผ่าน database, pgAdmin, `ADMIN_PASSWORD` และ `SECRET_BOX_KEY` สุ่มให้อัตโนมัติ
-เวอร์ชันที่ pin ไว้ (`PM2_VERSION`, `PGADMIN_IMAGE`, `NODESOURCE_KEY_FPR`) แก้ได้ที่ส่วนบนของสคริปต์หรือส่งเป็น env
+เวอร์ชัน / key ที่ pin ไว้ (`PM2_VERSION`, `PGADMIN_IMAGE`, `NODESOURCE_KEY_FPR`, `PGDG_KEY_FPR`, `GITHUB_HOST_KEY`) แก้ได้ที่ส่วนบนของสคริปต์หรือส่งเป็น env
 ค่าเริ่มต้นของโปรเจกต์ (health paths, Node version, timezone) แก้ได้ที่ส่วนบนของสคริปต์
 
 ## สคริปต์ทำอะไร (ตามลำดับ)
 
-0. **ยืนยัน SSH host key** ของ server (แสดง fingerprint ให้เทียบกับ console หรือใช้ `SSH_HOST_FINGERPRINT`) แล้วบันทึกลง `~/.ssh/known_hosts`
-   — การเชื่อมต่อทุกครั้งหลังจากนี้ใช้ `StrictHostKeyChecking=yes`
+0. **ยืนยัน SSH host key** ของ server — อ่านเฉพาะ key ed25519, fingerprint ต้องตรงกับ `SSH_HOST_FINGERPRINT` ทั้งข้อความ
+   (หรือยืนยันเองหลังเทียบกับ console) แล้วบันทึกเฉพาะ key นั้นลง `~/.ssh/known_hosts`
+   — การเชื่อมต่อทุกครั้งหลังจากนี้ใช้ `HostKeyAlgorithms=ssh-ed25519` + `StrictHostKeyChecking=yes`
 1. **สร้าง SSH key บน local** แบบ ed25519 ชื่อ `~/.ssh/id_ed25519_<ip>_<user>`
    ถ้ามีไฟล์ชื่อนี้อยู่แล้วจะต่อท้ายด้วยเวลา — **ไม่ทับ key เดิมเด็ดขาด**
 2. **SSH ด้วย root/password** → สร้าง user ใหม่ (กลุ่ม `sudo` · **ไม่อยู่กลุ่ม `docker`**), ตั้งรหัสผ่าน,
    ใส่ public key ลง `authorized_keys`, สร้าง **GitHub key** `~/.ssh/id_ed25519_github` บน server
-   พร้อม `~/.ssh/config` สำหรับ github.com และ `git config` email/name
+   พร้อม `~/.ssh/config` สำหรับ github.com, host key ของ github.com แบบ **pin ไว้** (ed25519 ที่ GitHub ประกาศ
+   `SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU` — ไม่ใช้ `ssh-keyscan`) และ `git config` email/name
 3. **ทดสอบก่อนล็อก**: login user ใหม่ด้วย key และทดสอบ sudo — ถ้าไม่ผ่านจะหยุด **โดยยังไม่ล็อก** จึงไม่โดนล็อกตัวเองออก
 4. **ล็อก SSH** (`/etc/ssh/sshd_config.d/00-server-hardening.conf`)
    - `PermitRootLogin no` — ห้าม SSH ด้วย root
@@ -325,8 +348,8 @@ bash scripts/Install_server.sh --stack-only
    - `AllowUsers <user ใหม่>` — อนุญาตเฉพาะ user ใหม่
    - ตรวจ `sshd -t` ก่อน reload (ถ้าผิดจะย้อนกลับเอง) แล้วทดสอบซ้ำว่า key เข้าได้และ password ถูกปฏิเสธ
 5. **ติดตั้งโปรแกรม**
-   - Nginx (reverse proxy → `127.0.0.1:3000`, gzip, cache `/_next/static`)
-   - PostgreSQL 18 จาก repo ทางการ (PGDG) + สร้าง database/user (ฟังเฉพาะ localhost)
+   - Nginx (reverse proxy → `127.0.0.1:3000`, gzip, cache `/_next/static`, rate limit, keepalive ไป upstream)
+   - PostgreSQL 18 จาก repo ทางการ (PGDG — ตรวจ fingerprint ของ signing key `PGDG_KEY_FPR`) + สร้าง database/user (ฟังเฉพาะ localhost)
    - pgAdmin 4 (Docker image เวอร์ชันที่ pin, `127.0.0.1:5050` — เข้าผ่าน SSH tunnel เท่านั้น · รหัสผ่านส่งผ่าน `--env-file` 600 ไม่อยู่บน command line)
    - Node.js จาก apt repo ของ NodeSource (ตรวจ fingerprint ของ signing key + `signed-by` — ไม่ใช้ `curl | bash`) + PM2 เวอร์ชันที่ pin (auto start ตอน reboot)
    - backup ฐานข้อมูลรายคืน (systemd timer) เข้ารหัสด้วย age/gpg
@@ -359,6 +382,48 @@ scripts/servers/<ip>-<วันเวลา>/
 - รหัสผ่าน pgAdmin ใช้ค่าจากการรันครั้งแรกเท่านั้น (container เดิมจะไม่ถูกสร้างใหม่)
 - กฎของ UFW ใช้ port SSH ที่กรอก จึงไม่โดนล็อกออกถ้าใช้ port อื่นที่ไม่ใช่ 22
 
+## nginx: rate limit / keepalive / HSTS
+
+ไฟล์ที่สคริปต์สร้าง (`<app>` = ชื่อแอป เช่น `absolute`):
+
+| ไฟล์ | เนื้อหา |
+|---|---|
+| `/etc/nginx/conf.d/<app>-ratelimit.conf` | `limit_req_zone` (login 10/นาที, ฟอร์มติดต่อ 6/นาที, track 60/นาที, ทั้งหมด 20/วินาที) + `map $http_upgrade $<app>_connection_upgrade { default upgrade; '' ''; }` |
+| `/etc/nginx/snippets/<app>-proxy.conf` | `proxy_pass`, `proxy_http_version 1.1`, `Connection $<app>_connection_upgrade` (ว่างเมื่อไม่ใช่ WebSocket → ใช้ keepalive กับ upstream ได้จริง), `X-Real-IP`, `X-Forwarded-*` |
+| `/etc/nginx/sites-available/<app>` | upstream (`keepalive 64`) + server: `client_max_body_size 20m` ทั่วไป, `21m` สำหรับ `/api/contact` (แอปจำกัดขนาดเองอยู่แล้ว) |
+
+ตัวแปร map ตั้งชื่อตามแอป (`$absolute_connection_upgrade`) แทน `$connection_upgrade` เพื่อไม่ชนกับ map ชื่อเดียวกันที่อาจมีใน `nginx.conf` อยู่แล้ว
+
+**HSTS ตั้งที่แอปที่เดียว** (`next.config.ts` ส่ง `Strict-Transport-Security: max-age=63072000; includeSubDomains` ทุก path รวม `/_next/static`)
+nginx ไม่ใส่ซ้ำแล้ว (เดิมมี `snippets/<app>-security.conf` ทำให้ header ซ้ำสองบรรทัด) — `--nginx-only` ลบ snippet เดิมให้
+ข้อสังเกต: response ที่ nginx ตอบเอง (เช่น 429 / 502) จะไม่มี HSTS ซึ่งไม่เป็นปัญหาเพราะ browser จำค่า HSTS จากหน้าอื่นไว้แล้ว
+
+**Server ที่ติดตั้งไปแล้ว** (ได้ config ใหม่โดยไม่ต้องรันติดตั้งทั้งหมด):
+
+```bash
+bash scripts/Install_server.sh --nginx-only     # ถาม IP, port, user, key, รหัส sudo, ชื่อแอป
+```
+
+สิ่งที่ทำ: backup ไฟล์เดิมเป็น `*.bak.<เวลา>` → เขียน 3 ไฟล์ด้านบนใหม่ โดย **คง** port ของ upstream ที่ให้บริการอยู่ (blue/green),
+`server_name` และบรรทัด SSL ของ certbot (`listen 443 ssl`, `ssl_certificate*`, `include /etc/letsencrypt/...`, `ssl_dhparam`)
+แล้วใช้ server block port 80 ที่ redirect ไป https แทน block ของ certbot → `nginx -t` → reload (ถ้า `nginx -t` ไม่ผ่าน คืนไฟล์เดิมทั้งหมด)
+
+ทำเองบน server (ถ้าไม่อยากใช้สคริปต์):
+
+1. `sudo cp -a /etc/nginx/sites-available/absolute /etc/nginx/sites-available/absolute.bak`
+2. สร้าง/แก้ `/etc/nginx/conf.d/absolute-ratelimit.conf` ให้มี `limit_req_zone` 4 บรรทัด + `limit_req_status 429;` + `map` ตามตารางด้านบน
+3. ใน `/etc/nginx/sites-available/absolute` ทุก `location`: เปลี่ยน `proxy_set_header Connection "upgrade";` เป็น
+   `proxy_set_header Connection $absolute_connection_upgrade;` · ใน `location = /api/contact` เพิ่ม `client_max_body_size 21m;`
+   · ลบบรรทัด `include /etc/nginx/snippets/absolute-security.conf;` (HSTS มาจากแอปแล้ว) — **อย่าแตะบรรทัดที่มี `# managed by Certbot`**
+4. `sudo nginx -t && sudo systemctl reload nginx` (ไม่ผ่าน → `sudo cp -a ...absolute.bak .../absolute`)
+5. ตรวจ: `curl -sI https://example.com/th | grep -ci strict-transport` ต้องได้ `1`
+
+## nginx สำหรับ deploy.sh ที่ root
+
+`install-pm2.sh` + `deploy.sh` (root ของโปรเจกต์) ไม่ได้ติดตั้ง nginx — แต่ Next.js ฟังเฉพาะ `127.0.0.1:3000` จึง**ต้องมี** reverse proxy
+ใช้ config แบบเดียวกับหัวข้อก่อนหน้า (upstream `server 127.0.0.1:3000;`) โดยต้องส่ง `X-Real-IP $remote_addr` เสมอ
+(แอปใช้เป็น IP ของผู้ใช้สำหรับ rate limit / audit log) แล้วออก SSL ด้วย `sudo certbot --nginx -d example.com -d www.example.com --redirect`
+
 ---
 
 # scripts/first_deploy.sh — Deploy แบบเว็บไม่ล่ม + Rollback อัตโนมัติ
@@ -380,8 +445,9 @@ bash scripts/first_deploy.sh --conf scripts/servers/<server>/server.conf   # ถ
 | ขั้น | ทำอะไร | ถ้าล้ม |
 |---|---|---|
 | 1. ตรวจ local | node/npm, เตือนถ้ามีไฟล์ยังไม่ commit, ล็อกไม่ให้ deploy ซ้อน | หยุด — server ไม่ถูกแตะ |
-| 2. Backup | `pg_dump` ราย DB + roles (`--globals-only --no-role-passwords`) + nginx config แล้ว **ตรวจว่า backup เปิดได้จริง** — ไม่เก็บ `.env` / pgAdmin / env ของ pm2 | หยุด — ไม่ deploy ต่อ |
-| 3. Migrate + Build | อ่าน `.env` ของ server แบบข้อมูล (ไม่ `source`) เอาเฉพาะ `DATABASE_URL DIRECT_URL SECRET_BOX_KEY SITE_URL ADMIN_EMAIL NEXT_PUBLIC_*` → SSH tunnel → `prisma migrate deploy` → seed แบบ production (เฉพาะ DB ว่าง) → `npm run build` **บน local** ด้วย database จริง | หยุด — **ไม่ restore DB อัตโนมัติ** พิมพ์รหัส backup + คำสั่ง `--restore-db` |
+| 1b. SECRET_BOX_KEY | ถ้า `shared/.env` ไม่มี → สร้างให้ (`openssl rand -base64 32`, ไฟล์ 600) แล้วเตือนให้เก็บสำเนานอก server | หยุด |
+| 2. Backup | `pg_dump` ราย DB + roles (`--globals-only --no-role-passwords`) + nginx config แล้ว **ตรวจว่า backup เปิดได้จริง** → เข้ารหัสด้วย recipient ใน `/etc/<app>-backup.conf` (age/gpg) แล้วลบไฟล์ที่ไม่เข้ารหัส — ไม่เก็บ `.env` / pgAdmin / env ของ pm2 | หยุด — ไม่ deploy ต่อ |
+| 3. Migrate + Build | อ่าน `.env` ของ server แบบข้อมูล (ไม่ `source`) เอาเฉพาะ `DATABASE_URL DIRECT_URL SITE_URL ADMIN_EMAIL NEXT_PUBLIC_*` (**ไม่ส่ง `SECRET_BOX_KEY` ออกจาก server** — ใช้ตอน runtime เท่านั้น) → SSH tunnel → `prisma migrate deploy` → seed แบบ production (เฉพาะ DB ว่าง) → `npm run build` **บน local** ด้วย database จริง | หยุด — **ไม่ restore DB อัตโนมัติ** พิมพ์รหัส backup + คำสั่ง `--restore-db` |
 | 4. อัปโหลด | แพ็กไฟล์ (ไม่รวม `.env*`, `.next/cache`) → ส่งขึ้น → ตรวจ sha256 → แตกเป็น `releases/<เวลา>` → `npm ci --ignore-scripts` + `npm rebuild` เฉพาะแพ็กเกจที่อนุญาต + `prisma generate` บน server | ลบ release ใหม่ (DB ไม่ถูกย้อน — ดูข้อความที่สคริปต์พิมพ์) |
 | 5. Start คู่ขนาน | รันเวอร์ชันใหม่ที่ port สำรอง (3000 ↔ 3001) โดย **เวอร์ชันเก่ายังให้บริการอยู่** → `/th` และ `/admin-login` ต้องได้ 200 | ถอดเวอร์ชันใหม่ เว็บยังเป็นเวอร์ชันเก่า |
 | 6. สลับ | แก้ upstream ใน nginx ไป port ใหม่ → `nginx -t` → reload แบบ graceful → ตรวจผ่าน nginx อีกครั้ง | คืน nginx config เดิม + ถอดเวอร์ชันใหม่ |
@@ -392,6 +458,10 @@ bash scripts/first_deploy.sh --conf scripts/servers/<server>/server.conf   # ถ
 **URL ของ database ตอน build:** ทุกตัวแปรใน `DB_URL_VARS` (ค่าเริ่มต้น `DATABASE_URL DIRECT_URL`) จะถูกเปลี่ยนให้วิ่งผ่าน SSH tunnel
 สำคัญมาก เพราะ `prisma.config.ts` ใช้ `DIRECT_URL` ก่อน — ถ้ายังเป็น `127.0.0.1:5432`
 migration จะไปรันกับ database บนเครื่องตัวเองแทน server (ถ้า server ไม่มี `DIRECT_URL` สคริปต์ใช้ `DATABASE_URL` แทน ไม่ใช้ค่าจาก `.env` บนเครื่อง)
+
+**ทำไม build ต้องใช้ database:** `generateStaticParams` ของหน้าเว็บสาธารณะ (สินค้า ผลงาน ข่าว บริการ) และข้อมูล `"use cache"`
+ใน `lib/site/*` ถูก prerender ตอน `next build` จึงต้องมี `DATABASE_URL` · ส่วน `SECRET_BOX_KEY` ใช้เฉพาะตอนแอปรัน
+(`lib/secret-box.ts` ตอนเข้ารหัส/ถอดรหัส และ `lib/analytics/visitor.ts` ตอนนับผู้เข้าชม — ไม่มีการเรียกตอน import หรือ prerender)
 
 **`.env` ของ server ไม่ถูกรันเป็น shell:** สคริปต์อ่านเฉพาะบรรทัด `KEY=value` เป็นข้อมูล และ export เฉพาะตัวแปรใน `BUILD_ENV_VARS`
 + `NEXT_PUBLIC_*` — ถ้า server ถูกเจาะ การแก้ `.env` จึงรันคำสั่งบนเครื่องนักพัฒนาไม่ได้
@@ -405,8 +475,8 @@ migration จะไปรันกับ database บนเครื่องต
 ├── releases/<เวลา>/                        ← แต่ละเวอร์ชัน (เก็บ 5 ชุดล่าสุด)
 ├── shared/.env                             ← ค่าลับของ production (ใช้ร่วมทุก release)
 ├── backups/<เวลา>/                         ← backup ก่อน deploy แต่ละครั้ง (เก็บ 10 ชุด, 700/600)
-│   ├── globals.sql                         ← roles (ไม่มี hash รหัสผ่าน)
-│   ├── db-<ชื่อ>.dump                      ← pg_dump แบบ custom ราย database
+│   ├── globals.sql(.age)                   ← roles (ไม่มี hash รหัสผ่าน)
+│   ├── db-<ชื่อ>.dump(.age)                ← pg_dump แบบ custom ราย database (.age/.gpg = เข้ารหัส)
 │   └── nginx-site.conf, deploy.state       ← (ไม่มี .env / pgAdmin / pm2 env)
 ├── deploy.state                            ← CURRENT / PREVIOUS / PORT
 └── bin/deploy-remote.sh                    ← สคริปต์ฝั่ง server (อัปโหลดใหม่ทุกครั้ง)
@@ -435,6 +505,10 @@ bash scripts/deploy.sh --status                         # ดูรายกา�
 bash scripts/deploy.sh --restore-db <เวลา backup>        # พิมพ์รหัส backup เพื่อยืนยัน — สคริปต์ backup ข้อมูลปัจจุบันก่อนแล้วจึงกู้
 ```
 
+**backup ที่เข้ารหัส** (`db-<ชื่อ>.dump.age`): private key ไม่อยู่บน server (ถูกต้องแล้ว) — `--restore-db` จะบอกขั้นตอน:
+คัดลอก `.age` มาเครื่องที่มี key → `age -d -i backup-key.txt db-<ชื่อ>.dump.age > db-<ชื่อ>.dump` → อัปโหลดกลับไปที่โฟลเดอร์ backup
+เดิม (`chmod 600`) → รัน `--restore-db <เวลา>` อีกครั้ง (สคริปต์ลบไฟล์ที่ถอดรหัสแล้วให้หลังกู้เสร็จ)
+
 หรือทำเองบน server (อย่าใส่รหัสผ่านใน `echo` — จะค้างใน shell history):
 
 ```bash
@@ -453,9 +527,10 @@ read -rs -p 'sudo password: ' P; echo; printf '%s\n' "$P" | bash /var/www/absolu
 | `KEEP_RELEASES` / `KEEP_BACKUPS` | `5` / `10` | จำนวนที่เก็บไว้ |
 | `SEED` | `auto` | `auto` = เฉพาะ DB ว่าง, `always`, `never` |
 | `DB_URL_VARS` | `DATABASE_URL DIRECT_URL` | ตัวแปรที่ให้วิ่งผ่าน tunnel ตอน migrate/build |
-| `BUILD_ENV_VARS` | `DATABASE_URL DIRECT_URL SECRET_BOX_KEY SITE_URL ADMIN_EMAIL` | ตัวแปรเดียวที่อ่านจาก `.env` ของ server มาใช้ตอน migrate/build (+ `NEXT_PUBLIC_*` ทุกตัว) |
+| `BUILD_ENV_VARS` | `DATABASE_URL DIRECT_URL SITE_URL ADMIN_EMAIL` | ตัวแปรเดียวที่อ่านจาก `.env` ของ server มาใช้ตอน migrate/build (+ `NEXT_PUBLIC_*` ทุกตัว) |
+| `BACKUP_CONF` | `/etc/<app>-backup.conf` | ไฟล์ที่มี `BACKUP_AGE_RECIPIENT` / `BACKUP_GPG_RECIPIENT` สำหรับเข้ารหัส backup ตอน deploy |
 | `REBUILD_PKGS` | `@prisma/engines prisma esbuild puppeteer` | แพ็กเกจที่อนุญาตให้รัน install script (`npm ci --ignore-scripts` แล้ว `npm rebuild` เฉพาะตัวนี้) |
-| `SSH_HOST_FINGERPRINT` | (ถาม) | fingerprint `SHA256:...` ของ host key ที่ต้องตรง ตอนเชื่อมต่อ server ครั้งแรกจากเครื่องนี้ |
+| `SSH_HOST_FINGERPRINT` | (ถาม) | fingerprint `SHA256:...` ของ host key **ed25519** ที่ต้องตรงทั้งข้อความ ตอนเชื่อมต่อ server ครั้งแรกจากเครื่องนี้ |
 | `SKIP_BUILD` | `0` | `1` = ใช้ `.next` ที่ build ไว้แล้ว (สำหรับทดสอบ) |
 | `DEPLOY_SUDO_PASS` | (ถาม) | รหัส sudo บน server |
 
@@ -467,6 +542,9 @@ read -rs -p 'sudo password: ' P; echo; printf '%s\n' "$P" | bash /var/www/absolu
   (Prisma engines, esbuild, Chrome ของ Puppeteer) และ `prisma generate` สร้าง Prisma client ใหม่ (`generated/` อยู่ใน `.gitignore`) จึงรันบน Linux ได้
 - Build ใช้ database production ผ่าน SSH tunnel เพราะหน้าเว็บใช้ `cacheComponents` / ข้อมูลที่ cache ไว้ตอน build
 - เปลี่ยนโดเมน: แก้ `DOMAIN=` ใน `server.conf` แล้ว deploy — สคริปต์แก้ `server_name` ของ nginx ให้เอง (ถ้ายังไม่มี SSL) จากนั้นออก SSL ด้วย certbot
-- `deploy.sh`, `install-pm2.sh` และ `ecosystem.config.js` ที่ root ของโปรเจกต์เป็นวิธี deploy อีกแบบ (git clone + PM2 cluster ·
-  Next ฟัง `127.0.0.1` · backup ด้วย `.pgpass` ชั่วคราว และเข้ารหัสถ้าตั้ง `BACKUP_AGE_RECIPIENT` ใน `deploy.conf`)
+- `deploy.sh`, `install-pm2.sh` และ `ecosystem.config.js` ที่ root ของโปรเจกต์เป็นวิธี deploy อีกแบบ (git clone + PM2 ·
+  Next ฟัง `127.0.0.1` → ต้องมี nginx หน้าแอป · backup ด้วย `.pgpass` ชั่วคราว (ลบเสมอแม้ถูก Ctrl+C) และเข้ารหัสถ้าตั้ง
+  `BACKUP_AGE_RECIPIENT` ใน `deploy.conf` · ต้องมี `SECRET_BOX_KEY` ใน `shared/.env.prod`)
+  PM2 รัน **1 instance** (cluster mode): cache ของ Next (`revalidateTag`) อยู่ในหน่วยความจำของแต่ละ process —
+  หลาย instance จะทำให้หน้าเว็บบาง request แสดงข้อมูลเก่าหลังแอดมินแก้ข้อมูล (ยังไม่มี cacheHandler ที่แชร์กัน)
   สคริปต์ใน `scripts/` ไม่ได้ใช้ไฟล์เหล่านั้น และตอน deploy ครั้งแรกจะหยุด PM2 process เก่าชื่อ `absolute` ให้ถ้ามีอยู่

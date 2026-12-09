@@ -5,6 +5,9 @@
 #  Run from your local machine (macOS / Linux), at the project root:
 #     bash scripts/Install_server.sh               full setup
 #     bash scripts/Install_server.sh --stack-only  re-install the software stack only
+#     bash scripts/Install_server.sh --nginx-only  only (re)write the app's nginx config on an EXISTING server
+#                                                  (rate limits, keepalive, body sizes) — keeps the certbot
+#                                                  SSL lines, server_name and the live upstream port
 #
 #  Steps
 #    1) Ask for server IP, initial login (root), new user, GitHub email, etc.
@@ -21,14 +24,17 @@
 #       (this folder is git-ignored — it contains passwords, never commit it)
 #
 #  Security notes
-#    - First SSH connection: the server's host key fingerprint is shown and must be confirmed
-#      against the provider console (or pinned: SSH_HOST_FINGERPRINT=SHA256:... bash ...)
+#    - First SSH connection: only the ed25519 host key is scanned; its exact SHA256 fingerprint must equal
+#      SSH_HOST_FINGERPRINT=SHA256:... (or be confirmed against the provider console), only that key is saved,
+#      and every connection uses HostKeyAlgorithms=ssh-ed25519 + StrictHostKeyChecking=yes
+#    - github.com host key on the server: GitHub's published ed25519 key is pinned (no ssh-keyscan TOFU)
+#    - PGDG / NodeSource apt signing keys are checked against pinned fingerprints (PGDG_KEY_FPR, NODESOURCE_KEY_FPR)
 #    - Node.js from the NodeSource apt repo with a pinned signing key (no curl | bash),
 #      PM2 / pgAdmin pinned to exact versions (PM2_VERSION, PGADMIN_IMAGE)
 #    - The deploy user is NOT in the docker group (docker = root); use "sudo docker ..."
 #    - SECRET_BOX_KEY is generated into env.production — keep a copy outside the server backups
-#    - Nightly DB backups are encrypted when BACKUP_AGE_RECIPIENT (age public key) or
-#      BACKUP_GPG_RECIPIENT is given; otherwise plain (600) with a loud warning
+#    - Nightly AND deploy-time DB backups are encrypted when BACKUP_AGE_RECIPIENT (age public key) or
+#      BACKUP_GPG_RECIPIENT is given; skipping needs typing "plaintext" (then plain 600 files + warnings)
 #
 #  Supported servers: Ubuntu 22.04 / 24.04 / 26.04 (apt-based)
 # =============================================================================
@@ -51,14 +57,23 @@ PM2_VERSION="${PM2_VERSION:-7.1.2}"
 PGADMIN_IMAGE="${PGADMIN_IMAGE:-dpage/pgadmin4:9.8}"          # a specific tag (or tag@sha256:<digest>)
 # NodeSource apt signing key (https://github.com/nodesource/distributions) — the install stops if it differs
 NODESOURCE_KEY_FPR="${NODESOURCE_KEY_FPR:-6F71F525282841EEDAF851B42F59B5F99B1BE0B4}"
+# PostgreSQL apt repo (PGDG) signing key ACCC4CF8 (https://www.postgresql.org/download/linux/ubuntu/)
+PGDG_KEY_FPR="${PGDG_KEY_FPR:-B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8}"
+# github.com ed25519 host key, as published at
+# https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints
+# (fingerprint SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU) — update both if GitHub ever rotates it
+GITHUB_HOST_KEY="${GITHUB_HOST_KEY:-github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl}"
+GITHUB_HOST_FPR="${GITHUB_HOST_FPR:-SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU}"
 HARDEN_FILE="/etc/ssh/sshd_config.d/00-server-hardening.conf"
 
 STACK_ONLY=0
+NGINX_ONLY=0
 case "${1:-}" in
   --stack-only) STACK_ONLY=1 ;;
-  -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
+  --nginx-only) NGINX_ONLY=1 ;;
+  -h|--help) sed -n '2,40p' "$0"; exit 0 ;;
   "") ;;
-  *) echo "Unknown option: $1  (use --stack-only or --help)"; exit 1 ;;
+  *) echo "Unknown option: $1  (use --stack-only, --nginx-only or --help)"; exit 1 ;;
 esac
 
 # -----------------------------------------------------------------------------
@@ -129,29 +144,38 @@ confirm() {
 need() { command -v "$1" >/dev/null 2>&1 || die "Command '$1' not found on this machine"; }
 gen_secret() { openssl rand -hex "${1:-24}"; }
 
-# verify_host_key HOST PORT — first connection: show the server's SSH host key fingerprints and require
-# confirmation against the provider console (or SSH_HOST_FINGERPRINT=SHA256:...), then save to known_hosts.
-# Prevents a man-in-the-middle from capturing the initial root password (no blind "accept-new").
+# verify_host_key HOST PORT — first connection: scan ONLY the server's ed25519 host key, compute its exact SHA256
+# fingerprint and require full-string equality with SSH_HOST_FINGERPRINT=SHA256:... (or an explicit "y" after
+# comparing with the provider console), then save ONLY that key to known_hosts. All connections use
+# HostKeyAlgorithms=ssh-ed25519, so no other key type can be slipped in. Prevents a man-in-the-middle from
+# capturing the initial root password (no blind "accept-new", no substring match).
 verify_host_key() {
-  local host="$1" port="$2" kh="$HOME/.ssh/known_hosts" entry scan fps
+  local host="$1" port="$2" kh="$HOME/.ssh/known_hosts" entry scan lines f_host f_type f_key fp
   entry="$host"; [ "$port" != 22 ] && entry="[$host]:$port"
   mkdir -p "$HOME/.ssh"; chmod 700 "$HOME/.ssh"; touch "$kh"; chmod 600 "$kh"
-  ssh-keygen -F "$entry" -f "$kh" >/dev/null 2>&1 && { ok "Host key of $entry already known"; return 0; }
-  scan="$(ssh-keyscan -p "$port" -T 10 -t ed25519,ecdsa,rsa "$host" 2>/dev/null || true)"
-  [ -n "$scan" ] || die "Cannot read the SSH host key of $entry — check IP / port"
-  fps="$(printf '%s\n' "$scan" | ssh-keygen -lf - -E sha256)"
-  warn "First connection to $entry. Host key fingerprints reported by the server:"
-  printf '%s\n' "$fps" | sed 's/^/    /' >&2
+  if ssh-keygen -F "$entry" -f "$kh" 2>/dev/null | grep -qE '[[:space:]]ssh-ed25519[[:space:]]'; then
+    ok "ed25519 host key of $entry already known"; return 0
+  fi
+  scan="$(ssh-keyscan -p "$port" -T 10 -t ed25519 "$host" 2>/dev/null | grep -vE '^[[:space:]]*(#|$)' || true)"
+  lines="$(printf '%s\n' "$scan" | grep -c . || true)"
+  [ "$lines" = 1 ] || die "Cannot read exactly one ed25519 SSH host key of $entry (got ${lines:-0}) — check IP / port"
+  read -r f_host f_type f_key _ <<<"$scan"
+  [ "$f_type" = ssh-ed25519 ] && [[ "$f_key" =~ ^[A-Za-z0-9+/]+=*$ ]] || die "Unexpected ssh-keyscan output for $entry"
+  fp="$(printf '%s %s %s\n' "$entry" "$f_type" "$f_key" | ssh-keygen -lf - -E sha256 2>/dev/null | awk '{print $2}')"
+  [[ "$fp" =~ ^SHA256:[A-Za-z0-9+/]{43}$ ]] || die "Cannot compute the host key fingerprint of $entry"
+  warn "First connection to $entry. ED25519 host key fingerprint reported by the server:"
+  warn "    $fp"
   if [ -n "${SSH_HOST_FINGERPRINT:-}" ]; then
-    printf '%s\n' "$fps" | grep -qF -- "$SSH_HOST_FINGERPRINT" \
-      || die "Host key does not match SSH_HOST_FINGERPRINT=$SSH_HOST_FINGERPRINT — possible MITM, stopping"
+    # exact token comparison (no substring / prefix match)
+    [ "$fp" = "$SSH_HOST_FINGERPRINT" ] \
+      || die "Host key $fp does not match SSH_HOST_FINGERPRINT=$SSH_HOST_FINGERPRINT — possible MITM, stopping"
     ok "Host key matches SSH_HOST_FINGERPRINT"
   else
-    warn "Compare them with the provider's web console (run there: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub)"
-    confirm "Do the fingerprints match exactly?" n || die "Host key not confirmed — nothing was sent to the server"
+    warn "Compare it with the provider's web console (run there: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub)"
+    confirm "Is the ED25519 fingerprint exactly $fp ?" n || die "Host key not confirmed — nothing was sent to the server"
   fi
-  printf '%s\n' "$scan" >>"$kh"
-  ok "Saved host key of $entry to $kh"
+  printf '%s %s %s\n' "$entry" "$f_type" "$f_key" >>"$kh"
+  ok "Saved the ed25519 host key of $entry to $kh"
 }
 slugify() { printf '%s' "$1" | tr -c 'A-Za-z0-9' '_' | sed 's/__*/_/g; s/^_//; s/_$//'; }
 
@@ -184,7 +208,7 @@ fi
 # SSH wrappers
 # -----------------------------------------------------------------------------
 # host key must already be in known_hosts (verify_host_key) — never accept an unknown key silently
-SSH_COMMON=(-o StrictHostKeyChecking=yes -o ConnectTimeout=15 -o ServerAliveInterval=30)
+SSH_COMMON=(-o StrictHostKeyChecking=yes -o HostKeyAlgorithms=ssh-ed25519 -o ConnectTimeout=15 -o ServerAliveInterval=30)
 
 ASKPASS="$TMP_LOCAL/askpass.sh"
 cat >"$ASKPASS" <<'EOF'
@@ -233,6 +257,186 @@ env_header() {
   echo 'export DEBIAN_FRONTEND=noninteractive'
   for v in "$@"; do printf '%s=%q\n' "$v" "${!v-}"; done
 }
+
+# remote helper functions (root): nginx_apply + key_fprs — included in the stack script and in --nginx-only
+remote_funcs() {
+  cat <<'NGINXFN'
+# key_fprs FILE → fingerprint of every PRIMARY key in an OpenPGP key file (one per line)
+key_fprs() { gpg --show-keys --with-colons "$1" 2>/dev/null | awk -F: '/^pub:/{w=1; next} /^fpr:/ && w {print $10; w=0}'; }
+# ---- nginx (shared by the full install and --nginx-only) ---------------------------------------
+# nginx_apply — (re)write the app's nginx config:
+#   conf.d/<app>-ratelimit.conf : rate-limit zones + map $http_upgrade → Connection (keepalive to the upstream)
+#   snippets/<app>-proxy.conf   : proxy settings shared by every location
+#   sites-available/<app>       : upstream + server block(s)
+# An existing site file is respected: the live upstream port (blue/green) is kept, and the certbot SSL lines
+# (listen 443 / ssl_certificate* / include /etc/letsencrypt/...) + server_name are carried over, so the
+# HTTPS setup is not clobbered. Every file is backed up; nginx -t failing → everything restored.
+# HSTS is NOT set here: next.config.ts sends Strict-Transport-Security on every path (incl. /_next/static),
+# so an nginx copy would only duplicate the header. The old snippets/<app>-security.conf is removed.
+nginx_apply() {
+  local site="/etc/nginx/sites-available/$APP_NAME"
+  local rl="/etc/nginx/conf.d/${APP_NAME}-ratelimit.conf" px="/etc/nginx/snippets/${APP_NAME}-proxy.conf"
+  local sec="/etc/nginx/snippets/${APP_NAME}-security.conf" en="/etc/nginx/sites-enabled/$APP_NAME"
+  local port="$APP_PORT" names="_" ssl uvar stamp f p n had_link=0
+  stamp="$(date +%Y%m%d%H%M%S)"
+  [ -n "$DOMAIN" ] && names="$DOMAIN www.$DOMAIN"
+  # nginx variable names allow [A-Za-z0-9_] only; app-specific so it never clashes with a global $connection_upgrade map
+  uvar="$(printf '%s' "$APP_NAME" | tr -c 'A-Za-z0-9_' '_')_connection_upgrade"
+  install -d /etc/nginx/snippets /etc/nginx/conf.d
+  ssl="$(mktemp)"
+  for f in "$site" "$rl" "$px"; do [ -f "$f" ] && cp -p "$f" "$f.bak.$stamp"; done
+  [ -L "$en" ] && had_link=1
+  if [ -f "$site" ]; then
+    p="$(sed -n "/^upstream ${APP_NAME}_next/,/^}/ s/.*server 127\.0\.0\.1:\([0-9]*\);.*/\1/p" "$site" | head -1)"
+    [ -n "$p" ] && port="$p"
+    grep -E '^[[:space:]]*(listen[[:space:]][^;]*443|ssl_certificate(_key)?[[:space:]]|ssl_dhparam[[:space:]]|include[[:space:]]+/etc/letsencrypt/)' "$site" \
+      | sed -E 's/^[[:space:]]+//' | awk '!seen[$0]++' >"$ssl" || true
+    grep -q '^ssl_certificate ' "$ssl" || : >"$ssl"
+    if [ -s "$ssl" ] || [ "${NGINX_MODE:-full}" = only ]; then
+      n="$(sed -nE 's/^[[:space:]]*server_name[[:space:]]+([^;]*);.*/\1/p' "$site" | head -1)"
+      [ -n "$n" ] && names="$n"
+    fi
+  fi
+
+  cat >"$rl" <<EOF
+# ${APP_NAME}: rate limits (http context) — login / contact form / tracking / everything else
+limit_req_zone \$binary_remote_addr zone=${APP_NAME}_login:10m rate=10r/m;
+limit_req_zone \$binary_remote_addr zone=${APP_NAME}_form:10m rate=6r/m;
+limit_req_zone \$binary_remote_addr zone=${APP_NAME}_track:10m rate=60r/m;
+limit_req_zone \$binary_remote_addr zone=${APP_NAME}_all:20m rate=20r/s;
+limit_req_status 429;
+# WebSocket upgrade only when the client asks for it; otherwise an empty Connection header,
+# so the upstream keepalive connections are actually reused
+map \$http_upgrade \$${uvar} {
+    default upgrade;
+    ''      '';
+}
+EOF
+  cat >"$px" <<EOF
+proxy_pass http://${APP_NAME}_next;
+proxy_http_version 1.1;
+proxy_set_header Upgrade \$http_upgrade;
+proxy_set_header Connection \$${uvar};
+proxy_set_header Host \$host;
+proxy_set_header X-Real-IP \$remote_addr;
+proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+proxy_set_header X-Forwarded-Proto \$scheme;
+proxy_read_timeout 60s;
+EOF
+  {
+    cat <<EOF
+# generated by Install_server.sh ($stamp) — HSTS comes from the app (next.config.ts), not from nginx
+upstream ${APP_NAME}_next {
+    server 127.0.0.1:${port};
+    keepalive 64;
+}
+EOF
+    if [ -s "$ssl" ]; then
+      cat <<EOF
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name ${names};
+    server_tokens off;
+    return 301 https://\$host\$request_uri;
+}
+
+server {
+EOF
+      grep -q '^listen' "$ssl" || printf '    listen 443 ssl;\n    listen [::]:443 ssl;\n'
+      sed 's/^/    /' "$ssl"
+    else
+      printf '\nserver {\n    listen 80;\n    listen [::]:80;\n'
+    fi
+    cat <<EOF
+    server_name ${names};
+
+    client_max_body_size 20m;
+    server_tokens off;
+    limit_req zone=${APP_NAME}_all burst=60 nodelay;
+
+    gzip on;
+    gzip_proxied any;
+    gzip_types text/plain text/css application/json application/javascript text/xml application/xml image/svg+xml;
+
+    location /_next/static/ {
+        include /etc/nginx/snippets/${APP_NAME}-proxy.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+    }
+
+    location = /api/admin/login {
+        limit_req zone=${APP_NAME}_login burst=5 nodelay;
+        include /etc/nginx/snippets/${APP_NAME}-proxy.conf;
+    }
+
+    location = /api/contact {
+        limit_req zone=${APP_NAME}_form burst=3 nodelay;
+        # the app limits the upload itself (files + form fields); nginx only needs a little headroom
+        client_max_body_size 21m;
+        include /etc/nginx/snippets/${APP_NAME}-proxy.conf;
+    }
+
+    location = /api/track {
+        limit_req zone=${APP_NAME}_track burst=30 nodelay;
+        include /etc/nginx/snippets/${APP_NAME}-proxy.conf;
+    }
+
+    location / {
+        include /etc/nginx/snippets/${APP_NAME}-proxy.conf;
+    }
+}
+EOF
+  } >"$site"
+  rm -f "$ssl"
+  ln -sf "$site" "$en"
+  if nginx -t; then
+    rm -f "$sec"   # old HSTS snippet — no longer included anywhere
+    if systemctl is-active --quiet nginx; then systemctl reload nginx; else systemctl enable --now nginx; fi
+    echo "nginx updated: upstream 127.0.0.1:$port, server_name $names, SSL: $(grep -q 'listen 443\|listen \[::\]:443' "$site" && echo kept || echo none)"
+    echo "backups: *.bak.$stamp next to each file"
+  else
+    echo "!! nginx -t failed — restoring the previous config"
+    for f in "$site" "$rl" "$px"; do
+      if [ -f "$f.bak.$stamp" ]; then mv -f "$f.bak.$stamp" "$f"; else rm -f "$f"; fi
+    done
+    [ "$had_link" = 1 ] || rm -f "$en"
+    nginx -t && { systemctl reload nginx 2>/dev/null || true; }
+    return 1
+  fi
+}
+NGINXFN
+}
+
+# =============================================================================
+# --nginx-only: update the nginx config of an existing server (no other changes)
+# =============================================================================
+if [ "$NGINX_ONLY" = 1 ]; then
+  step "nginx config update (existing server)"
+  ask SERVER "Server IP address / hostname"
+  while :; do ask SSH_PORT "SSH port" "22"; [[ "$SSH_PORT" =~ ^[0-9]+$ ]] && break; warn "Port must be a number"; done
+  ask NEW_USER  "Existing user (SSH key login)"
+  ask LOCAL_KEY "Path to the private key on this machine" "$HOME/.ssh/id_ed25519"
+  LOCAL_KEY="${LOCAL_KEY/#\~/$HOME}"
+  [ -f "$LOCAL_KEY" ] || die "File not found: $LOCAL_KEY"
+  ask_secret NEW_PASS "sudo password of $NEW_USER" 0
+  while :; do ask APP_NAME "App name (nginx site /etc/nginx/sites-available/<name>)" "$DEF_APP_NAME"; [[ "$APP_NAME" =~ ^[a-z0-9_-]+$ ]] && break; warn "Only a-z 0-9 _ - allowed"; done
+  # used only if the site file does not exist yet (otherwise the live upstream port + server_name are kept)
+  APP_PORT="${APP_PORT:-3000}"; DOMAIN="${DOMAIN:-}"; NGINX_MODE=only
+  verify_host_key "$SERVER" "$SSH_PORT"
+  NGX_SCRIPT="$TMP_LOCAL/nginx-only.sh"
+  {
+    env_header APP_NAME APP_PORT DOMAIN NGINX_MODE
+    remote_funcs
+    cat <<'REMOTE'
+command -v nginx >/dev/null || { echo "nginx is not installed on this server"; exit 1; }
+nginx_apply
+REMOTE
+  } >"$NGX_SCRIPT"
+  run_remote new "$NGX_SCRIPT"
+  ok "nginx updated (rate limits, keepalive, /api/contact 21m). Check: curl -sI https://<domain>/ | grep -i strict-transport"
+  exit 0
+fi
 
 # =============================================================================
 # 1) Collect values
@@ -302,11 +506,28 @@ ask PGADMIN_EMAIL "Email for pgAdmin login" "${GITHUB_EMAIL:-$ADMIN_EMAIL}"
 PGADMIN_PASS="$(gen_secret 12)"
 ask TIMEZONE "Timezone" "$DEF_TIMEZONE"
 echo
-echo "  Nightly database backup (systemd timer, 02:30). Encrypt it with an age public key (age1...)"
-echo "  — keep the matching private key OFF the server. Leave empty to use BACKUP_GPG_RECIPIENT or plain files."
-ask_optional BACKUP_AGE_RECIPIENT "age recipient for backups (age1..., empty = none)"
-BACKUP_AGE_RECIPIENT="${BACKUP_AGE_RECIPIENT:-}"
+echo "  Database backups (nightly systemd timer 02:30 + every deploy) contain ALL customer data, admin accounts"
+echo "  and documents. Unencrypted, anyone who gets a copy (server compromise, backup bucket, old disk) can read them."
+echo "  Encrypt them with an age public key (age1..., create with: age-keygen -o backup-key.txt on YOUR machine)"
+echo "  — keep the private key OFF the server. Or set BACKUP_GPG_RECIPIENT=<key id> in the environment."
+echo "  To keep backups unencrypted anyway, type: plaintext"
 BACKUP_GPG_RECIPIENT="${BACKUP_GPG_RECIPIENT:-}"   # gpg key id/email (public key must be imported for root on the server)
+while :; do
+  if [ -n "$BACKUP_GPG_RECIPIENT" ]; then
+    ask_optional BACKUP_AGE_RECIPIENT "age recipient (age1...), empty = use BACKUP_GPG_RECIPIENT=$BACKUP_GPG_RECIPIENT"
+    [ -z "$BACKUP_AGE_RECIPIENT" ] && break
+  else
+    ask_optional BACKUP_AGE_RECIPIENT "age recipient for backups (age1...) or 'plaintext'"
+  fi
+  if [ "$BACKUP_AGE_RECIPIENT" = plaintext ]; then
+    BACKUP_AGE_RECIPIENT=""
+    warn "Backups will NOT be encrypted (plain 600 files) — you will be warned on every backup and deploy"
+    break
+  fi
+  [[ "$BACKUP_AGE_RECIPIENT" =~ ^age1[02-9ac-hj-np-z]{50,}$ ]] && break
+  warn "Enter an age public key (age1...) or type 'plaintext'"
+  BK_TRIES=$(( ${BK_TRIES:-0} + 1 )); [ "$BK_TRIES" -lt 5 ] || die "No valid backup recipient given"
+done
 while :; do ask BACKUP_KEEP_DAYS "Keep nightly backups for how many days" "${BACKUP_KEEP_DAYS:-14}"; [[ "$BACKUP_KEEP_DAYS" =~ ^[0-9]+$ ]] && break; warn "Must be a number"; done
 ask_optional RCLONE_REMOTE "Off-host copy: rclone remote:path (empty = none; configure rclone for root on the server)"
 RCLONE_REMOTE="${RCLONE_REMOTE:-}"
@@ -369,7 +590,7 @@ if [ "$STACK_ONLY" = 0 ]; then
   step "3) Create user $NEW_USER, install public key, create GitHub key"
   BOOT="$TMP_LOCAL/bootstrap.sh"
   {
-    env_header NEW_USER NEW_PASS LOCAL_PUB GITHUB_EMAIL GIT_NAME
+    env_header NEW_USER NEW_PASS LOCAL_PUB GITHUB_EMAIL GIT_NAME GITHUB_HOST_KEY GITHUB_HOST_FPR
     cat <<'REMOTE'
 command -v apt-get >/dev/null || { echo "This server is not Debian/Ubuntu (no apt-get)"; exit 1; }
 . /etc/os-release; echo "OS: $PRETTY_NAME"
@@ -409,7 +630,15 @@ Host github.com
 EOF
 fi
 chown "$NEW_USER:$NEW_USER" "$CFG"; chmod 600 "$CFG"
-ssh-keyscan -t ed25519,rsa,ecdsa github.com 2>/dev/null | sudo -u "$NEW_USER" tee -a "$H/.ssh/known_hosts" >/dev/null || true
+# github.com host key: pinned to GitHub's published ed25519 key (no ssh-keyscan = no trust-on-first-use)
+KH="$H/.ssh/known_hosts"
+gh_fp="$(printf '%s\n' "$GITHUB_HOST_KEY" | ssh-keygen -lf - -E sha256 2>/dev/null | awk '{print $2}')"
+if [ "$gh_fp" != "$GITHUB_HOST_FPR" ]; then
+  echo "!! GITHUB_HOST_KEY does not have fingerprint $GITHUB_HOST_FPR (got '$gh_fp') — not added"
+elif ! sudo -u "$NEW_USER" grep -qxF "$GITHUB_HOST_KEY" "$KH" 2>/dev/null; then
+  printf '%s\n' "$GITHUB_HOST_KEY" | sudo -u "$NEW_USER" tee -a "$KH" >/dev/null
+  chmod 600 "$KH"
+fi
 sudo -u "$NEW_USER" git config --global user.email "$GITHUB_EMAIL" 2>/dev/null || true
 sudo -u "$NEW_USER" git config --global user.name "$GIT_NAME" 2>/dev/null || true
 echo "bootstrap done"
@@ -483,8 +712,9 @@ STACK="$TMP_LOCAL/stack.sh"
 {
   env_header NEW_USER SSH_PORT DOMAIN APP_NAME APP_PORT APP_DIR NODE_MAJOR PG_VERSION \
              DB_NAME DB_USER DB_PASS PGADMIN_EMAIL PGADMIN_PASS TIMEZONE ENABLE_SSL SSL_EMAIL \
-             PM2_VERSION PGADMIN_IMAGE NODESOURCE_KEY_FPR \
+             PM2_VERSION PGADMIN_IMAGE NODESOURCE_KEY_FPR PGDG_KEY_FPR \
              BACKUP_AGE_RECIPIENT BACKUP_GPG_RECIPIENT BACKUP_KEEP_DAYS RCLONE_REMOTE
+  remote_funcs
   cat <<'REMOTE'
 log() { printf '\n--- %s\n' "$*"; }
 H="$(getent passwd "$NEW_USER" | cut -d: -f6)"
@@ -516,7 +746,8 @@ if ! command -v node >/dev/null || [ "$(node -v | sed -E 's/^v([0-9]+).*/\1/')" 
   # no "curl | bash": fetch the repo signing key, check its fingerprint, and pin it with signed-by
   install -d -m 0755 /etc/apt/keyrings
   curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key -o /tmp/nodesource-repo.asc
-  fpr="$(gpg --show-keys --with-colons /tmp/nodesource-repo.asc 2>/dev/null | awk -F: '/^fpr:/{print $10; exit}')"
+  # exactly one primary key with the pinned fingerprint (an extra key in the file would also be trusted by apt)
+  fpr="$(key_fprs /tmp/nodesource-repo.asc)"
   if [ "$fpr" != "$NODESOURCE_KEY_FPR" ]; then
     echo "NodeSource signing key fingerprint is '$fpr', expected '$NODESOURCE_KEY_FPR' — stopping"; exit 1
   fi
@@ -536,6 +767,14 @@ systemctl enable "pm2-$NEW_USER" >/dev/null 2>&1 || true
 log "PostgreSQL $PG_VERSION (PGDG)"
 if ! dpkg -s "postgresql-$PG_VERSION" >/dev/null 2>&1; then
   /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+  # the repo key used by apt (signed-by) must be exactly the PGDG key ACCC4CF8
+  pgdg_key="$(sed -nE 's/.*[Ss]igned-[Bb]y[=:][[:space:]]*([^] ]+).*/\1/p' \
+    /etc/apt/sources.list.d/pgdg.list /etc/apt/sources.list.d/pgdg.sources 2>/dev/null | head -1 || true)"
+  pgdg_key="${pgdg_key:-/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc}"
+  if [ ! -f "$pgdg_key" ] || [ "$(key_fprs "$pgdg_key")" != "$PGDG_KEY_FPR" ]; then
+    rm -f /etc/apt/sources.list.d/pgdg.list /etc/apt/sources.list.d/pgdg.sources
+    echo "PGDG signing key fingerprint is '$(key_fprs "$pgdg_key" 2>/dev/null | tr '\n' ' ')', expected '$PGDG_KEY_FPR' — stopping"; exit 1
+  fi
   apt-get update -y
   apt-get install -y "postgresql-$PG_VERSION" "postgresql-client-$PG_VERSION"
 fi
@@ -579,103 +818,9 @@ fi
 
 log "Nginx reverse proxy -> 127.0.0.1:$APP_PORT"
 apt-get install -y nginx certbot python3-certbot-nginx
-SERVER_NAMES="_"
-[ -n "$DOMAIN" ] && SERVER_NAMES="$DOMAIN www.$DOMAIN"
-# rate limit (http context): login / contact form / tracking / everything else
-cat > "/etc/nginx/conf.d/${APP_NAME}-ratelimit.conf" <<EOF
-limit_req_zone \$binary_remote_addr zone=${APP_NAME}_login:10m rate=10r/m;
-limit_req_zone \$binary_remote_addr zone=${APP_NAME}_form:10m rate=6r/m;
-limit_req_zone \$binary_remote_addr zone=${APP_NAME}_track:10m rate=60r/m;
-limit_req_zone \$binary_remote_addr zone=${APP_NAME}_all:20m rate=20r/s;
-limit_req_status 429;
-EOF
-# HSTS: certbot copies the server block into the 443 block, so this include goes along (browsers ignore it on plain http)
-install -d /etc/nginx/snippets
-cat > "/etc/nginx/snippets/${APP_NAME}-security.conf" <<'EOF'
-add_header Strict-Transport-Security "max-age=63072000; includeSubDomains" always;
-EOF
-cat > "/etc/nginx/sites-available/$APP_NAME" <<EOF
-upstream ${APP_NAME}_next {
-    server 127.0.0.1:${APP_PORT};
-    keepalive 64;
-}
-
-server {
-    listen 80;
-    listen [::]:80;
-    server_name ${SERVER_NAMES};
-
-    client_max_body_size 20m;
-    server_tokens off;
-    include /etc/nginx/snippets/${APP_NAME}-security.conf;
-    limit_req zone=${APP_NAME}_all burst=60 nodelay;
-
-    gzip on;
-    gzip_proxied any;
-    gzip_types text/plain text/css application/json application/javascript text/xml application/xml image/svg+xml;
-
-    location /_next/static/ {
-        proxy_pass http://${APP_NAME}_next;
-        add_header Cache-Control "public, max-age=31536000, immutable";
-    }
-
-    location = /api/admin/login {
-        limit_req zone=${APP_NAME}_login burst=5 nodelay;
-        proxy_pass http://${APP_NAME}_next;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade \$http_upgrade;
-        proxy_set_header Connection "upgrade";
-        proxy_set_header Host \$host;
-        proxy_set_header X-Real-IP \$remote_addr;
-        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto \$scheme;
-        proxy_read_timeout 60s;
-    }
-
-    location = /api/contact {
-        limit_req zone=${APP_NAME}_form burst=3 nodelay;
-        proxy_pass http://${APP_NAME}_next;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade \$http_upgrade;
-        proxy_set_header Connection "upgrade";
-        proxy_set_header Host \$host;
-        proxy_set_header X-Real-IP \$remote_addr;
-        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto \$scheme;
-        proxy_read_timeout 60s;
-    }
-
-    location = /api/track {
-        limit_req zone=${APP_NAME}_track burst=30 nodelay;
-        proxy_pass http://${APP_NAME}_next;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade \$http_upgrade;
-        proxy_set_header Connection "upgrade";
-        proxy_set_header Host \$host;
-        proxy_set_header X-Real-IP \$remote_addr;
-        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto \$scheme;
-        proxy_read_timeout 60s;
-    }
-
-    location / {
-        proxy_pass http://${APP_NAME}_next;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade \$http_upgrade;
-        proxy_set_header Connection "upgrade";
-        proxy_set_header Host \$host;
-        proxy_set_header X-Real-IP \$remote_addr;
-        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto \$scheme;
-        proxy_read_timeout 60s;
-    }
-}
-EOF
-ln -sf "/etc/nginx/sites-available/$APP_NAME" "/etc/nginx/sites-enabled/$APP_NAME"
 rm -f /etc/nginx/sites-enabled/default
-nginx -t
-systemctl enable --now nginx
-systemctl reload nginx
+# rate limits, keepalive-friendly Connection header, body sizes (an existing SSL setup is kept — see nginx_apply)
+NGINX_MODE=full nginx_apply
 
 log "Firewall (UFW): SSH port $SSH_PORT + HTTP/HTTPS only"
 ufw allow "${SSH_PORT}/tcp"
@@ -980,7 +1125,9 @@ psql -h 127.0.0.1 -U $DB_USER -d $DB_NAME
 - Off-host copy: ${RCLONE_REMOTE:-none (set RCLONE_REMOTE + \`sudo apt install rclone && sudo rclone config\`)}
 - Run now / check: \`sudo systemctl start ${APP_NAME}-db-backup.service && sudo journalctl -u ${APP_NAME}-db-backup -n 20\`
 - Test a restore regularly: \`age -d -i key.txt <file>.dump.age > /tmp/x.dump && pg_restore -l /tmp/x.dump\`
-- Deploy-time backups (\`$APP_DIR/backups/<id>\`) contain only database dumps + nginx config — **no .env**.
+- Deploy-time backups (\`$APP_DIR/backups/<id>\`) contain only database dumps + nginx config — **no .env** —
+  and are encrypted with the same recipient as the nightly backup (\`/etc/${APP_NAME}-backup.conf\`).
+  Restoring an encrypted one: decrypt it on your machine, upload \`db-<name>.dump\` into that folder, run \`--restore-db\`.
 
 ## 5. pgAdmin 4
 
@@ -1034,6 +1181,8 @@ pm2 status
 pm2 logs
 sudo nginx -t && sudo systemctl reload nginx
 sudo tail -f /var/log/nginx/error.log
+# rewrite only the nginx config (rate limits etc.) from your machine, keeping SSL:
+#   bash $REL_SCRIPT/Install_server.sh --nginx-only
 sudo systemctl status postgresql
 sudo docker ps                         # pgAdmin (the deploy user is not in the docker group)
 sudo ufw status

@@ -12,15 +12,20 @@
 #
 #  Deploy order
 #    1) Check local machine + connect with the SSH key (values from Install_server.sh)
-#       First connection: the server's SSH host key fingerprint is shown and must be confirmed
-#       (or pinned with SSH_HOST_FINGERPRINT=SHA256:...)
+#       First connection: only the server's ed25519 host key is scanned; its exact SHA256 fingerprint
+#       must equal SSH_HOST_FINGERPRINT=SHA256:... (or be confirmed by you), and only that key is
+#       saved to known_hosts. Every connection uses HostKeyAlgorithms=ssh-ed25519 + StrictHostKeyChecking=yes
+#       Missing SECRET_BOX_KEY in the server .env → generated once (openssl rand -base64 32), with a reminder
 #    2) Backup on the server: pg_dump of every app database + roles (without password hashes)
 #       + nginx config. The .env / pgAdmin data are NOT copied into the backup set.
+#       Encrypted with BACKUP_AGE_RECIPIENT / BACKUP_GPG_RECIPIENT from /etc/<app>-backup.conf
+#       (same as the nightly backup); without a recipient: plain 600 files + a warning every deploy
 #    3) SSH tunnel to PostgreSQL on the server → prisma migrate deploy
 #       (+ production seed = owner account only, on a fresh database) → npm run build locally
 #       (the build reads real production data, so cached pages are correct)
 #       The server .env is parsed as data (never executed); only the variables the
-#       migrate/build need are used (DATABASE_URL, DIRECT_URL, SECRET_BOX_KEY, SITE_URL, NEXT_PUBLIC_*)
+#       migrate/build need are used (DATABASE_URL, DIRECT_URL, SITE_URL, ADMIN_EMAIL, NEXT_PUBLIC_*)
+#       SECRET_BOX_KEY is NOT given to the build (runtime only) — it stays on the server
 #    4) Pack + upload → unpack to releases/<time> → npm ci --ignore-scripts on the server
 #       (+ only the allow-listed install scripts, prisma generate)
 #    5) Blue/green: start the new version on the spare port (old one keeps serving)
@@ -49,7 +54,7 @@ while [ $# -gt 0 ]; do
     --restore-db) MODE="restore"; RESTORE_ID="${2:-}"; shift
       [[ "$RESTORE_ID" =~ ^[0-9]{8}-[0-9]{6}$ ]] || { echo "--restore-db needs a backup id like 20261209-153000 (see --status)"; exit 1; } ;;
     --conf) CONF="${2:-}"; shift ;;
-    -h|--help) sed -n '2,38p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,41p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1"; exit 1 ;;
   esac
   shift
@@ -65,7 +70,12 @@ SKIP_BUILD="${SKIP_BUILD:-0}"                     # 1 = reuse the existing .next
 SEED="${SEED:-auto}"                              # auto = seed only a fresh database | always | never
 DB_URL_VARS="${DB_URL_VARS:-DATABASE_URL DIRECT_URL}"   # env vars routed through the SSH tunnel during build
 # variables taken from the server .env for migrate/build (plus every NEXT_PUBLIC_*); nothing else is exported
-BUILD_ENV_VARS="${BUILD_ENV_VARS:-DATABASE_URL DIRECT_URL SECRET_BOX_KEY SITE_URL ADMIN_EMAIL}"
+#  - DATABASE_URL / DIRECT_URL: migrate + seed, and `next build` itself reads the database
+#    (generateStaticParams of the public pages and "use cache" data in lib/site/* are prerendered at build time)
+#  - SITE_URL: canonical / sitemap URLs baked into prerendered pages · ADMIN_EMAIL: production seed
+#  - SECRET_BOX_KEY is deliberately NOT exported: it is only used at runtime (lib/secret-box.ts seal/open,
+#    lib/analytics/visitor.ts), never at module top level or during prerender — so it never leaves the server
+BUILD_ENV_VARS="${BUILD_ENV_VARS:-DATABASE_URL DIRECT_URL SITE_URL ADMIN_EMAIL}"
 # packages whose install scripts may run (npm ci --ignore-scripts, then npm rebuild only these)
 REBUILD_PKGS="${REBUILD_PKGS:-@prisma/engines prisma esbuild puppeteer}"
 
@@ -98,29 +108,38 @@ env_file_get() {
   if [[ "$val" =~ ^\"(.*)\"$ ]] || [[ "$val" =~ ^\'(.*)\'$ ]]; then val="${BASH_REMATCH[1]}"; fi
   printf '%s' "$val"
 }
-# verify_host_key HOST PORT [KNOWN_HOSTS] — first connection: show the server's host key fingerprints
-# and require confirmation (compare with the provider console), or match SSH_HOST_FINGERPRINT=SHA256:...
+# verify_host_key HOST PORT [KNOWN_HOSTS] — first connection: scan ONLY the ed25519 host key, compute its exact
+# SHA256 fingerprint and require full-string equality with SSH_HOST_FINGERPRINT=SHA256:... (or an explicit "y"
+# after comparing with the provider console), then save ONLY that key. Connections use
+# HostKeyAlgorithms=ssh-ed25519, so another key type offered by a MITM can never be accepted instead.
 verify_host_key() {
-  local host="$1" port="$2" kh="${3:-$HOME/.ssh/known_hosts}" entry scan fps a=""
+  local host="$1" port="$2" kh="${3:-$HOME/.ssh/known_hosts}" entry scan lines f_host f_type f_key fp a=""
   entry="$host"; [ "$port" != 22 ] && entry="[$host]:$port"
   mkdir -p "$(dirname "$kh")"; touch "$kh"; chmod 600 "$kh"
-  ssh-keygen -F "$entry" -f "$kh" >/dev/null 2>&1 && return 0
-  scan="$(ssh-keyscan -p "$port" -T 10 -t ed25519,ecdsa,rsa "$host" 2>/dev/null || true)"
-  [ -n "$scan" ] || { err "Cannot read the SSH host key of $entry"; return 1; }
-  fps="$(printf '%s\n' "$scan" | ssh-keygen -lf - -E sha256)"
+  # already trusted = an ed25519 key for this host is in known_hosts (other key types are not used)
+  if ssh-keygen -F "$entry" -f "$kh" 2>/dev/null | grep -qE '[[:space:]]ssh-ed25519[[:space:]]'; then return 0; fi
+  scan="$(ssh-keyscan -p "$port" -T 10 -t ed25519 "$host" 2>/dev/null | grep -vE '^[[:space:]]*(#|$)' || true)"
+  lines="$(printf '%s\n' "$scan" | grep -c . || true)"
+  [ "$lines" = 1 ] || { err "Cannot read exactly one ed25519 SSH host key of $entry (got ${lines:-0})"; return 1; }
+  read -r f_host f_type f_key _ <<<"$scan"
+  [ "$f_type" = ssh-ed25519 ] && [[ "$f_key" =~ ^[A-Za-z0-9+/]+=*$ ]] \
+    || { err "Unexpected ssh-keyscan output for $entry"; return 1; }
+  fp="$(printf '%s %s %s\n' "$entry" "$f_type" "$f_key" | ssh-keygen -lf - -E sha256 2>/dev/null | awk '{print $2}')"
+  [[ "$fp" =~ ^SHA256:[A-Za-z0-9+/]{43}$ ]] || { err "Cannot compute the host key fingerprint of $entry"; return 1; }
   warn "First connection to $entry — its SSH host key is not known yet:"
-  printf '%s\n' "$fps" | sed 's/^/    /' >&2
+  warn "    ED25519 $fp"
   if [ -n "${SSH_HOST_FINGERPRINT:-}" ]; then
-    printf '%s\n' "$fps" | grep -qF -- "$SSH_HOST_FINGERPRINT" \
-      || { err "Host key does not match SSH_HOST_FINGERPRINT=$SSH_HOST_FINGERPRINT — possible MITM, stopping"; return 1; }
+    # exact token comparison (no substring / prefix match)
+    [ "$fp" = "${SSH_HOST_FINGERPRINT}" ] \
+      || { err "Host key $fp does not match SSH_HOST_FINGERPRINT=$SSH_HOST_FINGERPRINT — possible MITM, stopping"; return 1; }
     ok "Host key matches SSH_HOST_FINGERPRINT"
   else
     warn "Compare with the server console of your provider:  ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub"
-    read -r -p "Do the fingerprints match? [y/N]: " a || true
+    read -r -p "Is the ED25519 fingerprint exactly $fp ? [y/N]: " a || true
     case "$a" in y|Y|yes) ;; *) err "Host key not confirmed — stopping"; return 1 ;; esac
   fi
-  printf '%s\n' "$scan" >>"$kh"
-  ok "Saved host key of $entry to $kh"
+  printf '%s %s %s\n' "$entry" "$f_type" "$f_key" >>"$kh"
+  ok "Saved the ed25519 host key of $entry to $kh"
 }
 sha256() { if command -v shasum >/dev/null; then shasum -a 256 "$1"; else sha256sum "$1"; fi | cut -d' ' -f1; }
 port_busy() {
@@ -164,6 +183,8 @@ done
 DOMAIN="${DOMAIN:-}"; ENABLE_SSL="${ENABLE_SSL:-n}"
 HEALTH_PATHS="${HEALTH_PATHS_ENV:-${HEALTH_PATHS:-/}}"
 SITE_FILE="${SITE_FILE:-/etc/nginx/sites-available/$APP_NAME}"
+# nightly-backup config on the server (Install_server.sh) — deploy backups use the same age/gpg recipient
+BACKUP_CONF="${BACKUP_CONF:-/etc/$APP_NAME-backup.conf}"
 ALT_PORT="${ALT_PORT:-$((APP_PORT + 1))}"
 DB_LOCAL_PORT=""
 
@@ -175,7 +196,7 @@ exec > >(tee -a "$LOG") 2>&1
 # SSH (one shared connection for the whole script = fast, single auth)
 # -----------------------------------------------------------------------------
 SSH_OPTS=(-p "$SSH_PORT" -i "$LOCAL_KEY" -o IdentitiesOnly=yes -o BatchMode=yes
-          -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -o ServerAliveInterval=20
+          -o StrictHostKeyChecking=yes -o HostKeyAlgorithms=ssh-ed25519 -o ConnectTimeout=15 -o ServerAliveInterval=20
           -o ControlPath="$SSH_CTL")
 [ -n "${SSH_KNOWN_HOSTS:-}" ] && SSH_OPTS+=(-o UserKnownHostsFile="$SSH_KNOWN_HOSTS")
 rsh() { ssh "${SSH_OPTS[@]}" "$NEW_USER@$SERVER" "$@"; }
@@ -245,13 +266,22 @@ write_remote_script() {
   {
     echo '#!/usr/bin/env bash'
     echo 'set -Eeuo pipefail'
-    for v in APP_NAME APP_DIR APP_PORT ALT_PORT DOMAIN ENABLE_SSL SITE_FILE HEALTH_PATHS HEALTH_TIMEOUT \
+    for v in APP_NAME APP_DIR APP_PORT ALT_PORT DOMAIN ENABLE_SSL SITE_FILE BACKUP_CONF HEALTH_PATHS HEALTH_TIMEOUT \
              DRAIN_SECONDS KEEP_RELEASES KEEP_BACKUPS REBUILD_PKGS; do
       printf '%s=%q\n' "$v" "${!v-}"
     done
     cat <<'REMOTE'
 # ---- read the sudo password from the first stdin line, then drop stdin ----
 IFS= read -r SUDO_PASS || SUDO_PASS=""
+# put-env: the env file follows the password line on stdin → a private temp file (mktemp = 600, umask 077)
+# next to shared/.env, removed by the EXIT trap if anything fails (never a predictable /tmp name)
+PUT_TMP=""
+if [ "${1:-}" = put-env ]; then
+  umask 077; mkdir -p "$APP_DIR/shared"
+  PUT_TMP="$(mktemp "$APP_DIR/shared/.env.upload.XXXXXX")"
+  trap 'rm -f "$PUT_TMP"' EXIT
+  cat >"$PUT_TMP"
+fi
 exec </dev/null
 sudo_() { printf '%s\n' "$SUDO_PASS" | sudo -S -p '' "$@"; }
 
@@ -283,6 +313,48 @@ pg_env() {
   trap 'rm -f "$PGPASSFILE"' EXIT
   PG_PW="${PG_PW//\\/\\\\}"; PG_PW="${PG_PW//:/\\:}"
   printf '*:*:*:*:%s\n' "$PG_PW" >"$PGPASSFILE"; PG_PW=""
+}
+# bk_conf_get KEY → value from $BACKUP_CONF (root-only file; read with sudo, parsed as data — never sourced)
+bk_conf_get() {
+  local line v=""
+  sudo_ test -f "$BACKUP_CONF" 2>/dev/null || return 0
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
+    case "$line" in "$1="*) v="${line#*=}" ;; esac
+  done < <(sudo_ cat "$BACKUP_CONF" 2>/dev/null || true)
+  v="${v%\"}"; v="${v#\"}"
+  printf '%s' "$v"
+}
+# encrypt_backup DIR — encrypt the dumps like the nightly backup (age -r / gpg -e -r), then delete the plaintext
+encrypt_backup() {
+  local d="$1" age_r gpg_r f me
+  age_r="$(bk_conf_get BACKUP_AGE_RECIPIENT)"; gpg_r="$(bk_conf_get BACKUP_GPG_RECIPIENT)"
+  if [ -n "$age_r" ]; then
+    command -v age >/dev/null || { echo "BACKUP_AGE_RECIPIENT is set in $BACKUP_CONF but 'age' is not installed (sudo apt install age)"; return 1; }
+    for f in "$d"/globals.sql "$d"/db-*.dump; do
+      [ -e "$f" ] || continue
+      age -r "$age_r" -o "$f.age" "$f"
+      [ -s "$f.age" ] || { echo "encryption failed: $f"; return 1; }
+      chmod 600 "$f.age"; rm -f "$f"
+    done
+    log "backup encrypted with age (private key is not on this server)"
+  elif [ -n "$gpg_r" ]; then
+    command -v gpg >/dev/null || { echo "BACKUP_GPG_RECIPIENT is set in $BACKUP_CONF but gpg is not installed"; return 1; }
+    me="$(id -un):$(id -gn)"
+    for f in "$d"/globals.sql "$d"/db-*.dump; do
+      [ -e "$f" ] || continue
+      # root's keyring — the recipient's public key is imported for root (same as the nightly backup)
+      sudo_ gpg --batch --yes --trust-model always --encrypt -r "$gpg_r" -o "$f.gpg" "$f"
+      sudo_ chown "$me" "$f.gpg"; chmod 600 "$f.gpg"
+      [ -s "$f.gpg" ] || { echo "encryption failed: $f"; return 1; }
+      rm -f "$f"
+    done
+    log "backup encrypted with gpg"
+  else
+    log "!! WARNING: this deploy backup is NOT encrypted (plain 600 files in $d)."
+    log "!!   Set BACKUP_AGE_RECIPIENT (age1...) in $BACKUP_CONF to encrypt nightly AND deploy backups."
+    echo "BACKUP_PLAIN=1"
+  fi
 }
 pm_name() { printf '%s-%s' "$APP_NAME" "$1"; }
 port_up() { curl -s -o /dev/null --max-time 3 "http://127.0.0.1:$1/" ; }
@@ -378,8 +450,26 @@ sync-domain)  # make nginx server_name match DOMAIN in server.conf
 
 get-env) cat "$SHARED/.env" ;;
 
-put-env)  # take a file from /tmp and move it into shared/
-  install -m 600 "$1" "$SHARED/.env"; rm -f "$1"; log "saved $SHARED/.env" ;;
+put-env)  # stdin (after the sudo password line) → shared/.env, atomically via the mktemp file above
+  [ -n "$PUT_TMP" ] && [ -s "$PUT_TMP" ] || { echo "put-env: nothing received on stdin"; exit 1; }
+  chmod 600 "$PUT_TMP"; mv -f "$PUT_TMP" "$SHARED/.env"; PUT_TMP=""
+  log "saved $SHARED/.env" ;;
+
+ensure-secret-box-key)  # SECRET_BOX_KEY is required in production — generate it once if shared/.env has none
+  [ -f "$SHARED/.env" ] || { echo "shared/.env not found"; exit 1; }
+  if [ -n "$(env_get SECRET_BOX_KEY)" ]; then echo "SECRET_BOX_KEY=present"; exit 0; fi
+  if command -v openssl >/dev/null; then k="$(openssl rand -base64 32)"
+  else k="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("base64"))')"; fi
+  [[ "$k" =~ ^[A-Za-z0-9+/]{43}=$ ]] || { echo "could not generate SECRET_BOX_KEY"; exit 1; }
+  umask 077
+  # drop an empty "SECRET_BOX_KEY=" line, keep everything else, append the new key (file stays 600)
+  grep -vE '^(export[[:space:]]+)?SECRET_BOX_KEY=' "$SHARED/.env" > "$SHARED/.env.tmp" || true
+  [ ! -s "$SHARED/.env.tmp" ] || [ -z "$(tail -c1 "$SHARED/.env.tmp")" ] || echo >> "$SHARED/.env.tmp"
+  { echo "# encrypts secrets stored in the database — generated by first_deploy.sh $(date '+%F %T'); keep a copy OUTSIDE this server"
+    printf 'SECRET_BOX_KEY="%s"\n' "$k"; } >> "$SHARED/.env.tmp"
+  chmod 600 "$SHARED/.env.tmp"; mv -f "$SHARED/.env.tmp" "$SHARED/.env"; k=""
+  log "generated SECRET_BOX_KEY in $SHARED/.env"
+  echo "SECRET_BOX_KEY=generated" ;;
 
 db-info)
   pg_env
@@ -389,7 +479,8 @@ db-info)
 backup)
   # database only (+ nginx config). Secrets (.env, pgAdmin data, pm2 env) are deliberately NOT copied here:
   # a copy of this folder must not be enough to decrypt stored secrets (SECRET_BOX_KEY lives only in .env).
-  # Nightly encrypted backups: see the <app>-db-backup.timer installed by Install_server.sh.
+  # Nightly encrypted backups: see the <app>-db-backup.timer installed by Install_server.sh — the dumps below
+  # are encrypted with the same recipient (encrypt_backup) once they have been verified.
   id="$1"; d="$BK_DIR/$id"; umask 077; mkdir -p "$d"; chmod 700 "$d"; cd /tmp
   log "backup → $d"
   # roles without password hashes (--no-role-passwords)
@@ -406,6 +497,7 @@ backup)
   for f in "$d"/db-*.dump; do [ -e "$f" ] || continue; pg_restore -l "$f" >/dev/null; n=$((n+1)); done
   [ "$n" -gt 0 ] || { echo "Backup is empty (no database dumped)"; exit 1; }
   chmod 600 "$d"/*
+  encrypt_backup "$d"
   log "backup OK ($(du -sh "$d" | cut -f1))"
   # keep the latest KEEP_BACKUPS sets
   ls -1d "$BK_DIR"/*/ 2>/dev/null | sort | head -n "-$KEEP_BACKUPS" | xargs -r rm -rf
@@ -415,12 +507,25 @@ restore-db)  # restore the app database as the app's own db user (objects keep t
   # only run by an explicit "first_deploy.sh --restore-db <id>" — never automatically
   id="$1"; [[ "$id" =~ ^[0-9]{8}-[0-9]{6}$ ]] || { echo "Invalid backup id: $id"; exit 1; }
   d="$BK_DIR/$id"; pg_env; db="$PGDATABASE"
-  f="$d/db-$db.dump"; [ -f "$f" ] || { echo "Not found: $f"; exit 1; }
+  f="$d/db-$db.dump"
+  if [ ! -f "$f" ]; then
+    if [ -f "$f.age" ] || [ -f "$f.gpg" ]; then
+      echo "Backup $id is encrypted and the private key is (correctly) not on this server. To restore:"
+      echo "  1) copy $f.age (or .gpg) to the machine that has the private key and decrypt it:"
+      echo "       age -d -i key.txt db-$db.dump.age > db-$db.dump      (gpg: gpg -d -o db-$db.dump db-$db.dump.gpg)"
+      echo "  2) upload the decrypted file as $f (chmod 600) and run --restore-db $id again"
+      echo "     (the decrypted copy is deleted automatically after the restore)"
+      exit 1
+    fi
+    echo "Not found: $f"; exit 1
+  fi
   log "restore $db from $f"
   psql -qtAc "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname=current_database() AND pid <> pg_backend_pid() AND state <> 'active'" >/dev/null 2>&1 || true
   # drop everything owned by the db user (incl. tables from new migrations), then load the backup — one transaction
   { echo 'DROP OWNED BY CURRENT_USER CASCADE;'; pg_restore --no-owner --no-privileges -f - "$f"; } \
     | psql -X -q -v ON_ERROR_STOP=1 --single-transaction >/dev/null
+  # a decrypted copy uploaded for this restore → do not leave plaintext next to the encrypted backup
+  if [ -f "$f.age" ] || [ -f "$f.gpg" ]; then rm -f "$f"; log "removed the decrypted copy $f"; fi
   log "restore done" ;;
 
 drop-env-key)  # drop-env-key KEY → remove KEY=... from shared/.env (e.g. ADMIN_PASSWORD after the first seed)
@@ -537,13 +642,13 @@ status)
   pm2 ls 2>/dev/null | grep -E "$APP_NAME|name" || true
   check_public && echo "Website: OK" || echo "Website: NOT responding normally" ;;
 
-*) echo "usage: deploy-remote.sh lock|unlock|preflight|sync-domain|get-env|put-env|drop-env-key|db-info|backup|restore-db|unpack|start|switch|finalize|abort|previous|status"; exit 2 ;;
+*) echo "usage: deploy-remote.sh lock|unlock|preflight|sync-domain|get-env|put-env|ensure-secret-box-key|drop-env-key|db-info|backup|restore-db|unpack|start|switch|finalize|abort|previous|status"; exit 2 ;;
 esac
 REMOTE
   } >"$TMP_LOCAL/deploy-remote.sh"
 }
 
-kv() { printf '%s\n' "$1" | grep -E "^$2=" | tail -1 | cut -d= -f2-; }
+kv() { printf '%s\n' "$1" | { grep -E "^$2=" || true; } | tail -1 | cut -d= -f2-; }   # empty if KEY is absent
 
 # -----------------------------------------------------------------------------
 # Start
@@ -629,15 +734,30 @@ rr lock "$TS"; LOCKED=1
 if [ "$(kv "$PRE" ENV)" = missing ]; then
   [ -f "$CONF_DIR/env.production" ] || { err "Server has no shared/.env and $CONF_DIR/env.production was not found"; false; }
   step "First time: uploading env.production → $APP_DIR/shared/.env"
-  rsh "umask 077; cat > /tmp/app-env.$TS" <"$CONF_DIR/env.production"
-  rr put-env "/tmp/app-env.$TS"
+  # password line + file on stdin; the server writes it to a mktemp file (600) and moves it into place
+  { printf '%s\n' "$SUDO_PASS"; cat "$CONF_DIR/env.production"; } \
+    | rsh "bash $(printf '%q' "$APP_DIR/bin/deploy-remote.sh") put-env"
+fi
+
+# SECRET_BOX_KEY is required in production (lib/secret-box.ts fails closed without it)
+SBK_OUT="$(rr ensure-secret-box-key)"   # a failure here stops the deploy (ERR trap)
+if [ "$(kv "$SBK_OUT" SECRET_BOX_KEY)" = generated ]; then
+  warn "################################################################################"
+  warn "SECRET_BOX_KEY was missing and has been GENERATED into $APP_DIR/shared/.env (600)."
+  warn "Store a copy OUTSIDE the server now (password manager / vault) — not with the backups:"
+  warn "  ssh -p $SSH_PORT -i $LOCAL_KEY $NEW_USER@$SERVER \"grep '^SECRET_BOX_KEY=' $APP_DIR/shared/.env\""
+  warn "Losing it = the Microsoft client secret must be re-entered in the admin."
+  warn "################################################################################"
 fi
 
 step "2) Back up every app database + nginx config on the server (no .env / secrets)"
 PHASE="backup"
 BACKUP_ID="$TS"
-rr backup "$BACKUP_ID"
+rrt "$TMP_LOCAL/out" backup "$BACKUP_ID"
 ok "Backup: $APP_DIR/backups/$BACKUP_ID"
+if [ "$(kv "$(cat "$TMP_LOCAL/out")" BACKUP_PLAIN)" = 1 ]; then
+  warn "Deploy backup is NOT encrypted — set BACKUP_AGE_RECIPIENT=age1... in /etc/$APP_NAME-backup.conf on the server"
+fi
 
 rr sync-domain
 

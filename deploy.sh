@@ -14,7 +14,8 @@
 #       → prisma migrate deploy → npm run build:prod ในโฟลเดอร์ใหม่
 #       ← เว็บไม่ล่มระหว่าง build เพราะไม่ได้แตะโฟลเดอร์ที่รันอยู่
 #    5) สลับ symlink current -> release ใหม่ (atomic)
-#    6) pm2 reload (cluster mode = restart ทีละ instance ไม่มี downtime)
+#    6) pm2 reload (cluster mode 1 instance: PM2 เปิด process ใหม่ให้พร้อมก่อนแล้วจึงปิดตัวเก่า → ไม่มี downtime
+#       ใช้ instance เดียวเพราะ cache ของ Next (revalidateTag) อยู่ในหน่วยความจำของแต่ละ process — ดู ecosystem.config.js)
 #    7) Health check → ถ้าไม่ผ่าน rollback กลับ release เดิมอัตโนมัติ
 #    8) ลบ release / backup เก่า
 #
@@ -25,6 +26,8 @@
 #      ├── shared/.env.prod                      (ไฟล์ env จริงของ production)
 #      ├── backups/                              (ไฟล์ backup DB)
 #      └── logs/
+#
+#  ต้องมี SECRET_BOX_KEY ใน shared/.env.prod (สร้างด้วย openssl rand -base64 32) — ไม่มี = ไม่ deploy
 #
 #  การใช้งาน:  ./deploy.sh            (deploy branch main)
 #              ./deploy.sh develop    (ระบุ branch)
@@ -57,6 +60,9 @@ DB_BACKUP_URL="${DB_BACKUP_URL:-}"                  # ตั้งเองไ�
 PG_DUMP_BIN="${PG_DUMP_BIN:-pg_dump}"               # เช่น /usr/lib/postgresql/17/bin/pg_dump
 BACKUP_AGE_RECIPIENT="${BACKUP_AGE_RECIPIENT:-}"    # age public key (age1...) → backup เข้ารหัส (.dump.age)
 BACKUP_GPG_RECIPIENT="${BACKUP_GPG_RECIPIENT:-}"    # หรือ gpg recipient (ต้อง import public key ไว้แล้ว)
+# ถ้า deploy.conf ไม่ได้ตั้ง recipient: ใช้ค่าจากไฟล์ตั้งค่า backup รายคืน (Install_server.sh) ถ้าอ่านได้
+BACKUP_CONF="${BACKUP_CONF:-/etc/${APP_NAME}-backup.conf}"
+APP_ENV_FILE="${APP_ENV_FILE:-$BASE_DIR/shared/.env.prod}" # env ของแอป (ต้องมี SECRET_BOX_KEY)
 
 # ---- Build / Run ----
 INSTALL_CMD="${INSTALL_CMD:-}"                      # ว่าง = npm ci --ignore-scripts + rebuild เฉพาะ REBUILD_PKGS + prisma generate
@@ -96,11 +102,12 @@ die()  { echo -e "${c_err}[$(date +%H:%M:%S)] ✘ $*${c_end}"; exit 1; }
 
 require() { command -v "$1" >/dev/null 2>&1 || die "ไม่พบคำสั่ง '$1' กรุณาติดตั้งก่อน"; }
 
-# อ่านค่าตัวแปรจากไฟล์ .env (ไม่ต้อง source ทั้งไฟล์)
+# อ่านค่าตัวแปรจากไฟล์ .env (ไม่ต้อง source ทั้งไฟล์) — ไม่มี key / ไม่มีไฟล์ = ค่าว่าง (ไม่ fail)
+# (grep ไม่เจอ = exit 1 ซึ่งภายใต้ pipefail จะทำให้ $(env_get ...) ล้มทั้งสคริปต์ จึงต้อง || true)
 env_get() {
   local key="$1" file="$2"
   [[ -f "$file" ]] || return 0
-  grep -E "^[[:space:]]*(export[[:space:]]+)?${key}=" "$file" | tail -n1 \
+  { grep -E "^[[:space:]]*(export[[:space:]]+)?${key}=" "$file" || true; } | tail -n1 \
     | sed -E "s/^[[:space:]]*(export[[:space:]]+)?${key}=//; s/^[\"']//; s/[\"'][[:space:]]*$//"
 }
 
@@ -144,6 +151,13 @@ on_error() {
   exit "$exit_code"
 }
 trap on_error ERR
+# .pgpass ชั่วคราวต้องถูกลบเสมอ — ทั้งจบปกติ, error, Ctrl+C หรือถูก kill
+cleanup_tmp() {
+  if [[ -n "${PGPASS_TMP:-}" ]]; then rm -f "$PGPASS_TMP"; fi
+  return 0
+}
+trap cleanup_tmp EXIT
+trap 'cleanup_tmp; trap - ERR; echo -e "${c_err}ยกเลิก (signal) — ดู log: $LOG_FILE${c_end}"; exit 130' INT TERM
 
 # ------------------------------ 0. Lock --------------------------------------
 exec 9>"$BASE_DIR/.deploy.lock"
@@ -151,6 +165,19 @@ flock -n 9 || die "มีการ deploy อื่นกำลังทำง�
 
 log "===== เริ่ม Deploy $APP_NAME (branch: $BRANCH) ====="
 for c in git node npm pm2 curl flock "$PG_DUMP_BIN"; do require "$c"; done
+
+# SECRET_BOX_KEY จำเป็นใน production (lib/secret-box.ts ไม่ยอมเข้ารหัสค่าลับถ้าไม่มี) — ตรวจก่อนแตะอะไร
+if [[ -z "$(env_get SECRET_BOX_KEY "$APP_ENV_FILE")" ]]; then
+  die "ไม่พบ SECRET_BOX_KEY ใน $APP_ENV_FILE — ยกเลิก deploy
+    เพิ่มด้วย:  umask 077; printf 'SECRET_BOX_KEY=\"%s\"\\\\n' \"\$(openssl rand -base64 32)\" >> $APP_ENV_FILE
+    แล้วเก็บสำเนาไว้นอกเซิร์ฟเวอร์ (password manager) — ทำหาย = ต้องกรอก Microsoft client secret ใหม่"
+fi
+
+# recipient สำหรับเข้ารหัส backup: deploy.conf ก่อน แล้วค่อยไฟล์ตั้งค่า backup รายคืน (อ่านแบบข้อมูล ไม่ source)
+if [[ -z "$BACKUP_AGE_RECIPIENT$BACKUP_GPG_RECIPIENT" && -r "$BACKUP_CONF" ]]; then
+  BACKUP_AGE_RECIPIENT="$(env_get BACKUP_AGE_RECIPIENT "$BACKUP_CONF")"
+  BACKUP_GPG_RECIPIENT="$(env_get BACKUP_GPG_RECIPIENT "$BACKUP_CONF")"
+fi
 [[ -L "$CURRENT_LINK" ]] && PREV_RELEASE="$(readlink -f "$CURRENT_LINK")"
 
 # ------------------------------ 1. Backup DB ---------------------------------

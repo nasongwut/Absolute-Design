@@ -8,8 +8,10 @@
 #    2) PM2 (pin เวอร์ชัน) + pm2-logrotate
 #    3) PM2 startup (systemd) ให้แอปรันอัตโนมัติเมื่อเครื่องรีบูต
 #    4) postgresql-client (pg_dump) เวอร์ชันตรงกับ Neon — deploy.sh ใช้ backup DB
+#       (apt repo ของ PostgreSQL: ตรวจ fingerprint ของ signing key ACCC4CF8 ก่อนใช้ — ไม่ตรง = หยุด)
 #    5) โครงสร้างโฟลเดอร์ /var/www/absolute (releases, shared, backups, logs)
 #    6) Firewall (UFW): เปิดเฉพาะ SSH + 80/443 (Next.js ฟัง 127.0.0.1 เท่านั้น ดู ecosystem.config.js)
+#       → ต้องมี nginx (reverse proxy) หน้าแอปเสมอ — สคริปต์นี้ไม่ได้ติดตั้ง nginx ให้ (ดูขั้นต่อไปตอนจบ)
 #
 #  การใช้งาน (รันด้วย sudo จาก user ที่จะใช้ deploy):
 #    sudo ./install-pm2.sh
@@ -28,6 +30,8 @@ PM2_VERSION="${PM2_VERSION:-7.1.2}"                  # pin เวอร์ชั
 PM2_LOGROTATE_VERSION="${PM2_LOGROTATE_VERSION:-3.0.1}"
 # signing key ของ NodeSource (https://github.com/nodesource/distributions) — ไม่ตรง = หยุดติดตั้ง
 NODESOURCE_KEY_FPR="${NODESOURCE_KEY_FPR:-6F71F525282841EEDAF851B42F59B5F99B1BE0B4}"
+# signing key ของ apt repo PostgreSQL (PGDG, key id ACCC4CF8) — ไม่ตรง = หยุดติดตั้ง (เปลี่ยนได้ด้วย env ถ้า PGDG เปลี่ยน key)
+PGDG_KEY_FPR="${PGDG_KEY_FPR:-B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8}"
 ENABLE_UFW="${ENABLE_UFW:-1}"                        # 0 = ไม่ตั้ง firewall
 # =============================================================================
 
@@ -47,6 +51,8 @@ DEPLOY_HOME="$(getent passwd "$DEPLOY_USER" | cut -d: -f6)"
 export DEBIAN_FRONTEND=noninteractive
 
 as_user() { sudo -u "$DEPLOY_USER" -H env PATH="$PATH" "$@"; }
+# key_fprs FILE → fingerprint ของ primary key ทุกตัวในไฟล์ key (บรรทัดละตัว) — ต้องมีตัวเดียวและตรงกับที่ pin ไว้
+key_fprs() { gpg --show-keys --with-colons "$1" 2>/dev/null | awk -F: '/^pub:/{w=1; next} /^fpr:/ && w {print $10; w=0}'; }
 
 # ------------------------------ 1. แพ็กเกจพื้นฐาน ------------------------------
 log "อัปเดตแพ็กเกจพื้นฐาน ..."
@@ -63,7 +69,7 @@ if (( current_node_major < NODE_MAJOR )); then
   log "ติดตั้ง Node.js ${NODE_MAJOR}.x (เดิม: ${current_node_major:-ไม่มี}) จาก apt repo ของ NodeSource ..."
   install -d -m 0755 /etc/apt/keyrings
   curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key -o /tmp/nodesource-repo.asc
-  fpr="$(gpg --show-keys --with-colons /tmp/nodesource-repo.asc 2>/dev/null | awk -F: '/^fpr:/{print $10; exit}')"
+  fpr="$(key_fprs /tmp/nodesource-repo.asc)"
   [[ "$fpr" == "$NODESOURCE_KEY_FPR" ]] || die "fingerprint ของ signing key NodeSource ไม่ตรง ($fpr) — หยุดติดตั้ง"
   gpg --dearmor --yes -o /etc/apt/keyrings/nodesource.gpg /tmp/nodesource-repo.asc
   chmod 644 /etc/apt/keyrings/nodesource.gpg; rm -f /tmp/nodesource-repo.asc
@@ -105,8 +111,14 @@ if [[ "$INSTALL_PG_CLIENT" == "1" ]]; then
   else
     log "ติดตั้ง postgresql-client-${PG_MAJOR} (จาก repo ทางการของ PostgreSQL) ..."
     install -d /usr/share/postgresql-common/pgdg
-    curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
-      -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+    pgdg_tmp="$(mktemp)"
+    curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc -o "$pgdg_tmp"
+    fpr="$(key_fprs "$pgdg_tmp")"
+    if [[ "$fpr" != "$PGDG_KEY_FPR" ]]; then
+      rm -f "$pgdg_tmp"
+      die "fingerprint ของ signing key PostgreSQL (PGDG) ไม่ตรง (${fpr:-อ่านไม่ได้} ≠ $PGDG_KEY_FPR) — หยุดติดตั้ง"
+    fi
+    install -m 644 "$pgdg_tmp" /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc; rm -f "$pgdg_tmp"
     echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
       > /etc/apt/sources.list.d/pgdg.list
     apt-get update -y
@@ -136,6 +148,13 @@ else
   warn "ข้ามการตั้ง UFW (ENABLE_UFW=0) — ตรวจว่า port 3000 ไม่เปิดสู่อินเทอร์เน็ต"
 fi
 
+# ------------------------------ 7. ตรวจ SECRET_BOX_KEY ------------------------
+ENV_PROD="$BASE_DIR/shared/.env.prod"
+if [[ -f "$ENV_PROD" ]] && ! grep -qE '^[[:space:]]*(export[[:space:]]+)?SECRET_BOX_KEY=["'"'"']?[A-Za-z0-9+/_=-]{20,}' "$ENV_PROD"; then
+  warn "$ENV_PROD ยังไม่มี SECRET_BOX_KEY — deploy.sh จะไม่ยอม deploy จนกว่าจะเพิ่ม:"
+  warn "  umask 077; printf 'SECRET_BOX_KEY=\"%s\"\\\\n' \"\$(openssl rand -base64 32)\" >> $ENV_PROD"
+fi
+
 trap - ERR
 echo
 ok "===== ติดตั้งเสร็จ ====="
@@ -145,11 +164,17 @@ cat <<EOF
   1) วางไฟล์ env production (ดูตัวแปรทั้งหมดใน .env.example):
        nano $BASE_DIR/shared/.env.prod && chmod 600 $BASE_DIR/shared/.env.prod
      ต้องมี SECRET_BOX_KEY (สร้างด้วย: openssl rand -base64 32) และเก็บสำเนาไว้นอกเซิร์ฟเวอร์/นอกชุด backup
-  2) ให้เซิร์ฟเวอร์ clone repo ได้ (เพิ่ม deploy key ใน GitHub):
+     — ไม่มี SECRET_BOX_KEY = deploy.sh ไม่ยอม deploy และแอปไม่ยอมเข้ารหัสค่าลับ (production)
+  2) ติดตั้ง nginx เป็น reverse proxy (จำเป็น): Next.js ฟังเฉพาะ 127.0.0.1:3000 จึงเข้าจากภายนอกตรง ๆ ไม่ได้
+       sudo apt-get install -y nginx certbot python3-certbot-nginx
+     แล้วตั้ง site ให้ proxy_pass ไป http://127.0.0.1:3000 พร้อม header X-Real-IP / X-Forwarded-For /
+     X-Forwarded-Proto (แอปใช้ X-Real-IP เป็น IP ผู้ใช้) — ตัวอย่างครบ (rate limit, keepalive) ใน scripts/README.md
+     หัวข้อ "nginx สำหรับ deploy.sh ที่ root" · ออก SSL: sudo certbot --nginx -d <domain> --redirect
+  3) ให้เซิร์ฟเวอร์ clone repo ได้ (เพิ่ม deploy key ใน GitHub):
        ssh-keygen -t ed25519 -C "deploy@\$(hostname)"   # แล้วนำ ~/.ssh/id_ed25519.pub ไปใส่
-       ssh -T git@github.com
-  3) Deploy ครั้งแรก:
+       ssh -T git@github.com    # fingerprint ของ GitHub ต้องเป็น SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU
+  4) Deploy ครั้งแรก:
        ./deploy.sh
-  4) ดูสถานะ:
+  5) ดูสถานะ:
        pm2 status    |   pm2 logs absolute
 EOF
