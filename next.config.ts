@@ -9,6 +9,19 @@ const isProd = process.env.NODE_ENV === "production";
 //
 // CSP พื้นฐานที่ไม่ทำให้ Next.js พัง: Next ใส่ inline script (RSC payload / bootstrap) → ต้องมี 'unsafe-inline'
 // (ถ้าจะใช้ nonce ต้องทำ CSP แบบ dynamic ใน proxy.ts ซึ่งทำให้ทุกหน้าเป็น dynamic — ไม่เหมาะกับ cacheComponents)
+//
+// ความเสี่ยงที่ยอมรับ (accepted risk — security review C-N6): script-src 'unsafe-inline'
+// · เหตุผล: หน้าเว็บ prerender/แคชไว้ (cacheComponents + PPR) และ Next ฝัง inline <script> สำหรับ bootstrap / RSC payload
+//   (self.__next_f.push(...)) โดยไม่มี nonce — CSP แบบ static ใน headers() จึงต้องยอม inline script ไม่งั้นหน้าเว็บไม่ hydrate
+// · สิ่งที่ลดความเสี่ยงอยู่แล้ว: React escape ข้อความทุกจุด, ไม่มี dangerouslySetInnerHTML กับข้อมูลผู้ใช้,
+//   ไม่มี 'unsafe-eval' บน production, object-src 'none', base-uri 'self', form-action 'self', frame-ancestors
+// · ทางไปสู่ CSP แบบ nonce (เมื่อพร้อม):
+//   1) สร้าง nonce ต่อคำขอใน proxy.ts แล้วตั้ง header Content-Security-Policy: script-src 'self' 'nonce-<n>' 'strict-dynamic'
+//      (Next อ่าน nonce จาก header CSP ของคำขอและใส่ให้ script ของตัวเองอัตโนมัติ — ดู node_modules/next/dist/docs/
+//      01-app/02-guides/content-security-policy.md)
+//   2) หน้าที่ใช้ nonce ต้อง render แบบ dynamic ทุกคำขอ (เสียการ prerender/แคชหน้า) — ประเมินผลกระทบต่อความเร็วก่อน
+//   3) หรือใช้ hash-based CSP (experimental.sri) สำหรับหน้า static ถ้า Next รองรับกับ cacheComponents ในเวอร์ชันที่ใช้
+//   4) เอา 'unsafe-inline' ออกจาก script-src และตรวจ Turnstile / Google Maps ว่ายังทำงาน
 // แหล่งภายนอกที่ใช้จริง: Google Fonts (layout หน้าเว็บ), Google Maps embed (หน้าติดต่อ/ตั้งค่าบริษัท),
 // Cloudflare Turnstile (ฟอร์มติดต่อ ถ้าเปิดใช้), รูปสินค้า/ผลงานจากลิงก์ https ภายนอก
 // ห้ามใส่ upgrade-insecure-requests: Puppeteer เปิดหน้า /control-company/print/* ผ่าน http://localhost (lib/control/pdf.ts)

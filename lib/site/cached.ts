@@ -9,7 +9,8 @@ export const COMPANY_TAG = "company";
 export async function getSiteCompany(locale: Locale) {
   "use cache";
   cacheTag(COMPANY_TAG);
-  cacheLife("hours");
+  // อายุแคชสั้น (revalidate 1 นาที) — กันข้อมูลบริษัทเก่าค้างใน process อื่น (ดู lib/site/products.ts)
+  cacheLife("minutes");
   const company = await getCompany(locale).catch(() => null);
   return { company, year: new Date().getFullYear() };
 }

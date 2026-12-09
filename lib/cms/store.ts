@@ -21,7 +21,9 @@ export async function getStoredPage<K extends PageKey>(key: K): Promise<Stored<P
 export async function getSitePage<K extends PageKey>(key: K, locale: Locale): Promise<PageContent<K>> {
   "use cache";
   cacheTag(pageTag(key));
-  cacheLife("days");
+  // อายุแคชสั้น (revalidate 1 นาที): ถ้ารันหลาย process, revalidateTag ล้างได้แค่ process เดียว
+  // เช่น ปิด "แสดงราคาบริการ" แล้ว process อื่นต้องเลิกแสดงราคาภายใน ~1 นาที (ดู lib/site/products.ts)
+  cacheLife("minutes");
   const fields = SITE_PAGES[key].fields as PageFields<K>;
   const stored = await getStoredPage(key).catch(() => defaults(fields));
   return resolve(fields, stored, locale);

@@ -1,8 +1,10 @@
-// ข้อความจากแบบฟอร์มติดต่อ: ข้อจำกัดไฟล์แนบ (ตรงกับข้อความบนหน้าเว็บ)
+// ข้อความจากแบบฟอร์มติดต่อ: ข้อจำกัดไฟล์แนบ (ตรงกับข้อความบนหน้าเว็บ — lib/cms/pages.ts contactForm.filesLimit)
+// ไฟล์ส่งแบบ base64 ใน JSON (ใหญ่ขึ้น ~4/3): รวม 13 MB → body ~17.4 MB ต่ำกว่า client_max_body_size ของ nginx (20 MB)
+// ถ้าจะเพิ่มขนาด ต้องเพิ่ม client_max_body_size ใน nginx ให้ ≥ maxTotalBytes × 4/3 + 1 MB ด้วย
 export const ENQUIRY_LIMITS = {
   maxFiles: 6,
   maxFileBytes: 10 * 1024 * 1024,
-  maxTotalBytes: 15 * 1024 * 1024,
+  maxTotalBytes: 13 * 1024 * 1024,
   types: ["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm", "video/quicktime"],
 };
 

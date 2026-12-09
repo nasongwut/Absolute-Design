@@ -90,7 +90,11 @@ async function load() {
 async function published() {
   "use cache";
   cacheTag(PRODUCTS_TAG);
-  cacheLife("days");
+  // อายุแคชสั้น: preset "minutes" = revalidate 1 นาที, expire 1 ชม. (expire ≥ 5 นาที จึงยัง prerender ได้)
+  // เหตุผล: ถ้ารันหลาย process (PM2 cluster) revalidateTag() ล้างแคชได้แค่ process ที่รับคำขอแก้ไข
+  // process อื่นจะยังแสดงราคา/สินค้าที่ซ่อนหรือปิดขายแล้ว จนกว่าแคชหมดอายุ → ต้องให้หมดอายุเร็ว
+  // (แนะนำรัน 1 instance หรือใช้ cache handler กลาง ดู node_modules/next/dist/docs/01-app/02-guides/self-hosting.md)
+  cacheLife("minutes");
   return load();
 }
 

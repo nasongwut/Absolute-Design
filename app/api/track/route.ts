@@ -4,6 +4,7 @@ import { SESSION_COOKIE } from "@/lib/admin-auth";
 import { classifySource, deviceOf, isBot } from "@/lib/analytics/source";
 import { visitorId } from "@/lib/analytics/visitor";
 import { clientIpFrom } from "@/lib/request-ip";
+import { purgeExpiredEnquiries } from "@/lib/site/retention";
 import { isSameOrigin } from "@/lib/site/same-origin";
 
 // รับการเปิดหน้าเว็บจาก components/site/PageViewTracker.tsx แล้วบันทึกสถิติ
@@ -16,6 +17,7 @@ const MAX_PATH = 300;
 const KEEP_DAYS = 400; // เก็บข้อมูลย้อนหลังประมาณ 13 เดือน
 const LIMIT = 300; // ต่อ IP ต่อ 10 นาที (กันยิงข้อมูลปลอม · เผื่อออฟฟิศที่ใช้ IP เดียวกันหลายเครื่อง)
 const WINDOW_MS = 10 * 60_000;
+const MAX_BODY = 4096; // body จริงมีแค่ path/referrer/search (~1 KB) — เกินนี้ทิ้งโดยไม่ parse
 const MAX_KEYS = 20_000; // จำนวน IP สูงสุดที่จำไว้ (เกินแล้วลบตัวที่เก่าสุดออก ไม่ล้างทั้งหมด)
 // Map เรียงตามลำดับที่ใส่ → ใช้เป็น LRU: ใช้งานเมื่อไรย้ายไปท้าย, เต็มเมื่อไรลบตัวแรก (เก่าสุด)
 const hits = new Map<string, { count: number; reset: number }>();
@@ -41,14 +43,42 @@ function limited(ip: string, now: number) {
   return false;
 }
 
+// อ่าน JSON ไม่เกิน MAX_BODY ไบต์ (ไม่เชื่อ Content-Length อย่างเดียว — ตัดสตรีมเมื่อเกิน)
+async function readJson(req: Request): Promise<Record<string, unknown> | null> {
+  if (Number(req.headers.get("content-length") || 0) > MAX_BODY || !req.body) return null;
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_BODY) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+    const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function POST(req: Request) {
+  // งานลบข้อมูลติดต่อที่เกินระยะเก็บ (PDPA) — /api/track ถูกเรียกบ่อย จึงใช้เป็นจังหวะเรียก
+  // ทำงานจริงอย่างมาก 6 ชม./ครั้งต่อ process (throttle ใน retention.ts) ไม่รอผล และไม่ทำให้คำขอล้ม
+  void purgeExpiredEnquiries();
+
   // ต้องมาจากหน้าเว็บของเราเอง: Sec-Fetch-Site = same-origin และ/หรือ Origin = host เดียวกัน (ต้องมีอย่างน้อยหนึ่งอย่าง)
   if (!isSameOrigin(req, { requireSignal: true })) return done();
   const ua = req.headers.get("user-agent") ?? "";
   if (isBot(ua)) return done();
   if ((await cookies()).get(SESSION_COOKIE)?.value) return done(); // ไม่นับผู้ดูแลระบบ
 
-  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  const body = await readJson(req);
   if (!body) return done();
   if (typeof body.path !== "string" || body.path.length > MAX_PATH) return done();
   let path = body.path.trim();

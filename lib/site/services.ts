@@ -22,13 +22,33 @@ export type PublicService = {
 
 export type PublicServiceGroup = { id: string; slug: string; name: string; description: string; count: number };
 
+// คอลัมน์ที่หน้าเว็บใช้จริง (ไม่อ่าน imageUrl ที่อาจเป็น data URL หลาย MB — อ่านแยกด้านล่าง)
+const COLUMNS = {
+  id: true,
+  slug: true,
+  code: true,
+  name: true,
+  nameEn: true,
+  description: true,
+  descriptionEn: true,
+  price: true,
+  durationMin: true,
+  groupId: true,
+  updatedAt: true,
+} as const;
+
 async function load() {
-  const [services, groups] = await Promise.all([
-    prisma.service.findMany({ where: { isActive: true }, orderBy: [{ createdAt: "asc" }] }).catch(() => []),
+  const [services, images, groups] = await Promise.all([
+    prisma.service.findMany({ where: { isActive: true }, orderBy: [{ createdAt: "asc" }], select: COLUMNS }).catch(() => []),
+    // รูป: data URL ส่งต่อเป็น /media/service/<id> อยู่แล้ว จึงอ่านแค่ 5 ตัวแรกพอ ("data:")
+    prisma.$queryRaw<{ id: string; img: string }[]>`
+      SELECT id, CASE WHEN left("imageUrl", 5) = 'data:' THEN 'data:' ELSE "imageUrl" END AS img
+      FROM services WHERE "isActive" = true`.catch(() => []),
     prisma.serviceGroup.findMany({ orderBy: { createdAt: "asc" } }).catch(() => []),
   ]);
+  const img = new Map(images.map((r) => [r.id, r.img]));
   return {
-    services: services.map((s) => ({ ...s, price: Number(s.price), updatedAt: s.updatedAt.toISOString(), createdAt: s.createdAt.toISOString() })),
+    services: services.map((s) => ({ ...s, price: Number(s.price), updatedAt: s.updatedAt.toISOString(), imageUrl: img.get(s.id) ?? "" })),
     groups,
   };
 }
@@ -36,7 +56,9 @@ async function load() {
 async function published() {
   "use cache";
   cacheTag(SERVICES_TAG);
-  cacheLife("days");
+  // อายุแคชสั้น (revalidate 1 นาที): ถ้ามีหลาย process, revalidateTag ล้างได้แค่ process เดียว
+  // → ข้อมูลที่ปิด/ซ่อนในหลังบ้านต้องหมดอายุเองเร็ว (ดู lib/site/products.ts)
+  cacheLife("minutes");
   return load();
 }
 

@@ -28,7 +28,8 @@ async function load() {
 async function published() {
   "use cache";
   cacheTag(WORKS_TAG);
-  cacheLife("days");
+  // อายุแคชสั้น (revalidate 1 นาที) — ผลงานที่ยกเลิกเผยแพร่ต้องหายจากทุก process เร็ว (ดู lib/site/products.ts)
+  cacheLife("minutes");
   return load();
 }
 

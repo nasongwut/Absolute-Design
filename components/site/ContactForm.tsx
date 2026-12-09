@@ -71,6 +71,13 @@ function loadTurnstile(): Promise<Turnstile> {
 
 export type ContactPrivacy = { text: string; link: string; href: string };
 
+const MB = (n: number) => Math.floor(n / 1024 / 1024);
+// ไฟล์รวมใหญ่เกินที่เซิร์ฟเวอร์/nginx รับ (HTTP 413) — แสดงขนาดที่รับได้จริงจาก ENQUIRY_LIMITS
+const tooLarge = (locale: string) =>
+  locale === "en"
+    ? `Attachments are too large (up to ${MB(ENQUIRY_LIMITS.maxFileBytes)} MB per file, ${MB(ENQUIRY_LIMITS.maxTotalBytes)} MB in total). Please remove some files, or send large files via LINE or email.`
+    : `ไฟล์แนบมีขนาดใหญ่เกินกำหนด (ไม่เกิน ${MB(ENQUIRY_LIMITS.maxFileBytes)} MB ต่อไฟล์ และรวมไม่เกิน ${MB(ENQUIRY_LIMITS.maxTotalBytes)} MB) กรุณาลดจำนวนไฟล์ หรือส่งไฟล์ใหญ่ทาง LINE หรืออีเมล`;
+
 const size = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(n / 1024)} KB`);
 
 export default function ContactForm({ t, locale, privacy }: { t: ContactFormTexts; locale: string; privacy?: ContactPrivacy }) {
@@ -100,6 +107,7 @@ export default function ContactForm({ t, locale, privacy }: { t: ContactFormText
         if (cancelled || !captchaBox.current || captchaId.current) return;
         captchaId.current = ts.render(captchaBox.current, {
           sitekey: TURNSTILE_SITE_KEY,
+          action: "contact", // ต้องตรงกับ TURNSTILE_ACTION ใน lib/site/turnstile.ts (เซิร์ฟเวอร์ตรวจ)
           language: locale === "en" ? "en" : "th",
           callback: (token: string) => setCaptcha(token),
           "expired-callback": () => setCaptcha(""),
@@ -118,22 +126,22 @@ export default function ContactForm({ t, locale, privacy }: { t: ContactFormText
   function addFiles(list: FileList | null) {
     const next = [...files];
     let rejected = false;
+    let oversize = false;
     for (const f of Array.from(list ?? [])) {
       const type = f.type || (/\.mov$/i.test(f.name) ? "video/quicktime" : "");
       const total = next.reduce((s, x) => s + x.size, 0) + f.size;
-      if (
-        !ENQUIRY_LIMITS.types.includes(type) ||
-        f.size > ENQUIRY_LIMITS.maxFileBytes ||
-        total > ENQUIRY_LIMITS.maxTotalBytes ||
-        next.length >= ENQUIRY_LIMITS.maxFiles
-      ) {
+      if (!ENQUIRY_LIMITS.types.includes(type) || next.length >= ENQUIRY_LIMITS.maxFiles) {
         rejected = true;
+        continue;
+      }
+      if (f.size > ENQUIRY_LIMITS.maxFileBytes || total > ENQUIRY_LIMITS.maxTotalBytes) {
+        oversize = true;
         continue;
       }
       next.push(f);
     }
     setFiles(next);
-    setFileStatus(rejected ? t.fileError : "");
+    setFileStatus(oversize ? tooLarge(locale) : rejected ? t.fileError : "");
     if (picker.current) picker.current.value = "";
   }
 
@@ -160,16 +168,22 @@ export default function ContactForm({ t, locale, privacy }: { t: ContactFormText
           attachments,
         }),
       });
+      if (res.status === 413) {
+        // body ใหญ่เกิน (ทั้งจากเซิร์ฟเวอร์เองหรือ nginx ซึ่งตอบเป็น HTML) → บอกขนาดที่รับได้
+        setStatus({ kind: "error", text: tooLarge(locale) });
+        return;
+      }
       const json = await res.json().catch(() => null);
-      if (res.status === 429 && typeof json?.message === "string") {
-        // ถูกจำกัดจำนวน: แสดงข้อความจากเซิร์ฟเวอร์ (แนะนำให้โทร/LINE แทน)
+      if ((res.status === 429 || res.status === 503) && typeof json?.message === "string") {
+        // ถูกจำกัดจำนวน / ระบบยืนยันตัวตนตั้งค่าไม่ครบ: แสดงข้อความจากเซิร์ฟเวอร์ (แนะนำให้โทร/LINE แทน)
         setStatus({ kind: "error", text: json.message });
         return;
       }
       if (!res.ok || !json?.ok) throw new Error();
       form.reset();
       setFiles([]);
-      setStatus({ kind: "ok", text: t.success });
+      // รับข้อความแล้วแต่ไม่ได้เก็บไฟล์แนบ (พื้นที่เก็บไฟล์เต็ม) → แจ้งให้ส่งไฟล์ทาง LINE/อีเมล
+      setStatus({ kind: "ok", text: json.filesDropped && typeof json.message === "string" ? json.message : t.success });
     } catch {
       setStatus({ kind: "error", text: t.error });
     } finally {

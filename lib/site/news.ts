@@ -21,16 +21,38 @@ export type PublicArticle = {
 
 export type PublicNewsCategory = { id: string; slug: string; name: string; description: string; count: number };
 
+// คอลัมน์ที่หน้าเว็บใช้ (ไม่อ่าน coverUrl ตรง ๆ — data URL แบบเก่าอาจใหญ่หลาย MB อ่านแยกด้านล่าง)
+const COLUMNS = {
+  id: true,
+  slug: true,
+  title: true,
+  titleEn: true,
+  excerpt: true,
+  excerptEn: true,
+  body: true,
+  bodyEn: true,
+  publishedAt: true,
+  categoryId: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+
 async function load() {
-  const [rows, categories] = await Promise.all([
+  const [rows, covers, categories] = await Promise.all([
     prisma.content
-      .findMany({ where: { status: "published" }, orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }] })
+      .findMany({ where: { status: "published" }, orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }], select: COLUMNS })
       .catch(() => []),
+    // รูปปก: data URL ส่งต่อเป็น /media/content/<id> อยู่แล้ว จึงอ่านแค่ 5 ตัวแรกพอ ("data:")
+    prisma.$queryRaw<{ id: string; img: string }[]>`
+      SELECT id, CASE WHEN left("coverUrl", 5) = 'data:' THEN 'data:' ELSE "coverUrl" END AS img
+      FROM contents WHERE status = 'published'`.catch(() => []),
     prisma.contentCategory.findMany({ orderBy: { createdAt: "asc" } }).catch(() => []),
   ]);
+  const cover = new Map(covers.map((r) => [r.id, r.img]));
   return {
     rows: rows.map((r) => ({
       ...r,
+      coverUrl: cover.get(r.id) ?? "",
       publishedAt: (r.publishedAt ?? r.createdAt).toISOString(),
       createdAt: r.createdAt.toISOString(),
       updatedAt: r.updatedAt.toISOString(),
@@ -42,7 +64,8 @@ async function load() {
 async function published() {
   "use cache";
   cacheTag(NEWS_TAG);
-  cacheLife("hours");
+  // อายุแคชสั้น (revalidate 1 นาที) — เนื้อหาที่ยกเลิกเผยแพร่ต้องหายจากทุก process เร็ว (ดู lib/site/products.ts)
+  cacheLife("minutes");
   return load();
 }
 

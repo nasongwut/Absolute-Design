@@ -8,7 +8,7 @@ import SiteMain from "@/components/site/SiteMain";
 
 // นโยบายความเป็นส่วนตัว (พ.ร.บ. คุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 — PDPA)
 // ชื่อบริษัท ที่อยู่ เบอร์ อีเมล มาจากหลังบ้าน > ตั้งค่าบริษัท
-// ระยะเวลาเก็บข้อมูลในหน้านี้ต้องตรงกับงานลบข้อมูลอัตโนมัติบนเซิร์ฟเวอร์ (ข้อความติดต่อ 2 ปี · IP 90 วัน · สถิติ ~13 เดือน)
+// ระยะเวลาเก็บข้อมูลในหน้านี้ต้องตรงกับงานลบข้อมูลอัตโนมัติบนเซิร์ฟเวอร์ (lib/site/retention.ts: ข้อความติดต่อ 2 ปี เฉพาะสถานะ ใหม่/เสร็จสิ้น/ยกเลิก · IP 90 วัน · สถิติ ~13 เดือน)
 const UPDATED = "2026-12-09";
 
 type Section = { title: string; body: string[] };
@@ -25,7 +25,7 @@ function content(lang: Locale, company: { name: string; address: string; phone: 
           title: "1. Data we collect",
           body: [
             "Contact form: your name, phone number, topic, message, any photos or videos you attach, the language of the page, and the IP address and time of submission.",
-            "Website statistics: the pages you open, the website or campaign you came from, and your device type (mobile / tablet / desktop). We do not store your IP address for statistics — we keep only an anonymous code that changes every day and cannot be traced back to you.",
+            "Website statistics: the pages you open, the website or campaign you came from, and your device type (mobile / tablet / desktop). We do not store your IP address for statistics — we keep only a pseudonymous code derived from your IP address and browser that rotates daily, so visits cannot be linked across days.",
             "Cookies: we only use a language cookie (NEXT_LOCALE) to remember Thai or English. We do not use advertising or tracking cookies. Statistics are not collected if your browser sends Do Not Track or Global Privacy Control.",
           ],
         },
@@ -34,16 +34,16 @@ function content(lang: Locale, company: { name: string; address: string; phone: 
           body: [
             "To reply to your enquiry, assess the job, prepare quotations and provide the services you ask for (steps prior to entering into a contract — PDPA section 24(3)).",
             "The IP address is used only to prevent spam and abuse of the form (legitimate interest — section 24(5)).",
-            "Anonymous statistics help us improve the website (legitimate interest).",
+            "Pseudonymous statistics help us improve the website (legitimate interest).",
             "We do not sell your data or use it for marketing without your consent.",
           ],
         },
         {
           title: "3. How long we keep it",
           body: [
-            "Contact form messages and attachments: up to 2 years from the date received, then deleted — unless they become part of a contract, quotation or tax document that the law requires us to keep longer.",
+            "Contact form messages and attachments: 2 years from the date received, then deleted automatically. Enquiries that are still being handled (under review, quoted or work in progress) are kept until the job is closed, and data that becomes part of a contract, quotation or tax document is kept as long as the law requires.",
             "IP address of form submissions: 90 days.",
-            "Website statistics (anonymous): about 13 months.",
+            "Website statistics (pseudonymous): about 13 months.",
           ],
         },
         {
@@ -78,7 +78,7 @@ function content(lang: Locale, company: { name: string; address: string; phone: 
         title: "1. ข้อมูลที่เราเก็บ",
         body: [
           "แบบฟอร์มติดต่อ: ชื่อ เบอร์โทรศัพท์ หัวข้อ ข้อความ รูปภาพหรือวิดีโอที่แนบมา ภาษาของหน้าเว็บ รวมถึงหมายเลข IP และเวลาที่ส่ง",
-          "สถิติการเข้าชมเว็บไซต์: หน้าที่เปิด เว็บไซต์หรือแคมเปญที่พามา และชนิดอุปกรณ์ (มือถือ / แท็บเล็ต / คอมพิวเตอร์) โดยไม่เก็บหมายเลข IP — เก็บเพียงรหัสนิรนามที่เปลี่ยนทุกวันและย้อนกลับเป็นตัวคุณไม่ได้",
+          "สถิติการเข้าชมเว็บไซต์: หน้าที่เปิด เว็บไซต์หรือแคมเปญที่พามา และชนิดอุปกรณ์ (มือถือ / แท็บเล็ต / คอมพิวเตอร์) โดยไม่เก็บหมายเลข IP — เก็บเพียงรหัสแฝง (pseudonymous) ที่คำนวณจาก IP และเบราว์เซอร์ และเปลี่ยนใหม่ทุกวัน จึงเชื่อมโยงการเข้าชมข้ามวันไม่ได้",
           "คุกกี้: ใช้เฉพาะคุกกี้จำภาษา (NEXT_LOCALE) ไทย/อังกฤษ ไม่ใช้คุกกี้โฆษณาหรือติดตามตัว และไม่เก็บสถิติหากเบราว์เซอร์ของคุณตั้ง Do Not Track หรือ Global Privacy Control",
         ],
       },
@@ -87,16 +87,16 @@ function content(lang: Locale, company: { name: string; address: string; phone: 
         body: [
           "เพื่อติดต่อกลับ ประเมินงาน จัดทำใบเสนอราคา และให้บริการตามที่คุณสอบถาม (เป็นการดำเนินการตามคำขอก่อนเข้าทำสัญญา — มาตรา 24(3))",
           "หมายเลข IP ใช้เพื่อป้องกันสแปมและการใช้แบบฟอร์มในทางที่ผิดเท่านั้น (ประโยชน์โดยชอบด้วยกฎหมาย — มาตรา 24(5))",
-          "สถิติแบบนิรนามใช้ปรับปรุงเว็บไซต์ (ประโยชน์โดยชอบด้วยกฎหมาย)",
+          "สถิติแบบใช้รหัสแฝงใช้ปรับปรุงเว็บไซต์ (ประโยชน์โดยชอบด้วยกฎหมาย)",
           "เราไม่ขายข้อมูลของคุณ และไม่นำไปใช้ทางการตลาดโดยไม่ได้รับความยินยอม",
         ],
       },
       {
         title: "3. ระยะเวลาการเก็บรักษา",
         body: [
-          "ข้อความจากแบบฟอร์มติดต่อและไฟล์แนบ: ไม่เกิน 2 ปีนับจากวันที่ได้รับ แล้วจะถูกลบ — เว้นแต่กลายเป็นส่วนหนึ่งของสัญญา ใบเสนอราคา หรือเอกสารภาษีที่กฎหมายกำหนดให้เก็บนานกว่านั้น",
+          "ข้อความจากแบบฟอร์มติดต่อและไฟล์แนบ: 2 ปีนับจากวันที่ได้รับ แล้วจะถูกลบโดยอัตโนมัติ — ยกเว้นเรื่องที่ยังดำเนินการอยู่ (กำลังพิจารณา เสนอราคาแล้ว หรือกำลังดำเนินงาน) จะเก็บไว้จนกว่าจะปิดงาน และข้อมูลที่กลายเป็นส่วนหนึ่งของสัญญา ใบเสนอราคา หรือเอกสารภาษี จะเก็บตามระยะที่กฎหมายกำหนด",
           "หมายเลข IP ของผู้ส่งแบบฟอร์ม: 90 วัน",
-          "สถิติการเข้าชม (นิรนาม): ประมาณ 13 เดือน",
+          "สถิติการเข้าชม (รหัสแฝง): ประมาณ 13 เดือน",
         ],
       },
       {

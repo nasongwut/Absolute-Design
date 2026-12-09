@@ -575,8 +575,8 @@ export const contactPage = {
     filesHint: text("คำอธิบายไฟล์", "รูปเครื่อง ป้ายรุ่น หรือวิดีโอแสดงอาการเสีย", "Machine and nameplate photos, or videos showing the fault."),
     filesLimit: text(
       "ข้อจำกัดไฟล์",
-      "JPG, PNG, WebP, MP4, WebM, MOV · สูงสุด 6 ไฟล์ · ไม่เกิน 10 MB ต่อไฟล์ และรวมไม่เกิน 15 MB",
-      "JPG, PNG, WebP, MP4, WebM, MOV · Up to 6 files · 10 MB per file, 15 MB total",
+      "JPG, PNG, WebP, MP4, WebM, MOV · สูงสุด 6 ไฟล์ · ไม่เกิน 10 MB ต่อไฟล์ และรวมไม่เกิน 13 MB",
+      "JPG, PNG, WebP, MP4, WebM, MOV · Up to 6 files · 10 MB per file, 13 MB total",
       { max: 300 }
     ),
     largeFiles: text("หมายเหตุไฟล์ใหญ่", "ไฟล์ขนาดใหญ่สามารถส่งเพิ่มเติมทาง LINE หรืออีเมลได้", "For larger files, contact us via LINE or email."),
