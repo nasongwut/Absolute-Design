@@ -1,6 +1,7 @@
 "use server";
 import { requireControl } from "@/lib/control/session";
 import { revalidatePath } from "next/cache";
+import { audit } from "@/lib/audit";
 import type { WarrantyStatus } from "@/lib/control/db";
 import { prisma } from "@/lib/control/db";
 import { s, d, fail, ok, prismaError } from "./util";
@@ -15,8 +16,8 @@ async function nextNumber(date: Date) {
 }
 
 export async function saveServiceReport(fd: FormData) {
-  await requireControl("edit");
   const id = s(fd, "id");
+  await requireControl(id ? "edit" : "create");
   const date = d(fd, "date");
   const customerId = s(fd, "customerId");
   const jobTitle = s(fd, "jobTitle");
@@ -41,10 +42,12 @@ export async function saveServiceReport(fd: FormData) {
 }
 
 export async function deleteServiceReport(id: string) {
-  await requireControl("edit");
+  const me = await requireControl("delete");
+  if (typeof id !== "string" || !/^[\w-]{1,64}$/.test(id)) return fail("ไม่พบรายการนี้");
   try {
     await prisma.file.updateMany({ where: { serviceReportId: id }, data: { serviceReportId: null } });
-    await prisma.serviceReport.delete({ where: { id } });
+    const r = await prisma.serviceReport.delete({ where: { id }, select: { number: true } });
+    await audit("control.service.delete", { actor: { id: me.id, email: me.email }, target: id, detail: { number: r.number } });
   } catch (e) { return prismaError(e); }
   revalidatePath("/control-company/services");
   return ok();
@@ -54,6 +57,8 @@ type Backup = { version: 1; serviceReports: { number: string; date: string; cust
 
 /** นำเข้าไฟล์สำรอง (JSON ที่ได้จากปุ่มสำรอง) — เลขซ้ำจะอัปเดตทับ */
 export async function importServiceReports(fd: FormData) {
+  // นำเข้า = สร้างรายการใหม่ และอัปเดตทับรายการเลขซ้ำ
+  await requireControl("create");
   await requireControl("edit");
   const file = fd.get("file");
   if (!(file instanceof File) || file.size === 0) return fail("กรุณาเลือกไฟล์สำรอง (.json)");

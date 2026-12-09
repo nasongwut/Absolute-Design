@@ -1,4 +1,5 @@
-// ใช้ฝั่งเซิร์ฟเวอร์เท่านั้น (นำเข้าเฉพาะจาก server component / server action)
+// ใช้ฝั่งเซิร์ฟเวอร์เท่านั้น (นำเข้าเฉพาะจาก server component / server action) — ห้าม import จาก "use client"
+// (โปรเจกต์ไม่ได้ติดตั้งแพ็กเกจ server-only จึงใช้ข้อตกลงนี้แทน: ไฟล์นี้เข้าถึงฐานข้อมูลโดยตรง)
 import type { DocKind, DocStatus, JobStatus, Prisma, WarrantyStatus } from "@/lib/control/db";
 import { prisma } from "@/lib/control/db";
 

@@ -1,25 +1,27 @@
 import { cookies } from "next/headers";
 import { NextRequest } from "next/server";
 import { SESSION_COOKIE } from "@/lib/admin-auth";
-import { controlApiDenied, getCurrentUser } from "@/lib/control/session";
-import { ArchiveError, archivePrintPdf } from "@/lib/control/print-archive";
+import { controlApiDenied, requireControl } from "@/lib/control/session";
+import { archivePrintPdf } from "@/lib/control/print-archive";
+import { publicError } from "@/lib/control/errors";
 
 // POST /api/control-company/print-pdf  { kind: "quotations" | "services", id }
 // สร้าง PDF จากหน้าพิมพ์ แล้วบันทึกลง SharePoint — หน้าพิมพ์เรียกทุกครั้งที่สั่งพิมพ์ / บันทึก PDF
-// สิทธิ์เท่ากับการพิมพ์เอกสาร (ระบบควบคุมบริษัท > ดู)
+// เขียนไฟล์ลงคลังเอกสาร → ต้องมีสิทธิ์ "เพิ่ม" ในระบบควบคุมบริษัท (ผู้มีสิทธิ์ดูอย่างเดียวยังพิมพ์จากเบราว์เซอร์ได้ แต่ไม่บันทึกลงคลัง)
 export async function POST(req: NextRequest) {
-  const denied = await controlApiDenied("view");
+  const denied = await controlApiDenied("create");
   if (denied) return denied;
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return Response.json({ ok: false, message: "Unauthorized" }, { status: 401 });
 
   const body = (await req.json().catch(() => ({}))) as { kind?: unknown; id?: unknown };
   try {
-    const me = await getCurrentUser();
-    const saved = await archivePrintPdf(String(body.kind ?? ""), String(body.id ?? ""), token, me?.email);
+    const me = await requireControl("create");
+    const saved = await archivePrintPdf(String(body.kind ?? ""), String(body.id ?? ""), token, me.id, me.email);
     return Response.json({ ok: true, ...saved });
   } catch (e) {
-    const status = e instanceof ArchiveError ? e.status : 500;
-    return Response.json({ ok: false, message: (e as Error).message }, { status });
+    // ข้อความภายใน (Graph / Chrome) ไม่ส่งกลับ — ได้ข้อความทั่วไป + รหัสอ้างอิง
+    const p = publicError("print-pdf", e);
+    return Response.json({ ok: false, message: p.message, ...(p.ref ? { ref: p.ref } : {}) }, { status: p.status });
   }
 }

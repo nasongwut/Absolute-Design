@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { canViewControl } from "@/lib/control/session";
+import { canControl, canViewControl } from "@/lib/control/session";
 import { connection } from "next/server";
 import { listCustomers } from "@/lib/control/queries";
 import { PageHead, SearchBox } from "@/components/control/ui";
@@ -15,7 +15,11 @@ async function CustomersPageContent({ searchParams }: { searchParams: Promise<{ 
   await connection(); // อ่านข้อมูลจริงทุกครั้ง (Next 16 cacheComponents)
   if (!(await canViewControl())) return null; // ไม่มีสิทธิ์ → ไม่ดึงข้อมูล (layout แสดงข้อความแจ้ง)
   const { q } = await searchParams;
-  const [customers, nextCode] = await Promise.all([listCustomers(q), nextCustomerCode()]);
+  // รหัสลูกค้าถัดไปใช้เฉพาะฟอร์ม "เพิ่มข้อมูล" → คำนวณเมื่อมีสิทธิ์เพิ่มเท่านั้น (ผู้มีสิทธิ์ดูอย่างเดียวยังเปิดหน้านี้ได้)
+  const [customers, nextCode] = await Promise.all([
+    listCustomers(q),
+    canControl("create").then((can) => (can ? nextCustomerCode() : "")),
+  ]);
   return (
     <>
       <PageHead title="ลูกค้า" />

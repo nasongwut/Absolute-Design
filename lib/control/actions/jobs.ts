@@ -1,6 +1,7 @@
 "use server";
 import { requireControl } from "@/lib/control/session";
 import { revalidatePath } from "next/cache";
+import { audit } from "@/lib/audit";
 import type { JobStatus } from "@/lib/control/db";
 import { prisma } from "@/lib/control/db";
 import { s, n, d, fail, ok, prismaError } from "./util";
@@ -9,8 +10,8 @@ const STATUSES: JobStatus[] = ["WAITING_PO", "PO_RECEIVED", "IN_PROGRESS", "DELI
 const done = () => { revalidatePath("/control-company/jobs"); revalidatePath("/control-company/overview"); };
 
 export async function saveJob(fd: FormData) {
-  await requireControl("edit");
   const id = s(fd, "id");
+  await requireControl(id ? "edit" : "create");
   const title = s(fd, "title");
   const customerId = s(fd, "customerId");
   const status = s(fd, "status") as JobStatus | null;
@@ -40,10 +41,14 @@ export async function updateJobStatus(id: string, status: string) {
 }
 
 export async function deleteJob(id: string) {
-  await requireControl("edit");
+  const me = await requireControl("delete");
+  if (typeof id !== "string" || !/^[\w-]{1,64}$/.test(id)) return fail("ไม่พบงานนี้");
   const docs = await prisma.document.count({ where: { jobId: id } });
   if (docs) return fail(`ลบไม่ได้ งานนี้มีเอกสารผูกอยู่ ${docs} รายการ`);
-  try { await prisma.job.delete({ where: { id } }); } catch (e) { return prismaError(e); }
+  try {
+    const j = await prisma.job.delete({ where: { id }, select: { title: true, poNumber: true } });
+    await audit("control.job.delete", { actor: { id: me.id, email: me.email }, target: id, detail: { title: j.title, poNumber: j.poNumber } });
+  } catch (e) { return prismaError(e); }
   done();
   return ok();
 }
@@ -57,8 +62,9 @@ export async function closeJob(id: string) {
 
 /** ล้างงานทดลอง: งานที่ยังรอ PO ไม่มีเลข PO และไม่มีเอกสารผูก */
 export async function purgeTrialJobs() {
-  await requireControl("edit");
+  const me = await requireControl("delete");
   const r = await prisma.job.deleteMany({ where: { status: "WAITING_PO", poNumber: null, documents: { none: {} } } });
+  await audit("control.job.purge", { actor: { id: me.id, email: me.email }, target: "jobs", detail: { deleted: r.count } });
   done();
   return ok(r.count ? `ลบงานทดลอง ${r.count} รายการแล้ว` : "ไม่มีงานทดลองให้ลบ");
 }

@@ -1,13 +1,14 @@
 "use server";
 import { requireControl } from "@/lib/control/session";
 import { revalidatePath } from "next/cache";
+import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/control/db";
 import { s, n, fail, ok, prismaError } from "./util";
 import { ensureWebForCc, syncWebStock } from "@/lib/stock-link";
 
 export async function saveProduct(fd: FormData) {
-  await requireControl("edit");
   const id = s(fd, "id");
+  await requireControl(id ? "edit" : "create");
   const partNo = s(fd, "partNo");
   const description = s(fd, "description");
   if (!partNo) return fail("กรุณากรอก Part No.");
@@ -34,12 +35,16 @@ export async function saveProduct(fd: FormData) {
 }
 
 export async function deleteProduct(id: string) {
-  await requireControl("edit");
+  const me = await requireControl("delete");
+  if (typeof id !== "string" || !/^[\w-]{1,64}$/.test(id)) return fail("ไม่พบสินค้านี้");
   const web = await prisma.product.findUnique({ where: { id }, select: { webProduct: { select: { name: true } } } });
   if (web?.webProduct) return fail(`ลบไม่ได้ Part No. นี้เป็นสินค้าบนเว็บ "${web.webProduct.name}" — ลบที่หลังบ้าน › สินค้า ก่อน หรือตั้งเป็นเผยแพร่ไม่ได้`);
   const used = await prisma.quotationItem.count({ where: { productId: id } }) + await prisma.documentItem.count({ where: { productId: id } });
   if (used) return fail(`ลบไม่ได้ สินค้านี้ถูกใช้ในเอกสาร ${used} รายการ`);
-  try { await prisma.product.delete({ where: { id } }); } catch (e) { return prismaError(e); }
+  try {
+    const p = await prisma.product.delete({ where: { id }, select: { partNo: true } });
+    await audit("control.product.delete", { actor: { id: me.id, email: me.email }, target: id, detail: { partNo: p.partNo } });
+  } catch (e) { return prismaError(e); }
   revalidatePath("/control-company/inventory");
   return ok();
 }

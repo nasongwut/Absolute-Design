@@ -1,7 +1,8 @@
 import { prisma } from "@/lib/control/db";
 import { getSharePoint, getStorageSettings } from "@/lib/microsoft/settings";
-import { getSiteAndDrive, uploadSmallFile } from "@/lib/control/graph";
+import { getSiteAndDrive, rootFolder, uploadSmallFile } from "@/lib/control/graph";
 import { renderPrintPdf } from "@/lib/control/pdf";
+import { UserFacingError } from "@/lib/control/errors";
 
 // เก็บ PDF ของทุกเอกสารที่มีหน้าพิมพ์ (/control-company/print/<kind>/<id>) ลง SharePoint หรือ OneDrive (ตามที่ตั้งค่าไว้)
 // ไฟล์อยู่ที่ <Root path>/<path ย่อย>/[<ปี พ.ศ.>/]<เลขเอกสาร>.pdf (ชื่อซ้ำ = เขียนทับด้วยฉบับล่าสุด)
@@ -29,13 +30,10 @@ export const PRINT_DOCS: Record<string, { label: string; storage: "quotations" |
 /** ชื่อไฟล์ที่ SharePoint รับได้ (ห้าม " * : < > ? / \ | และช่องว่าง/จุดหัวท้าย) */
 const safeName = (s: string) => s.replace(/["*:<>?/\\|#%]/g, "-").replace(/\s+/g, " ").trim().replace(/^\.+|\.+$/g, "") || "document";
 
-export class ArchiveError extends Error {
-  constructor(message: string, public status: number) {
-    super(message);
-  }
-}
+export class ArchiveError extends UserFacingError {}
 
-export async function archivePrintPdf(kind: string, id: string, sessionToken: string, uploaderEmail?: string) {
+/** userKey = id ผู้ใช้ที่สั่งพิมพ์ (ใช้จำกัดจำนวนครั้งต่อผู้ใช้ใน renderPrintPdf) */
+export async function archivePrintPdf(kind: string, id: string, sessionToken: string, userKey: string, uploaderEmail?: string) {
   const def = Object.hasOwn(PRINT_DOCS, kind) ? PRINT_DOCS[kind] : null;
   if (!def || !/^[\w-]{1,64}$/.test(id)) throw new ArchiveError("ไม่รู้จักเอกสารนี้", 400);
   const store = await getStorageSettings();
@@ -43,14 +41,17 @@ export async function archivePrintPdf(kind: string, id: string, sessionToken: st
   const sp = await getSharePoint();
   if (!sp)
     throw new ArchiveError("ยังไม่ได้เชื่อมต่อ SharePoint / OneDrive — ตั้งค่าที่หลังบ้าน › ตั้งค่าระบบ › ตั้งค่า Key ต่างๆ", 409);
+  if (!(await rootFolder()))
+    throw new ArchiveError("ยังไม่ได้ตั้ง Root path ของระบบ — ตั้งค่าที่หลังบ้าน › ตั้งค่าระบบ › ตั้งค่าการจัดเก็บข้อมูล", 409);
   const doc = await def.find(id);
   if (!doc) throw new ArchiveError("ไม่พบเอกสาร", 404);
 
-  const pdf = await renderPrintPdf(`/control-company/print/${kind}/${id}`, sessionToken);
+  const pdf = await renderPrintPdf(`/control-company/print/${kind}/${id}`, sessionToken, userKey);
   const name = `${safeName(doc.number)}.pdf`;
   const folder = [store.paths[def.storage], store.byYear ? String(doc.yearBE) : ""].filter(Boolean).join("/");
   const body = pdf.buffer.slice(pdf.byteOffset, pdf.byteOffset + pdf.byteLength) as ArrayBuffer;
-  const item = await uploadSmallFile(name, body, folder || "/"); // "/" = Root path
+  // ไฟล์ PDF ของเอกสารเดียวกันตั้งใจให้ทับฉบับเดิม (ชื่อไฟล์ = เลขเอกสาร ระบบตั้งเอง)
+  const item = await uploadSmallFile(name, body, folder || "/", { conflict: "replace", contentType: "application/pdf" }); // "/" = Root path
 
   // บันทึกข้อมูลไฟล์ (ตาราง cc_files) ให้ค้นย้อนหลังได้
   const { driveId } = await getSiteAndDrive();

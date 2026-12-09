@@ -19,11 +19,26 @@ export async function canViewControl() {
   return (await getAdminWith("control", "view")) !== null;
 }
 
-/** ใช้ใน server action: ไม่ได้ login หรือไม่มีสิทธิ์ → throw (action ไม่ทำงาน) */
+const DENIED: Record<Action, string> = {
+  view: "ไม่มีสิทธิ์ดูระบบควบคุมบริษัท",
+  create: "ไม่มีสิทธิ์เพิ่มข้อมูลในระบบควบคุมบริษัท",
+  edit: "ไม่มีสิทธิ์แก้ไขระบบควบคุมบริษัท",
+  delete: "ไม่มีสิทธิ์ลบข้อมูลในระบบควบคุมบริษัท",
+};
+
+/**
+ * ใช้ใน server action: ไม่ได้ login หรือไม่มีสิทธิ์ → throw (action ไม่ทำงาน)
+ * ใช้ระดับสิทธิ์ให้ตรงกับงาน: "create" = สร้างรายการใหม่ · "edit" = แก้ไขรายการเดิม · "delete" = ลบ / ล้างข้อมูล
+ */
 export async function requireControl(action: Action = "edit") {
   const u = await getAdminWith("control", action);
-  if (!u) throw new Error(action === "view" ? "ไม่มีสิทธิ์ดูระบบควบคุมบริษัท" : "ไม่มีสิทธิ์แก้ไขระบบควบคุมบริษัท");
+  if (!u) throw new Error(DENIED[action]);
   return u;
+}
+
+/** มีสิทธิ์ระดับนี้ในระบบควบคุมบริษัทหรือไม่ (ไม่ throw — ใช้ตัดสินใจว่าจะแสดง/คำนวณข้อมูลบางส่วนหรือไม่) */
+export async function canControl(action: Action) {
+  return (await getAdminWith("control", action)) !== null;
 }
 
 /** ใช้ใน API route: คืน response 401/403 ถ้าไม่มีสิทธิ์ (null = ผ่าน) */

@@ -1,66 +1,115 @@
 "use server";
 import { requireControl } from "@/lib/control/session";
 import { revalidatePath } from "next/cache";
-import type { DocKind, DocStatus } from "@/lib/control/db";
+import type { ControlDb, DocKind, DocStatus } from "@/lib/control/db";
 import { prisma } from "@/lib/control/db";
-import { s, n, d, r2, fail, ok, prismaError } from "./util";
+import { DOC_STATUS_OPTIONS, EXPENSE_CATEGORIES } from "@/lib/control/forms";
+import { UserFacingError } from "@/lib/control/errors";
+import { audit } from "@/lib/audit";
+import { MAX_AMOUNT, VAT_RATES, dateOf, field, idOf, numberOf, oneOf, optDate, optId, optText } from "@/lib/control/validate";
+import { r2, fail, ok, prismaError } from "./util";
 
 const PREFIX: Record<DocKind, string> = {
   BILLING: "BL", TAX_INVOICE: "INV", RECEIPT: "RE", CASH_SALE: "CS", CREDIT_NOTE: "CN", DEBIT_NOTE: "DN",
   PURCHASE_ORDER: "PO", RECEIVING: "RI", EXPENSE: "EXP", WHT: "WT", PAYMENT_VOUCHER: "PV",
 };
 const SALES: DocKind[] = ["BILLING", "TAX_INVOICE", "RECEIPT", "CASH_SALE", "CREDIT_NOTE", "DEBIT_NOTE"];
+const BUY: DocKind[] = ["PURCHASE_ORDER", "RECEIVING"];
 const STATUSES: DocStatus[] = ["DRAFT", "PENDING", "AWAITING_APPROVAL", "APPROVED", "RECEIPT_ISSUED", "PAID", "RECEIVED", "ISSUED", "CANCELLED"];
 const refresh = () => { revalidatePath("/control-company/docs", "layout"); revalidatePath("/control-company/overview"); revalidatePath("/control-company/jobs"); };
 
-async function nextNumber(kind: DocKind, date: Date) {
+const isKind = (k: unknown): k is DocKind => typeof k === "string" && Object.hasOwn(PREFIX, k);
+const sectionOf = (kind: DocKind) => (SALES.includes(kind) ? "sales" : BUY.includes(kind) ? "buy" : "expenses");
+/** สถานะที่เลือกได้ในหมวดเอกสารนั้น (ตรงกับตัวเลือกบนหน้าจอ) */
+const statusesFor = (kind: DocKind) => DOC_STATUS_OPTIONS[sectionOf(kind)].map((o) => o.value as DocStatus);
+
+async function nextNumber(kind: DocKind, date: Date, db: Pick<ControlDb, "document"> = prisma) {
   const prefix = `${PREFIX[kind]}${date.getUTCFullYear()}${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
-  const last = await prisma.document.findFirst({ where: { number: { startsWith: prefix } }, orderBy: { number: "desc" }, select: { number: true } });
+  const last = await db.document.findFirst({ where: { number: { startsWith: prefix } }, orderBy: { number: "desc" }, select: { number: true } });
   const seq = last ? Number(last.number.slice(prefix.length)) + 1 : 1;
   return `${prefix}${String(seq).padStart(4, "0")}`;
 }
 
+const today = () => new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z");
+const userError = (e: unknown) => (e instanceof UserFacingError ? fail(e.message) : null);
+
 export async function saveDocument(kind: DocKind, fd: FormData) {
-  await requireControl("edit");
-  if (!(kind in PREFIX)) return fail("ชนิดเอกสารไม่ถูกต้อง");
-  const id = s(fd, "id");
-  const date = d(fd, "date");
-  const partyId = s(fd, "partyId");
-  const status = s(fd, "status") as DocStatus | null;
-  const subtotal = n(fd, "subtotal");
-  const vatRate = n(fd, "vatRate") ?? 7;
-  if (!date) return fail("กรุณาเลือกวันที่");
-  if (!partyId) return fail(SALES.includes(kind) ? "กรุณาเลือกลูกค้า" : "กรุณาเลือกผู้จำหน่าย / ผู้รับเงิน");
-  if (!status || !STATUSES.includes(status)) return fail("สถานะไม่ถูกต้อง");
-  if (subtotal == null || Number.isNaN(subtotal) || subtotal < 0) return fail("ยอดก่อน VAT ต้องเป็นตัวเลขไม่ติดลบ");
-  if (kind === "EXPENSE" && !s(fd, "category")) return fail("กรุณาเลือกหมวดหมู่ค่าใช้จ่าย");
-  const dueDate = d(fd, "dueDate");
+  const id = optId(field(fd, "id"));
+  await requireControl(id ? "edit" : "create");
+  if (!isKind(kind)) return fail("ชนิดเอกสารไม่ถูกต้อง");
+  const isSales = SALES.includes(kind);
+
+  let input;
+  try {
+    const dateRaw = field(fd, "date")?.trim();
+    if (!dateRaw) return fail("กรุณาเลือกวันที่");
+    const date = dateOf(dateRaw, "วันที่");
+    const partyId = optId(field(fd, "partyId"), isSales ? "ลูกค้า" : "ผู้จำหน่าย / ผู้รับเงิน");
+    if (!partyId) return fail(isSales ? "กรุณาเลือกลูกค้า" : "กรุณาเลือกผู้จำหน่าย / ผู้รับเงิน");
+    const subtotalRaw = field(fd, "subtotal");
+    if (!subtotalRaw?.trim()) return fail("ยอดก่อน VAT ต้องเป็นตัวเลขไม่ติดลบ");
+    input = {
+      date,
+      partyId,
+      status: field(fd, "status")?.trim() ?? "",
+      subtotal: r2(numberOf(subtotalRaw, "ยอดก่อน VAT", { max: MAX_AMOUNT })),
+      vatRate: oneOf(Number(field(fd, "vatRate")?.trim() || "7"), VAT_RATES, "อัตรา VAT"),
+      dueDate: optDate(field(fd, "dueDate")?.trim(), "วันครบกำหนด"),
+      number: optText(field(fd, "number"), "เลขที่เอกสาร", 40),
+      category: optText(field(fd, "category"), "หมวดหมู่", 100),
+      refs: optText(field(fd, "refs"), "เอกสารอ้างอิง", 500),
+      jobId: optId(field(fd, "jobId"), "งาน / PO"),
+      description: optText(field(fd, "description")?.replace(/\r\n?/g, "\n") ?? null, "รายการ / หมายเหตุ", 5000),
+    };
+  } catch (e) {
+    return userError(e) ?? prismaError(e);
+  }
+  const { date, partyId, subtotal, vatRate, dueDate, category, refs, jobId, description } = input;
   if (dueDate && dueDate < date) return fail("วันครบกำหนดต้องไม่ก่อนวันที่เอกสาร");
 
-  const isSales = SALES.includes(kind);
+  // แก้ไข: ต้องเป็นเอกสารชนิดเดียวกัน (เปลี่ยน kind ระหว่างแก้ไขไม่ได้)
+  const current = id ? await prisma.document.findFirst({ where: { id, kind }, select: { status: true, category: true } }) : null;
+  if (id && !current) return fail("ไม่พบเอกสารนี้แล้ว อาจถูกลบไปก่อนหน้า");
+
+  // สถานะต้องเป็นตัวเลือกของหมวดเอกสารนี้ (หรือคงสถานะเดิมของเอกสารที่แก้ไข)
+  const status = input.status as DocStatus;
+  if (!STATUSES.includes(status) || !(statusesFor(kind).includes(status) || status === current?.status)) return fail("สถานะไม่ถูกต้อง");
+  if (kind === "EXPENSE") {
+    if (!category) return fail("กรุณาเลือกหมวดหมู่ค่าใช้จ่าย");
+    if (!EXPENSE_CATEGORIES.includes(category) && category !== current?.category) return fail("หมวดหมู่ค่าใช้จ่ายไม่ถูกต้อง");
+  }
+
   const party = isSales
     ? await prisma.customer.findUnique({ where: { id: partyId }, select: { name: true } })
     : await prisma.supplier.findUnique({ where: { id: partyId }, select: { name: true } });
   if (!party) return fail("ไม่พบผู้ติดต่อที่เลือก");
 
+  // งาน / PO ต้องมีอยู่จริง และ (เอกสารขาย) ต้องเป็นงานของลูกค้ารายเดียวกัน
+  if (jobId) {
+    const job = await prisma.job.findUnique({ where: { id: jobId }, select: { customerId: true } });
+    if (!job) return fail("ไม่พบงาน / PO ที่เลือก");
+    if (isSales && job.customerId !== partyId) return fail("งาน / PO ที่เลือกเป็นของลูกค้ารายอื่น");
+  }
+
   const vat = r2((subtotal * vatRate) / 100);
-  const number = s(fd, "number") ?? (id ? null : await nextNumber(kind, date));
-  const description = s(fd, "description");
+  const number = input.number ?? (id ? null : await nextNumber(kind, date));
   const data = {
-    kind, ...(number ? { number } : {}), date, dueDate, status, category: s(fd, "category"), refs: s(fd, "refs"), jobId: s(fd, "jobId"),
+    kind, ...(number ? { number } : {}), date, dueDate, status, category, refs, jobId,
     customerId: isSales ? partyId : null, supplierId: isSales ? null : partyId, partyName: party.name,
-    subtotal: r2(subtotal), vat, total: r2(subtotal + vat), note: description,
+    subtotal, vat, total: r2(subtotal + vat), note: description,
     paidAt: status === "PAID" ? date : null,
   };
   try {
-    const doc = id
-      ? await prisma.document.update({ where: { id }, data })
-      : await prisma.document.create({ data: { ...data, number: number! } });
-    // รายการเดียวจากช่อง "รายการ" (ใช้คำนวณยอดขายตามสินค้าในภาพรวม)
-    await prisma.documentItem.deleteMany({ where: { documentId: doc.id } });
-    if (description) {
-      await prisma.documentItem.create({ data: { documentId: doc.id, lineNo: 1, description: description.split("\n")[0].slice(0, 200), qty: 1, unitPrice: r2(subtotal), amount: r2(subtotal) } });
-    }
+    await prisma.$transaction(async (tx) => {
+      const doc = id
+        ? await tx.document.update({ where: { id, kind }, data })
+        : await tx.document.create({ data: { ...data, number: number! } });
+      // รายการเดียวจากช่อง "รายการ" (ใช้คำนวณยอดขายตามสินค้าในภาพรวม)
+      await tx.documentItem.deleteMany({ where: { documentId: doc.id } });
+      if (description) {
+        await tx.documentItem.create({ data: { documentId: doc.id, lineNo: 1, description: description.split("\n")[0].slice(0, 200), qty: 1, unitPrice: subtotal, amount: subtotal } });
+      }
+    });
   } catch (e) { return prismaError(e, `เลขที่เอกสาร ${number} มีอยู่แล้ว`); }
   refresh();
   return ok();
@@ -68,59 +117,86 @@ export async function saveDocument(kind: DocKind, fd: FormData) {
 
 export async function setDocumentStatus(id: string, status: string) {
   await requireControl("edit");
-  if (!STATUSES.includes(status as DocStatus)) return fail("สถานะไม่ถูกต้อง");
-  const doc = await prisma.document.findUnique({ where: { id }, select: { date: true, paidAt: true } });
+  if (typeof id !== "string" || !/^[\w-]{1,64}$/.test(id)) return fail("ไม่พบเอกสาร");
+  const doc = await prisma.document.findUnique({ where: { id }, select: { kind: true, paidAt: true } });
   if (!doc) return fail("ไม่พบเอกสาร");
+  if (!statusesFor(doc.kind).includes(status as DocStatus)) return fail("สถานะไม่ถูกต้อง");
   await prisma.document.update({ where: { id }, data: { status: status as DocStatus, paidAt: status === "PAID" ? doc.paidAt ?? new Date() : null } });
   refresh();
   return ok();
 }
 
 export async function deleteDocument(id: string) {
-  await requireControl("edit");
-  try { await prisma.document.delete({ where: { id } }); } catch (e) { return prismaError(e); }
+  const me = await requireControl("delete");
+  try {
+    const doc = await prisma.document.delete({ where: { id: idOf(id) }, select: { number: true, kind: true } });
+    await audit("control.document.delete", { actor: { id: me.id, email: me.email }, target: id, detail: { number: doc.number, kind: doc.kind } });
+  } catch (e) { return userError(e) ?? prismaError(e); }
   refresh();
   return ok();
 }
 
 /** คัดลอกเป็นเอกสารใหม่ (เลขใหม่ วันที่วันนี้ สถานะเริ่มต้น) */
 export async function duplicateDocument(id: string) {
-  await requireControl("edit");
+  await requireControl("create");
+  if (typeof id !== "string" || !/^[\w-]{1,64}$/.test(id)) return fail("ไม่พบเอกสาร");
   const src = await prisma.document.findUnique({ where: { id }, include: { items: true } });
   if (!src) return fail("ไม่พบเอกสาร");
-  const today = new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z");
-  const number = await nextNumber(src.kind, today);
+  const date = today();
+  const number = await nextNumber(src.kind, date);
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { id: _i, createdAt, updatedAt, items, number: _n, ...rest } = src;
-  await prisma.document.create({
-    data: {
-      ...rest, number, date: today, paidAt: null, source: "COMPANY_CONTROL",
-      status: SALES.includes(src.kind) ? "PENDING" : src.kind === "PURCHASE_ORDER" ? "AWAITING_APPROVAL" : "PENDING",
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars -- ตัด id / documentId ออกก่อนคัดลอกรายการ
-      items: { create: items.map(({ id: _x, documentId: _d, ...it }) => it) },
-    },
-  });
+  try {
+    await prisma.document.create({
+      data: {
+        ...rest, number, date, paidAt: null, source: "COMPANY_CONTROL",
+        status: SALES.includes(src.kind) ? "PENDING" : src.kind === "PURCHASE_ORDER" ? "AWAITING_APPROVAL" : "PENDING",
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars -- ตัด id / documentId ออกก่อนคัดลอกรายการ
+        items: { create: items.map(({ id: _x, documentId: _d, ...it }) => it) },
+      },
+    });
+  } catch (e) { return prismaError(e, `เลขที่เอกสาร ${number} ถูกใช้พร้อมกัน — กรุณาลองใหม่`); }
   refresh();
   return ok(`สร้าง ${number} แล้ว`);
 }
 
-/** ใบกำกับภาษี → ออกใบเสร็จรับเงิน */
+/**
+ * ใบกำกับภาษี → ออกใบเสร็จรับเงิน
+ * กันกดพร้อมกัน/ซ้ำ: ใน transaction เดียว เปลี่ยนสถานะใบกำกับภาษีแบบมีเงื่อนไข (updateMany ... status not in)
+ * ต้องได้ count = 1 เท่านั้นจึงสร้างใบเสร็จ (คำขอที่สองจะรอแถวถูกล็อกแล้วได้ count = 0)
+ */
 export async function issueReceipt(id: string) {
-  await requireControl("edit");
-  const inv = await prisma.document.findUnique({ where: { id } });
-  if (!inv || inv.kind !== "TAX_INVOICE") return fail("ออกใบเสร็จได้จากใบกำกับภาษีเท่านั้น");
-  if (inv.status === "RECEIPT_ISSUED" || inv.status === "PAID") return fail("ใบกำกับภาษีนี้ออกใบเสร็จแล้ว");
-  const today = new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z");
-  const number = await nextNumber("RECEIPT", today);
-  await prisma.$transaction([
-    prisma.document.create({
-      data: {
-        kind: "RECEIPT", number, date: today, customerId: inv.customerId, partyName: inv.partyName, refs: inv.number, jobId: inv.jobId,
-        subtotal: inv.subtotal, vat: inv.vat, total: inv.total, status: "PAID", paidAt: today,
-      },
-    }),
-    prisma.document.update({ where: { id }, data: { status: "RECEIPT_ISSUED", refs: [inv.refs, number].filter(Boolean).join(" / ") } }),
-  ]);
+  await requireControl("create");
+  await requireControl("edit"); // เปลี่ยนสถานะใบกำกับภาษีเดิมด้วย
+  if (typeof id !== "string" || !/^[\w-]{1,64}$/.test(id)) return fail("ออกใบเสร็จได้จากใบกำกับภาษีเท่านั้น");
+  const date = today();
+  let number: string;
+  try {
+    number = await prisma.$transaction(async (tx) => {
+      const claimed = await tx.document.updateMany({
+        where: { id, kind: "TAX_INVOICE", status: { notIn: ["RECEIPT_ISSUED", "PAID", "CANCELLED"] } },
+        data: { status: "RECEIPT_ISSUED" },
+      });
+      if (claimed.count !== 1) {
+        const inv = await tx.document.findUnique({ where: { id }, select: { kind: true, status: true } });
+        if (!inv || inv.kind !== "TAX_INVOICE") throw new UserFacingError("ออกใบเสร็จได้จากใบกำกับภาษีเท่านั้น");
+        if (inv.status === "CANCELLED") throw new UserFacingError("ใบกำกับภาษีนี้ถูกยกเลิกแล้ว");
+        throw new UserFacingError("ใบกำกับภาษีนี้ออกใบเสร็จแล้ว");
+      }
+      const inv = await tx.document.findUniqueOrThrow({ where: { id } });
+      const no = await nextNumber("RECEIPT", date, tx);
+      await tx.document.create({
+        data: {
+          kind: "RECEIPT", number: no, date, customerId: inv.customerId, partyName: inv.partyName, refs: inv.number, jobId: inv.jobId,
+          subtotal: inv.subtotal, vat: inv.vat, total: inv.total, status: "PAID", paidAt: date,
+        },
+      });
+      await tx.document.update({ where: { id }, data: { refs: [inv.refs, no].filter(Boolean).join(" / ") } });
+      return no;
+    });
+  } catch (e) {
+    return userError(e) ?? prismaError(e, "เลขที่ใบเสร็จชนกับรายการที่สร้างพร้อมกัน — กรุณาลองใหม่อีกครั้ง");
+  }
   refresh();
   return ok(`ออกใบเสร็จ ${number} แล้ว`);
 }
