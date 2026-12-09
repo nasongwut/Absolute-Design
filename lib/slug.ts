@@ -21,11 +21,16 @@ export function parseSlug(raw: unknown, ...fallbacks: string[]): { ok: true; slu
   return { ok: true, slug };
 }
 
+// ค่าใน URL อาจถูก encode (ภาษาไทย) — ถอดกลับแบบไม่ throw (%E0 ที่ไม่ครบ → ใช้ค่าเดิม แทนที่จะ error 500)
+export function decodeParam(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
 // slug ใน URL อาจถูก encode (ภาษาไทย) — ถอดกลับก่อนค้นหา
 export function decodeSlug(s: string): string {
-  try {
-    return decodeURIComponent(s).toLowerCase();
-  } catch {
-    return s.toLowerCase();
-  }
+  return decodeParam(s).toLowerCase();
 }

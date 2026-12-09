@@ -41,10 +41,43 @@ const toBase64 = (f: File) =>
     r.readAsDataURL(f);
   });
 
+// Cloudflare Turnstile (ไม่บังคับ): แสดง widget เมื่อตั้ง NEXT_PUBLIC_TURNSTILE_SITE_KEY ตอน build
+// (เซิร์ฟเวอร์ตรวจ token เมื่อตั้ง TURNSTILE_SECRET_KEY — ดู lib/site/turnstile.ts) ไม่ตั้ง = ไม่มี widget
+const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "";
+const TURNSTILE_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+type Turnstile = {
+  render: (el: HTMLElement, opts: Record<string, unknown>) => string;
+  reset: (id?: string) => void;
+  remove: (id: string) => void;
+};
+const turnstileApi = () => (window as Window & { turnstile?: Turnstile }).turnstile;
+
+function loadTurnstile(): Promise<Turnstile> {
+  return new Promise((resolve, reject) => {
+    const ready = turnstileApi();
+    if (ready) return resolve(ready);
+    let el = document.getElementById("cf-turnstile-script") as HTMLScriptElement | null;
+    if (!el) {
+      el = document.createElement("script");
+      el.id = "cf-turnstile-script";
+      el.src = TURNSTILE_SRC;
+      el.async = true;
+      document.head.appendChild(el);
+    }
+    el.addEventListener("load", () => (turnstileApi() ? resolve(turnstileApi()!) : reject(new Error("turnstile"))), { once: true });
+    el.addEventListener("error", () => reject(new Error("turnstile")), { once: true });
+  });
+}
+
+export type ContactPrivacy = { text: string; link: string; href: string };
+
 const size = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(n / 1024)} KB`);
 
-export default function ContactForm({ t, locale }: { t: ContactFormTexts; locale: string }) {
+export default function ContactForm({ t, locale, privacy }: { t: ContactFormTexts; locale: string; privacy?: ContactPrivacy }) {
   const [files, setFiles] = useState<File[]>([]);
+  const [captcha, setCaptcha] = useState("");
+  const captchaBox = useRef<HTMLDivElement>(null);
+  const captchaId = useRef<string | null>(null);
   const [fileStatus, setFileStatus] = useState("");
   const [status, setStatus] = useState<{ kind: "sending" | "ok" | "error"; text: string } | null>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -58,6 +91,29 @@ export default function ContactForm({ t, locale }: { t: ContactFormTexts; locale
     const text = part ? `${t.productPrefix} ${part}\n` : service ? `${t.servicePrefix} ${service}\n` : "";
     if (text && messageRef.current && !messageRef.current.value) messageRef.current.value = text;
   }, [t.productPrefix, t.servicePrefix]);
+
+  useEffect(() => {
+    if (!TURNSTILE_SITE_KEY) return;
+    let cancelled = false;
+    loadTurnstile()
+      .then((ts) => {
+        if (cancelled || !captchaBox.current || captchaId.current) return;
+        captchaId.current = ts.render(captchaBox.current, {
+          sitekey: TURNSTILE_SITE_KEY,
+          language: locale === "en" ? "en" : "th",
+          callback: (token: string) => setCaptcha(token),
+          "expired-callback": () => setCaptcha(""),
+          "error-callback": () => setCaptcha(""),
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      const id = captchaId.current;
+      captchaId.current = null;
+      if (id) turnstileApi()?.remove(id);
+    };
+  }, [locale]);
 
   function addFiles(list: FileList | null) {
     const next = [...files];
@@ -99,17 +155,29 @@ export default function ContactForm({ t, locale }: { t: ContactFormTexts; locale
           topic: fd.get("topic"),
           message: fd.get("message"),
           website: fd.get("website"),
+          turnstileToken: captcha,
           locale,
           attachments,
         }),
       });
       const json = await res.json().catch(() => null);
+      if (res.status === 429 && typeof json?.message === "string") {
+        // ถูกจำกัดจำนวน: แสดงข้อความจากเซิร์ฟเวอร์ (แนะนำให้โทร/LINE แทน)
+        setStatus({ kind: "error", text: json.message });
+        return;
+      }
       if (!res.ok || !json?.ok) throw new Error();
       form.reset();
       setFiles([]);
       setStatus({ kind: "ok", text: t.success });
     } catch {
       setStatus({ kind: "error", text: t.error });
+    } finally {
+      // token ใช้ได้ครั้งเดียว → ขอใหม่ทุกครั้งที่ส่ง
+      if (captchaId.current) {
+        turnstileApi()?.reset(captchaId.current);
+        setCaptcha("");
+      }
     }
   }
 
@@ -237,9 +305,19 @@ export default function ContactForm({ t, locale }: { t: ContactFormTexts; locale
           {t.largeFiles}
         </p>
       )}
+      {privacy && (
+        // แจ้งการเก็บข้อมูลส่วนบุคคล (PDPA ม.23) ก่อนส่ง
+        <p className="text-xs leading-relaxed text-slate-500" {...c}>
+          {privacy.text}{" "}
+          <a href={privacy.href} className="text-[#008080] underline underline-offset-2" {...c}>
+            {privacy.link}
+          </a>
+        </p>
+      )}
+      {TURNSTILE_SITE_KEY && <div ref={captchaBox} className="min-h-[65px]" {...c} />}
       <button
         type="submit"
-        disabled={status?.kind === "sending"}
+        disabled={status?.kind === "sending" || Boolean(TURNSTILE_SITE_KEY && !captcha)}
         className="w-full py-3 rounded-xl bg-[#008080] hover:bg-[#006666] text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-60"
         {...c}
       >

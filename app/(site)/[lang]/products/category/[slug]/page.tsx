@@ -4,8 +4,8 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { LOCALES, isLocale } from "@/lib/i18n";
 import { getSitePage } from "@/lib/cms/store";
-import { decodeSlug } from "@/lib/slug";
 import { listProducts, productSlugs } from "@/lib/site/products";
+import { cleanSlug, productCategoryExists } from "@/lib/site/slug-guard";
 import ProductsView from "@/components/site/ProductsView";
 
 // หมวดหมู่สินค้า /products/category/<slug> (slug แก้ได้ที่ หลังบ้าน > สินค้า > จัดกลุ่มสินค้า)
@@ -18,13 +18,14 @@ export async function generateStaticParams() {
 
 async function findCategory(lang: "th" | "en", slug: string, fresh = false) {
   const { categories } = await listProducts(lang, fresh);
-  return categories.find((c) => c.slug === decodeSlug(slug)) ?? null;
+  return categories.find((c) => c.slug === slug) ?? null;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { lang, slug } = await params;
-  if (!isLocale(lang)) return {};
-  const [cat, { seo }] = await Promise.all([findCategory(lang, slug), getSitePage("products", lang)]);
+  const s = cleanSlug(slug);
+  if (!isLocale(lang) || !s) return {};
+  const [cat, { seo }] = await Promise.all([findCategory(lang, s), getSitePage("products", lang)]);
   if (!cat) return {};
   const site = seo.title.split("|").pop()?.trim() ?? "";
   return {
@@ -46,12 +47,15 @@ export default function ProductCategoryPage({ params }: Props) {
 
 async function ProductCategoryPageContent({ params }: { params: Props["params"] }) {
   const { lang, slug } = await params;
-  if (!isLocale(lang)) notFound();
-  let cat = await findCategory(lang, slug);
+  const s = cleanSlug(slug);
+  if (!isLocale(lang) || !s) notFound(); // slug ผิดรูปแบบ → 404 ทันที ไม่แตะฐานข้อมูล
+  let cat = await findCategory(lang, s);
   let fresh = false;
   if (!cat) {
-    await connection(); // ไม่เจอในแคช (เช่น เพิ่งเพิ่ม/เปลี่ยน slug) → อ่านจากฐานข้อมูลตรงอีกครั้งก่อนตอบ 404
-    cat = await findCategory(lang, slug, (fresh = true));
+    // ไม่เจอในแคช (เช่น เพิ่งเพิ่ม/เปลี่ยน slug) → ตรวจว่ามีจริงแบบถูก ๆ ก่อน แล้วจึงอ่านจากฐานข้อมูลตรง
+    await connection();
+    if (!(await productCategoryExists(s))) notFound();
+    cat = await findCategory(lang, s, (fresh = true));
   }
   if (!cat) notFound();
   return <ProductsView lang={lang} category={{ id: cat.id, name: cat.name, description: "" }} fresh={fresh} />;

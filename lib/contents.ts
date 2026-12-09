@@ -1,5 +1,5 @@
 // ชนิดข้อมูลและการตรวจสอบเนื้อหา/กลุ่มเนื้อหา ใช้ร่วมกันทั้งหน้าเว็บ (client) และ API (server)
-import { MAX_IMAGE_BYTES, parseGroupInput, type GroupInput } from "./products";
+import { IMG_URL, MAX_IMAGE_BYTES, parseGroupInput, type GroupInput } from "./products";
 
 export type ContentStatus = "draft" | "published";
 
@@ -93,8 +93,9 @@ export function parseContentInput(body: Record<string, unknown>): Result<Content
   if (text.length > 100_000) return { ok: false, message: "เนื้อหายาวเกิน 100,000 ตัวอักษร" };
   if (status === "published" && !text.trim())
     return { ok: false, message: "กรุณาเขียนเนื้อหาก่อนเผยแพร่" };
-  if (coverUrl && !/^(https?:\/\/|\/(site|media)\/[\w\-./]+$|data:image\/(png|jpeg|webp);base64,)/.test(coverUrl))
-    return { ok: false, message: "รูปปกต้องเป็นลิงก์ http(s) หรือไฟล์ PNG, JPG, WebP" };
+  // ลิงก์ภายนอกต้องเป็น https:// เท่านั้น (ไม่รับ http — mixed content / tracking pixel)
+  if (coverUrl && !IMG_URL.test(coverUrl) && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(coverUrl))
+    return { ok: false, message: "รูปปกต้องเป็นลิงก์ https:// หรือไฟล์ PNG, JPG, WebP" };
   if (coverUrl.startsWith("data:") && coverUrl.length > MAX_IMAGE_BYTES * 1.37 + 100)
     return { ok: false, message: "รูปปกต้องไม่เกิน 1 MB" };
 

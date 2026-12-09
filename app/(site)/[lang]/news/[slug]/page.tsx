@@ -5,9 +5,9 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { LOCALES, isLocale } from "@/lib/i18n";
 import { getSitePage } from "@/lib/cms/store";
-import { decodeSlug } from "@/lib/slug";
 import { href } from "@/lib/site/dictionary";
 import { listNews, newsSlugs } from "@/lib/site/news";
+import { articleExists, cleanSlug } from "@/lib/site/slug-guard";
 import { ArticleCards, formatDate } from "@/components/site/NewsView";
 import SiteMain from "@/components/site/SiteMain";
 
@@ -22,9 +22,10 @@ export async function generateStaticParams() {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { lang, slug } = await params;
-  if (!isLocale(lang)) return {};
+  const s = cleanSlug(slug);
+  if (!isLocale(lang) || !s) return {};
   const [{ articles }, { seo }] = await Promise.all([listNews(lang), getSitePage("news", lang)]);
-  const a = articles.find((x) => x.slug === decodeSlug(slug));
+  const a = articles.find((x) => x.slug === s);
   if (!a) return {};
   return {
     title: `${a.title} | ${seo.title.split("|").pop()?.trim() ?? ""}`,
@@ -50,14 +51,17 @@ export default function ArticlePage({ params }: Props) {
 
 async function ArticlePageContent({ params }: { params: Props["params"] }) {
   const { lang, slug } = await params;
-  if (!isLocale(lang)) notFound();
+  const s = cleanSlug(slug);
+  if (!isLocale(lang) || !s) notFound(); // slug ผิดรูปแบบ → 404 ทันที ไม่แตะฐานข้อมูล
   const t = await getSitePage("news", lang);
   let { articles } = await listNews(lang);
-  let a = articles.find((x) => x.slug === decodeSlug(slug));
+  let a = articles.find((x) => x.slug === s);
   if (!a) {
-    await connection(); // ไม่เจอในแคช (เช่น เพิ่งเพิ่ม/เปลี่ยน slug) → อ่านจากฐานข้อมูลตรงอีกครั้งก่อนตอบ 404
+    // ไม่เจอในแคช (เช่น เพิ่งเพิ่ม/เปลี่ยน slug) → ตรวจว่ามีจริงแบบถูก ๆ ก่อน แล้วจึงอ่านจากฐานข้อมูลตรง
+    await connection();
+    if (!(await articleExists(s))) notFound();
     ({ articles } = await listNews(lang, true));
-    a = articles.find((x) => x.slug === decodeSlug(slug));
+    a = articles.find((x) => x.slug === s);
   }
   if (!a) notFound();
   const base = href(lang, "news");

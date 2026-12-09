@@ -1,7 +1,6 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { pick, type Locale } from "@/lib/i18n";
-import { toProduct } from "@/lib/repo/catalog";
 import type { ProductAvailability, ProductCondition } from "@/lib/products";
 import { publicImage } from "./data-image";
 
@@ -34,14 +33,58 @@ export type PublicProduct = {
 };
 
 
+// คอลัมน์ที่หน้าเว็บใช้จริง (ไม่อ่าน imageUrl ที่อาจเป็น data URL หลาย MB — ดูด้านล่าง)
+const COLUMNS = {
+  id: true,
+  slug: true,
+  sku: true,
+  name: true,
+  nameEn: true,
+  description: true,
+  descriptionEn: true,
+  price: true,
+  stock: true,
+  categoryId: true,
+  updatedAt: true,
+  brand: true,
+  condition: true,
+  conditionDetail: true,
+  conditionDetailEn: true,
+  availability: true,
+  showPrice: true,
+  priceNote: true,
+  priceNoteEn: true,
+  showStock: true,
+  warrantyMonths: true,
+  warrantyProvider: true,
+  warrantyTerms: true,
+  warrantyTermsEn: true,
+  manufactureYear: true,
+  gallery: true,
+} as const;
+
 async function load() {
-  const [rows, categories] = await Promise.all([
+  const [rows, images, categories] = await Promise.all([
     prisma.product
-      .findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }] })
+      .findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }], select: COLUMNS })
       .catch(() => []),
+    // รูปหลัก: data URL ส่งต่อเป็น /media/product/<id> อยู่แล้ว จึงอ่านแค่ 5 ตัวแรกพอ ("data:")
+    prisma.$queryRaw<{ id: string; img: string }[]>`
+      SELECT id, CASE WHEN left("imageUrl", 5) = 'data:' THEN 'data:' ELSE "imageUrl" END AS img
+      FROM products WHERE "isActive" = true`.catch(() => []),
     prisma.category.findMany({ orderBy: { name: "asc" } }).catch(() => []),
   ]);
-  return { products: rows.map(toProduct), categories };
+  const img = new Map(images.map((r) => [r.id, r.img]));
+  return {
+    products: rows.map((p) => ({
+      ...p,
+      price: Number(p.price),
+      updatedAt: p.updatedAt.toISOString(),
+      imageUrl: img.get(p.id) ?? "",
+      gallery: Array.isArray(p.gallery) ? p.gallery.filter((g): g is string => typeof g === "string") : [],
+    })),
+    categories,
+  };
 }
 
 async function published() {
@@ -52,6 +95,7 @@ async function published() {
 }
 
 // fresh = อ่านจากฐานข้อมูลตรง (ใช้เมื่อหา slug ในแคชไม่เจอ เช่น เพิ่งเพิ่มสินค้า)
+// หน้า /products/<slug> ตรวจว่ามี slug จริงก่อน (lib/site/slug-guard.ts) จึงไม่ถูกเรียกด้วย slug สุ่ม
 export async function listProducts(locale: Locale, fresh = false) {
   const { products, categories } = fresh ? await load() : await published();
   const catName = new Map(categories.map((c) => [c.id, pick(c.name, c.nameEn, locale)]));

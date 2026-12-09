@@ -1,5 +1,5 @@
 // ชนิดข้อมูลและการตรวจสอบบริการ/กลุ่มการให้บริการ ใช้ร่วมกันทั้งหน้าเว็บ (client) และ API (server)
-import { MAX_IMAGE_BYTES, parseGroupInput, type GroupInput } from "./products";
+import { IMG_URL, MAX_IMAGE_BYTES, parseGroupInput, type GroupInput } from "./products";
 import { parseSlug } from "./slug";
 
 export type Service = {
@@ -66,8 +66,9 @@ export function parseServiceInput(body: Record<string, unknown>): Result<Service
     return { ok: false, message: "ระยะเวลาต้องเป็นจำนวนนาทีเต็ม ตั้งแต่ 0 ถึง 43,200 (30 วัน)" };
   if (description.length > 2000) return { ok: false, message: "รายละเอียดยาวเกิน 2,000 ตัวอักษร" };
   if (descriptionEn.length > 2000) return { ok: false, message: "รายละเอียด (English) ยาวเกิน 2,000 ตัวอักษร" };
-  if (imageUrl && !/^(https?:\/\/|\/(site|media)\/[\w\-./]+$|data:image\/(png|jpeg|webp);base64,)/.test(imageUrl))
-    return { ok: false, message: "รูปบริการต้องเป็นลิงก์ http(s) หรือไฟล์ PNG, JPG, WebP" };
+  // ลิงก์ภายนอกต้องเป็น https:// เท่านั้น (ไม่รับ http — mixed content / tracking pixel)
+  if (imageUrl && !IMG_URL.test(imageUrl) && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(imageUrl))
+    return { ok: false, message: "รูปบริการต้องเป็นลิงก์ https:// หรือไฟล์ PNG, JPG, WebP" };
   if (imageUrl.startsWith("data:") && imageUrl.length > MAX_IMAGE_BYTES * 1.37 + 100)
     return { ok: false, message: "รูปบริการต้องไม่เกิน 1 MB" };
 

@@ -8,6 +8,7 @@ import { lines } from "@/lib/cms/fields";
 import { getSitePage } from "@/lib/cms/store";
 import { href } from "@/lib/site/dictionary";
 import { getWork, workSlugs } from "@/lib/site/works";
+import { cleanSlug, workExists } from "@/lib/site/slug-guard";
 import BackToWorks from "@/components/site/BackToWorks";
 import CaseMedia from "@/components/site/CaseMedia";
 import SiteMain from "@/components/site/SiteMain";
@@ -26,8 +27,9 @@ export async function generateStaticParams() {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { lang, slug } = await params;
-  if (!isLocale(lang)) return {};
-  const work = await getWork(lang, decodeURIComponent(slug));
+  const s = cleanSlug(slug);
+  if (!isLocale(lang) || !s) return {};
+  const work = await getWork(lang, s);
   if (!work) return {};
   const { seo } = await getSitePage("portfolio", lang);
   const name = work.title.replace(/\s*\n\s*/g, " ");
@@ -50,12 +52,15 @@ export default function WorkPage({ params }: Props) {
 
 async function WorkPageContent({ params }: { params: Props["params"] }) {
   const { lang, slug } = await params;
-  if (!isLocale(lang)) notFound();
+  const s = cleanSlug(slug);
+  if (!isLocale(lang) || !s) notFound(); // slug ผิดรูปแบบ → 404 ทันที ไม่แตะฐานข้อมูล
   const page = await getSitePage("portfolio", lang);
-  let work = await getWork(lang, decodeURIComponent(slug));
+  let work = await getWork(lang, s);
   if (!work) {
-    await connection(); // ไม่เจอในแคช (เช่น เพิ่งเพิ่ม/เปลี่ยน slug) → อ่านจากฐานข้อมูลตรงอีกครั้งก่อนตอบ 404
-    work = await getWork(lang, decodeURIComponent(slug), true);
+    // ไม่เจอในแคช (เช่น เพิ่งเพิ่ม/เปลี่ยน slug) → ตรวจว่ามีจริงแบบถูก ๆ ก่อน แล้วจึงอ่านจากฐานข้อมูลตรง
+    await connection();
+    if (!(await workExists(s))) notFound();
+    work = await getWork(lang, s, true);
   }
   if (!work) notFound();
   const t = page.detail;

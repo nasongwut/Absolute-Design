@@ -4,8 +4,8 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { LOCALES, isLocale } from "@/lib/i18n";
 import { getSitePage } from "@/lib/cms/store";
-import { decodeSlug } from "@/lib/slug";
 import { listNews, newsSlugs } from "@/lib/site/news";
+import { cleanSlug, newsCategoryExists } from "@/lib/site/slug-guard";
 import NewsView from "@/components/site/NewsView";
 
 // หมวดบทความ /news/category/<slug> (slug แก้ได้ที่ หลังบ้าน > เนื้อหา > จัดกลุ่มเนื้อหา)
@@ -18,9 +18,10 @@ export async function generateStaticParams() {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { lang, slug } = await params;
-  if (!isLocale(lang)) return {};
+  const s = cleanSlug(slug);
+  if (!isLocale(lang) || !s) return {};
   const [{ categories }, { seo }] = await Promise.all([listNews(lang), getSitePage("news", lang)]);
-  const cat = categories.find((x) => x.slug === decodeSlug(slug));
+  const cat = categories.find((x) => x.slug === s);
   if (!cat) return {};
   return {
     title: `${cat.name} | ${seo.title.split("|").pop()?.trim() ?? ""}`,
@@ -41,14 +42,17 @@ export default function NewsCategoryPage({ params }: Props) {
 
 async function NewsCategoryPageContent({ params }: { params: Props["params"] }) {
   const { lang, slug } = await params;
-  if (!isLocale(lang)) notFound();
+  const s = cleanSlug(slug);
+  if (!isLocale(lang) || !s) notFound(); // slug ผิดรูปแบบ → 404 ทันที ไม่แตะฐานข้อมูล
   let { categories } = await listNews(lang);
-  let cat = categories.find((x) => x.slug === decodeSlug(slug));
+  let cat = categories.find((x) => x.slug === s);
   let fresh = false;
   if (!cat) {
-    await connection(); // ไม่เจอในแคช (เช่น เพิ่งเพิ่ม/เปลี่ยน slug) → อ่านจากฐานข้อมูลตรงอีกครั้งก่อนตอบ 404
+    // ไม่เจอในแคช (เช่น เพิ่งเพิ่ม/เปลี่ยน slug) → ตรวจว่ามีจริงแบบถูก ๆ ก่อน แล้วจึงอ่านจากฐานข้อมูลตรง
+    await connection();
+    if (!(await newsCategoryExists(s))) notFound();
     ({ categories } = await listNews(lang, (fresh = true)));
-    cat = categories.find((x) => x.slug === decodeSlug(slug));
+    cat = categories.find((x) => x.slug === s);
   }
   if (!cat) notFound();
   return <NewsView lang={lang} category={cat} fresh={fresh} />;

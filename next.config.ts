@@ -1,10 +1,62 @@
 import type { NextConfig } from "next";
 
+const isProd = process.env.NODE_ENV === "production";
+
+// ───────────── Security headers ─────────────
+// หมายเหตุสำคัญ: header ที่ตั้งที่นี่ "ชนะ" header ชื่อเดียวกันที่ route handler ตั้งเอง (Next ไม่เขียนทับ header ที่มีอยู่แล้ว)
+// จึงไม่ตั้ง CSP / X-Frame-Options ให้ /media/* และ /api/* — route พวกนั้นตั้ง CSP ที่เข้มกว่าเอง
+// (เช่น app/media/[id], lib/site/data-image.ts, /api/admin/enquiries/files/[id]: "default-src 'none'; sandbox")
+//
+// CSP พื้นฐานที่ไม่ทำให้ Next.js พัง: Next ใส่ inline script (RSC payload / bootstrap) → ต้องมี 'unsafe-inline'
+// (ถ้าจะใช้ nonce ต้องทำ CSP แบบ dynamic ใน proxy.ts ซึ่งทำให้ทุกหน้าเป็น dynamic — ไม่เหมาะกับ cacheComponents)
+// แหล่งภายนอกที่ใช้จริง: Google Fonts (layout หน้าเว็บ), Google Maps embed (หน้าติดต่อ/ตั้งค่าบริษัท),
+// Cloudflare Turnstile (ฟอร์มติดต่อ ถ้าเปิดใช้), รูปสินค้า/ผลงานจากลิงก์ https ภายนอก
+// ห้ามใส่ upgrade-insecure-requests: Puppeteer เปิดหน้า /control-company/print/* ผ่าน http://localhost (lib/control/pdf.ts)
+// ซึ่ง 'self' ครอบคลุมอยู่แล้ว (origin เดียวกับหน้าที่เปิด)
+function csp(frameAncestors: "'self'" | "'none'") {
+  return [
+    "default-src 'self'",
+    // dev: React/Turbopack ใช้ eval เพื่อ debug และ websocket สำหรับ HMR
+    `script-src 'self' 'unsafe-inline'${isProd ? "" : " 'unsafe-eval'"} https://challenges.cloudflare.com`,
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com data:",
+    "img-src 'self' data: blob: https:",
+    "media-src 'self' blob:",
+    "frame-src https://www.google.com https://challenges.cloudflare.com",
+    `connect-src 'self'${isProd ? "" : " ws: wss:"}`,
+    "worker-src 'self' blob:",
+    "manifest-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    `frame-ancestors ${frameAncestors}`,
+  ].join("; ");
+}
+
+// ทุก path (รวม API และไฟล์): header ทั่วไปที่ไม่ขัดกับ route ใด
+const COMMON = [
+  ...(isProd ? [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" }] : []),
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
+];
+
+// หน้าเว็บไซต์ (ไม่รวม /api, /media และไฟล์ static ของ Next)
+const PAGES = [
+  { key: "X-Frame-Options", value: "SAMEORIGIN" },
+  { key: "Content-Security-Policy", value: csp("'self'") },
+];
+
+// หลังบ้าน / หน้าเข้าสู่ระบบ / ระบบควบคุมบริษัท: ห้ามฝังใน iframe ทุกกรณี (กัน clickjacking)
+const LOCKED = [
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Content-Security-Policy", value: csp("'none'") },
+];
+
 const nextConfig: NextConfig = {
-  /* config options here */
-  experimental: {
-    agentFeedback: true,
-  },
+  poweredByHeader: false,
+  // agentFeedback ใช้เฉพาะ `next dev` (สร้างคำแนะนำใน AGENTS.md ให้ AI agent) — ไม่เปิดใน production
+  ...(isProd ? {} : { experimental: { agentFeedback: true } }),
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
@@ -14,6 +66,19 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
+  },
+  async headers() {
+    // ลำดับสำคัญ: กฎที่อยู่หลังเขียนทับกฎก่อนหน้าเมื่อ header ชื่อเดียวกัน
+    return [
+      { source: "/:path*", headers: COMMON },
+      { source: "/((?!api/|media/|_next/).*)", headers: PAGES },
+      { source: "/ab-admin", headers: LOCKED },
+      { source: "/ab-admin/:path*", headers: LOCKED },
+      { source: "/admin-login", headers: LOCKED },
+      { source: "/admin-login/:path*", headers: LOCKED },
+      { source: "/control-company", headers: LOCKED },
+      { source: "/control-company/:path*", headers: LOCKED },
+    ];
   },
 };
 

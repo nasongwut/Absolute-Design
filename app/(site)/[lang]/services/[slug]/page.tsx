@@ -5,10 +5,10 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { LOCALES, isLocale } from "@/lib/i18n";
 import { getSitePage } from "@/lib/cms/store";
-import { decodeSlug } from "@/lib/slug";
 import { href } from "@/lib/site/dictionary";
 import { listServices, serviceSlugs } from "@/lib/site/services";
 import { serviceCardSlugs } from "@/lib/site/service-cards";
+import { cleanSlug, serviceExists } from "@/lib/site/slug-guard";
 import ServiceCardPage from "@/components/site/ServiceCardPage";
 import { ServiceCards } from "@/components/site/ServiceCards";
 import SiteMain from "@/components/site/SiteMain";
@@ -27,10 +27,11 @@ export async function generateStaticParams() {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { lang, slug } = await params;
-  if (!isLocale(lang)) return {};
+  const key = cleanSlug(slug);
+  if (!isLocale(lang) || !key) return {};
   const [{ services }, page, cards] = await Promise.all([listServices(lang), getSitePage("services", lang), serviceCardSlugs()]);
   const { seo } = page;
-  const ci = cards.indexOf(decodeSlug(slug));
+  const ci = cards.indexOf(key);
   if (ci >= 0) {
     const card = page.scope.cards[ci];
     return {
@@ -39,7 +40,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       alternates: { languages: { th: `/th/services/${cards[ci]}`, en: `/en/services/${cards[ci]}` } },
     };
   }
-  const s = services.find((x) => x.slug === decodeSlug(slug));
+  const s = services.find((x) => x.slug === key);
   if (!s) return {};
   return {
     title: `${s.name} | ${seo.title.split("|").pop()?.trim() ?? ""}`,
@@ -60,21 +61,25 @@ export default function ServicePage({ params }: Props) {
 
 async function ServicePageContent({ params }: { params: Props["params"] }) {
   const { lang, slug } = await params;
-  if (!isLocale(lang)) notFound();
+  const key = cleanSlug(slug);
+  if (!isLocale(lang) || !key) notFound(); // slug ผิดรูปแบบ → 404 ทันที ไม่แตะฐานข้อมูล
   const cards = await serviceCardSlugs();
-  const ci = cards.indexOf(decodeSlug(slug));
+  const ci = cards.indexOf(key);
   if (ci >= 0) return <ServiceCardPage lang={lang} index={ci} slugs={cards} />;
 
   const t = await getSitePage("services", lang);
   let { services } = await listServices(lang);
-  let s = services.find((x) => x.slug === decodeSlug(slug));
+  let s = services.find((x) => x.slug === key);
   if (!s) {
-    await connection(); // ไม่เจอในแคช (เช่น เพิ่งเพิ่ม/เปลี่ยน slug) → อ่านจากฐานข้อมูลตรงอีกครั้งก่อนตอบ 404
-    ({ services } = await listServices(lang, true));
-    s = services.find((x) => x.slug === decodeSlug(slug));
-    if (!s) {
-      const fresh = await serviceCardSlugs(true);
-      const fi = fresh.indexOf(decodeSlug(slug));
+    // ไม่เจอในแคช (เช่น เพิ่งเพิ่ม/เปลี่ยน slug) → ตรวจว่ามีจริงแบบถูก ๆ ก่อน แล้วจึงอ่านจากฐานข้อมูลตรง
+    await connection();
+    if (await serviceExists(key)) {
+      ({ services } = await listServices(lang, true));
+      s = services.find((x) => x.slug === key);
+    } else {
+      // การ์ดบริการหลัก (อ่านหน้าเว็บ "บริการ" แถวเดียว)
+      const fresh = await serviceCardSlugs(true).catch(() => [] as string[]);
+      const fi = fresh.indexOf(key);
       if (fi >= 0) return <ServiceCardPage lang={lang} index={fi} slugs={fresh} fresh />;
     }
   }

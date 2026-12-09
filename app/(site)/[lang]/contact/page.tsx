@@ -16,6 +16,19 @@ import { CONTACT_LOGO_HTML } from "@/components/site/contact-logo-html";
 const c = { "data-astro-cid-3dsyqeef": "" };
 const MAP_EMBED = /^https:\/\/www\.google\.com\/maps\/embed\?[^\s"'<>]+$/;
 const MAP_LINK = /^https:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|www\.google\.[a-z.]+\/maps|maps\.google\.[a-z.]+)\/[^\s"'<>]*$/;
+// แจ้งการเก็บข้อมูลส่วนบุคคลใต้ฟอร์ม (PDPA ม.23) ลิงก์ไปหน้านโยบายความเป็นส่วนตัว
+const PRIVACY = {
+  th: {
+    text: "ข้อมูลที่คุณส่ง (ชื่อ เบอร์โทร ข้อความ ไฟล์แนบ และ IP) ใช้เพื่อติดต่อกลับและเสนอบริการตามที่คุณสอบถามเท่านั้น อ่านรายละเอียดได้ที่",
+    link: "นโยบายความเป็นส่วนตัว",
+    href: "/th/privacy-policy",
+  },
+  en: {
+    text: "The information you send (name, phone, message, attachments and IP address) is used only to reply to your enquiry. See our",
+    link: "Privacy Policy",
+    href: "/en/privacy-policy",
+  },
+} as const;
 const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/contact">): Promise<Metadata> {
@@ -44,7 +57,7 @@ export default async function ContactPage({ params }: PageProps<"/[lang]/contact
             {t.hero.text && <p {...c}>{t.hero.text}</p>}
           </div>
           {/* โลโก้คงที่จากต้นแบบ (ไม่มีข้อมูลจากผู้ใช้ ยกเว้นชื่อบริษัทที่ escape แล้ว) */}
-          <div className="contact-cover-logo" {...c} dangerouslySetInnerHTML={{ __html: CONTACT_LOGO_HTML.replace("__LABEL__", esc(logoLabel)) }} />
+          <div className="contact-cover-logo" {...c} dangerouslySetInnerHTML={{ __html: CONTACT_LOGO_HTML.replace("__LABEL__", () => esc(logoLabel)) }} />
         </div>
       </section>
 
@@ -108,7 +121,7 @@ export default async function ContactPage({ params }: PageProps<"/[lang]/contact
               </div>
             </div>
             <div className="contact-card lg:col-span-6 font-['Prompt']" {...c}>
-              <ContactForm t={{ ...t.form, topics: lines(t.form.topics) }} locale={lang} />
+              <ContactForm t={{ ...t.form, topics: lines(t.form.topics) }} locale={lang} privacy={PRIVACY[lang]} />
             </div>
           </div>
         </div>

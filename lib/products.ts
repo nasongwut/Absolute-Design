@@ -69,8 +69,8 @@ export const WEB_DEFAULTS: ProductWeb = {
 };
 
 export const MAX_GALLERY = 10;
-// รูปที่อนุญาต: ไฟล์ในเว็บ (/site, /media), ลิงก์ https หรือ data URL (เฉพาะรูปหลัก)
-const IMG_URL = /^(\/(site|media)\/[\w\-./]+|https?:\/\/[^\s"'<>]+)$/;
+// รูปที่อนุญาต: ไฟล์ในเว็บ (/site, /media), ลิงก์ https เท่านั้น (ไม่รับ http — mixed content) หรือ data URL (เฉพาะรูปหลัก)
+export const IMG_URL = /^(\/(site|media)\/[\w\-./]+|https:\/\/[^\s"'<>]{1,2000})$/;
 
 export type Category = {
   id: string;
@@ -144,7 +144,7 @@ export function parseProductInput(body: Record<string, unknown>): Result<Product
   if (description.length > 2000) return { ok: false, message: "รายละเอียดยาวเกิน 2,000 ตัวอักษร" };
   if (descriptionEn.length > 2000) return { ok: false, message: "รายละเอียด (English) ยาวเกิน 2,000 ตัวอักษร" };
   if (imageUrl && !IMG_URL.test(imageUrl) && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(imageUrl))
-    return { ok: false, message: "รูปสินค้าต้องเป็นลิงก์ http(s) หรือไฟล์ PNG, JPG, WebP" };
+    return { ok: false, message: "รูปสินค้าต้องเป็นลิงก์ https:// หรือไฟล์ PNG, JPG, WebP" };
   if (imageUrl.startsWith("data:") && imageUrl.length > MAX_IMAGE_BYTES * 1.37 + 100)
     return { ok: false, message: "รูปสินค้าต้องไม่เกิน 1 MB" };
 
@@ -195,7 +195,7 @@ function parseProductWeb(body: Record<string, unknown>): Result<ProductWeb> {
   const rawGallery = Array.isArray(body.gallery) ? body.gallery : [];
   const gallery = rawGallery.map((g) => String(g ?? "").trim()).filter(Boolean);
   if (gallery.length > MAX_GALLERY) return { ok: false, message: `รูปเพิ่มเติมได้ไม่เกิน ${MAX_GALLERY} รูป` };
-  if (gallery.some((g) => !IMG_URL.test(g))) return { ok: false, message: "รูปเพิ่มเติมต้องอัปโหลดผ่านหลังบ้านหรือเป็นลิงก์ http(s)" };
+  if (gallery.some((g) => !IMG_URL.test(g))) return { ok: false, message: "รูปเพิ่มเติมต้องอัปโหลดผ่านหลังบ้านหรือเป็นลิงก์ https://" };
   return {
     ok: true,
     data: {

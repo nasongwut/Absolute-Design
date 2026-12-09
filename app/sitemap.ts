@@ -40,6 +40,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...page("/portfolio", 0.8, "weekly"),
     ...page("/news", 0.7, "weekly"),
     ...page("/contact", 0.8, "yearly"),
+    ...page("/privacy-policy", 0.2, "yearly"),
     // บริการหลัก 4 ใบ + รายการบริการ + กลุ่มบริการ
     ...[...new Set([...cards, ...services.services.map((s) => s.slug)])].flatMap((slug) => page(`/services/${encodeURIComponent(slug)}`, 0.8, "monthly")),
     ...services.groups.flatMap((g) => page(`/services/group/${encodeURIComponent(g.slug)}`, 0.6, "monthly")),

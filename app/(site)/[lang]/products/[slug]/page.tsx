@@ -5,9 +5,9 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { LOCALES, isLocale } from "@/lib/i18n";
 import { getSitePage } from "@/lib/cms/store";
-import { decodeSlug } from "@/lib/slug";
 import { href } from "@/lib/site/dictionary";
 import { getProduct, productSlugs } from "@/lib/site/products";
+import { cleanSlug, productExists } from "@/lib/site/slug-guard";
 import ProductInfo from "@/components/site/ProductInfo";
 import { ProductCard } from "@/components/site/ProductCard";
 import SiteMain from "@/components/site/SiteMain";
@@ -23,8 +23,9 @@ export async function generateStaticParams() {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { lang, slug } = await params;
-  if (!isLocale(lang)) return {};
-  const [{ product }, { seo }] = await Promise.all([getProduct(lang, decodeSlug(slug)), getSitePage("products", lang)]);
+  const s = cleanSlug(slug);
+  if (!isLocale(lang) || !s) return {};
+  const [{ product }, { seo }] = await Promise.all([getProduct(lang, s), getSitePage("products", lang)]);
   if (!product) return {};
   const site = seo.title.split("|").pop()?.trim() ?? "";
   return {
@@ -47,12 +48,15 @@ export default function ProductPage({ params }: Props) {
 
 async function ProductPageContent({ params }: { params: Props["params"] }) {
   const { lang, slug } = await params;
-  if (!isLocale(lang)) notFound();
+  const s = cleanSlug(slug);
+  if (!isLocale(lang) || !s) notFound(); // slug ผิดรูปแบบ → 404 ทันที ไม่แตะฐานข้อมูล
   const t = await getSitePage("products", lang);
-  let { product, data } = await getProduct(lang, decodeSlug(slug));
+  let { product, data } = await getProduct(lang, s);
   if (!product) {
-    await connection(); // ไม่เจอในแคช (เช่น เพิ่งเพิ่ม/เปลี่ยน slug) → อ่านจากฐานข้อมูลตรงอีกครั้งก่อนตอบ 404
-    ({ product, data } = await getProduct(lang, decodeSlug(slug), true));
+    // ไม่เจอในแคช (เช่น เพิ่งเพิ่ม/เปลี่ยน slug) → ตรวจว่ามีจริงแบบถูก ๆ ก่อน แล้วจึงอ่านจากฐานข้อมูลตรง
+    await connection();
+    if (!(await productExists(s))) notFound();
+    ({ product, data } = await getProduct(lang, s, true));
   }
   if (!product) notFound();
   const base = href(lang, "products");

@@ -5,9 +5,9 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { LOCALES, isLocale } from "@/lib/i18n";
 import { getSitePage } from "@/lib/cms/store";
-import { decodeSlug } from "@/lib/slug";
 import { href } from "@/lib/site/dictionary";
 import { listServices, serviceSlugs } from "@/lib/site/services";
+import { cleanSlug, serviceGroupExists } from "@/lib/site/slug-guard";
 import { ServiceCards, ServiceGroupChips } from "@/components/site/ServiceCards";
 import SiteMain from "@/components/site/SiteMain";
 
@@ -22,9 +22,10 @@ export async function generateStaticParams() {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { lang, slug } = await params;
-  if (!isLocale(lang)) return {};
+  const s = cleanSlug(slug);
+  if (!isLocale(lang) || !s) return {};
   const [{ groups }, { seo }] = await Promise.all([listServices(lang), getSitePage("services", lang)]);
-  const g = groups.find((x) => x.slug === decodeSlug(slug));
+  const g = groups.find((x) => x.slug === s);
   if (!g) return {};
   return {
     title: `${g.name} | ${seo.title.split("|").pop()?.trim() ?? ""}`,
@@ -45,14 +46,17 @@ export default function ServiceGroupPage({ params }: Props) {
 
 async function ServiceGroupPageContent({ params }: { params: Props["params"] }) {
   const { lang, slug } = await params;
-  if (!isLocale(lang)) notFound();
+  const s = cleanSlug(slug);
+  if (!isLocale(lang) || !s) notFound(); // slug ผิดรูปแบบ → 404 ทันที ไม่แตะฐานข้อมูล
   const t = await getSitePage("services", lang);
   let { services, groups } = await listServices(lang);
-  let group = groups.find((g) => g.slug === decodeSlug(slug));
+  let group = groups.find((g) => g.slug === s);
   if (!group) {
-    await connection(); // ไม่เจอในแคช (เช่น เพิ่งเพิ่ม/เปลี่ยน slug) → อ่านจากฐานข้อมูลตรงอีกครั้งก่อนตอบ 404
+    // ไม่เจอในแคช (เช่น เพิ่งเพิ่ม/เปลี่ยน slug) → ตรวจว่ามีจริงแบบถูก ๆ ก่อน แล้วจึงอ่านจากฐานข้อมูลตรง
+    await connection();
+    if (!(await serviceGroupExists(s))) notFound();
     ({ services, groups } = await listServices(lang, true));
-    group = groups.find((g) => g.slug === decodeSlug(slug));
+    group = groups.find((g) => g.slug === s);
   }
   if (!group) notFound();
   const base = href(lang, "services");

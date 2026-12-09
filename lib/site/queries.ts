@@ -7,6 +7,7 @@ import { pick, type Locale } from "@/lib/i18n";
 import { dayNames, sanitizeHours, summarizeHours } from "@/lib/business-hours";
 import { stockState, type StockState } from "@/lib/products";
 import { formatDuration } from "@/lib/services";
+import { getSitePage } from "@/lib/cms/store";
 
 type Named = { id: string; name: string; nameEn: string };
 const ref = (g: Named | null, locale: Locale) =>
@@ -58,7 +59,7 @@ export type PublicProduct = {
   description: string;
   price: number | null; // null = ไม่แสดงราคา (ตั้ง "แสดงราคา" ไว้ปิด) — ไม่เปิดเผยราคาที่ซ่อนบนหน้าเว็บ
   imageUrl: string;
-  stockStatus: StockState; // ok | low | out (ไม่เปิดเผยจำนวนสต็อกจริง)
+  stockStatus: StockState | null; // ok | low | out เฉพาะสินค้าที่ตั้ง "แสดงจำนวน" ไว้ · null = ไม่เปิดเผย (เหมือนหน้าเว็บ)
   category: { id: string; name: string } | null;
   translated: boolean; // มีข้อความภาษาที่ขอจริง (false = ใช้ภาษาไทยแทน)
 };
@@ -73,7 +74,7 @@ function toPublicProduct(p: DbProductWithCat, locale: Locale): PublicProduct {
     description: pick(p.description, p.descriptionEn, locale),
     price: p.showPrice ? Number(p.price) : null,
     imageUrl: p.imageUrl,
-    stockStatus: stockState(p),
+    stockStatus: p.showStock ? stockState(p) : null,
     category: ref(p.category, locale),
     translated: locale === "th" || Boolean(p.nameEn.trim()),
   };
@@ -117,7 +118,7 @@ export type PublicService = {
   code: string;
   name: string;
   description: string;
-  price: number;
+  price: number | null; // null = ไม่แสดงราคา (หลังบ้าน > เว็บไซต์ > บริการ > "แสดงราคาบริการ" = ไม่แสดง) เหมือนหน้าเว็บ
   durationMin: number; // 0 = ไม่ระบุ
   durationText: string; // เช่น "1 ชม. 30 นาที" / "1 hr 30 min"
   imageUrl: string;
@@ -127,13 +128,20 @@ export type PublicService = {
 
 type DbServiceWithGroup = Awaited<ReturnType<typeof prisma.service.findMany<{ include: { group: true } }>>>[number];
 
-function toPublicService(s: DbServiceWithGroup, locale: Locale): PublicService {
+// หน้าเว็บ /services/<slug> แสดงราคาเมื่อ detail.showPrice = "yes" และราคา > 0 เท่านั้น → API ใช้กติกาเดียวกัน
+async function servicePriceVisible() {
+  const page = await getSitePage("services", "th").catch(() => null);
+  return page?.detail.showPrice === "yes";
+}
+
+function toPublicService(s: DbServiceWithGroup, locale: Locale, showPrice: boolean): PublicService {
+  const price = Number(s.price);
   return {
     id: s.id,
     code: s.code,
     name: pick(s.name, s.nameEn, locale),
     description: pick(s.description, s.descriptionEn, locale),
-    price: Number(s.price),
+    price: showPrice && price > 0 ? price : null,
     durationMin: s.durationMin,
     durationText: formatDuration(s.durationMin, locale),
     imageUrl: s.imageUrl,
@@ -143,20 +151,26 @@ function toPublicService(s: DbServiceWithGroup, locale: Locale): PublicService {
 }
 
 export async function listServices(locale: Locale, opts: { group?: string | null } = {}) {
-  const list = await prisma.service.findMany({
-    where: { isActive: true, ...(opts.group ? { groupId: opts.group } : {}) },
-    include: { group: true },
-    orderBy: { createdAt: "asc" },
-  });
-  return list.map((s) => toPublicService(s, locale));
+  const [list, showPrice] = await Promise.all([
+    prisma.service.findMany({
+      where: { isActive: true, ...(opts.group ? { groupId: opts.group } : {}) },
+      include: { group: true },
+      orderBy: { createdAt: "asc" },
+    }),
+    servicePriceVisible(),
+  ]);
+  return list.map((s) => toPublicService(s, locale, showPrice));
 }
 
 export async function getService(locale: Locale, idOrCode: string) {
-  const s = await prisma.service.findFirst({
-    where: { isActive: true, OR: [{ id: idOrCode }, { code: idOrCode.toUpperCase() }] },
-    include: { group: true },
-  });
-  return s ? toPublicService(s, locale) : null;
+  const [s, showPrice] = await Promise.all([
+    prisma.service.findFirst({
+      where: { isActive: true, OR: [{ id: idOrCode }, { code: idOrCode.toUpperCase() }] },
+      include: { group: true },
+    }),
+    servicePriceVisible(),
+  ]);
+  return s ? toPublicService(s, locale, showPrice) : null;
 }
 
 export async function listServiceGroups(locale: Locale) {
