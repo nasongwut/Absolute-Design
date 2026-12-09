@@ -74,8 +74,8 @@ function graphError(status: number, code: string, message: string) {
   if (status === 403)
     return (
       "แอปยังไม่มีสิทธิ์เข้าถึง SharePoint — เพิ่มสิทธิ์ Microsoft Graph แบบ Application " +
-      "(Sites.Selected หรือ Sites.ReadWrite.All) แล้วกด Grant admin consent " +
-      "(ถ้าใช้ Sites.Selected ต้องให้สิทธิ์แอปกับไซต์นี้ด้วย)"
+      "Sites.Selected แล้วกด Grant admin consent และให้สิทธิ์แอปกับไซต์นี้ (ดูคู่มือ) " +
+      "· ไม่แนะนำ Sites.ReadWrite.All (เข้าถึงทุกไซต์ในองค์กร)"
     );
   if (status === 404) return "ไม่พบข้อมูลที่ขอใน SharePoint";
   if (status === 429 || status === 503) return "Microsoft จำกัดจำนวนคำขอชั่วคราว ลองใหม่อีกครั้งในอีกสักครู่";

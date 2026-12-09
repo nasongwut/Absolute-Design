@@ -8,6 +8,13 @@ import { pgConnectionString } from "../lib/db-url";
 
 // ข้อมูลเริ่มต้นและข้อมูลตัวอย่าง รันซ้ำได้ (ไม่สร้างซ้ำ ไม่ทับข้อมูลที่แก้ไขแล้ว)
 // npx prisma db seed
+//
+// 2 โหมด:
+// - production (NODE_ENV=production หรือ SEED_MODE=production — first_deploy.sh ใช้โหมดนี้)
+//     สร้างเฉพาะบัญชีเจ้าของระบบ (ADMIN_EMAIL / ADMIN_PASSWORD) เมื่อยังไม่มี owner เลย + ข้อมูลบริษัท
+//     ไม่แตะบัญชีที่มีอยู่แล้ว (ไม่เปลี่ยน role / รหัสผ่าน) และไม่ใส่ข้อมูลตัวอย่างใด ๆ
+// - demo (ค่าเริ่มต้นตอนพัฒนา: npm run db:seed) — ผู้ใช้ / สินค้า / คำสั่งซื้อตัวอย่าง
+const PRODUCTION = process.env.NODE_ENV === "production" || process.env.SEED_MODE === "production";
 
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: pgConnectionString(process.env.DATABASE_URL) }),
@@ -25,26 +32,46 @@ async function fillEn(model: EnModel, row: { id: string } & EnFields, en: EnFiel
   if (Object.keys(data).length) await model.update({ where: { id: row.id }, data });
 }
 
-async function seedUsers() {
-  const email = (process.env.ADMIN_EMAIL ?? "admin@example.com").toLowerCase();
+function adminPassword() {
   const password = process.env.ADMIN_PASSWORD;
   if (!password) throw new Error("กรุณาตั้งค่า ADMIN_PASSWORD ใน .env ก่อนรัน seed");
   if (password.length < 8) throw new Error("ADMIN_PASSWORD ต้องมีอย่างน้อย 8 ตัวอักษร");
+  return password;
+}
 
-  // เจ้าของระบบคนแรก (เข้าสู่ระบบด้วย ADMIN_EMAIL / ADMIN_PASSWORD)
-  await prisma.adminUser.upsert({
-    where: { email },
-    // เพิ่มสิทธิ์ใหม่ (เช่น เว็บไซต์ ข้อความติดต่อ) ให้เจ้าของระบบทุกครั้งที่ seed
-    update: { role: "owner", permissions: ROLES.owner.permissions },
-    create: {
+/**
+ * เจ้าของระบบคนแรก (เข้าสู่ระบบด้วย ADMIN_EMAIL / ADMIN_PASSWORD)
+ * - สร้างเฉพาะเมื่อยังไม่มีบัญชีนี้ · ไม่เปลี่ยน role / รหัสผ่านของบัญชีที่มีอยู่ (กันคืนสิทธิ์ให้บัญชีที่ถูกลดสิทธิ์)
+ * - production: สร้างเฉพาะเมื่อยังไม่มี owner คนใดเลย
+ * - บัญชีที่เป็น owner อยู่แล้ว: เติมสิทธิ์ของเมนูใหม่ให้ (permissions ของ owner)
+ */
+async function seedOwner() {
+  const email = (process.env.ADMIN_EMAIL ?? "admin@example.com").toLowerCase();
+  if (PRODUCTION && (await prisma.adminUser.count({ where: { role: "owner" } })) > 0) {
+    console.log("มีบัญชีเจ้าของระบบแล้ว — ไม่สร้าง/ไม่แก้บัญชี");
+    return;
+  }
+  const existing = await prisma.adminUser.findUnique({ where: { email } });
+  if (existing) {
+    if (existing.role === "owner")
+      await prisma.adminUser.update({ where: { id: existing.id }, data: { permissions: ROLES.owner.permissions } });
+    else console.warn(`บัญชี ${email} มีอยู่แล้ว (role: ${existing.role}) — seed ไม่เปลี่ยนเป็น owner และไม่เปลี่ยนรหัสผ่าน`);
+    return;
+  }
+  await prisma.adminUser.create({
+    data: {
       name: "เจ้าของระบบ",
       email,
-      passwordHash: await bcrypt.hash(password, 12),
+      passwordHash: await bcrypt.hash(adminPassword(), 12),
       role: "owner",
       permissions: ROLES.owner.permissions,
     },
   });
+  console.log(`สร้างบัญชีเจ้าของระบบ ${email}`);
+}
 
+/** ผู้ใช้ตัวอย่าง (demo เท่านั้น) */
+async function seedDemoUsers() {
   // ผู้ใช้ตัวอย่าง (ยังไม่มีรหัสผ่าน ตั้งได้ที่หน้าผู้ใช้งาน)
   const samples: [string, string, RoleKey, "active" | "suspended"][] = [
     ["กนกวรรณ ศรีสวัสดิ์", "kanokwan@example.com", "manager", "active"],
@@ -373,8 +400,13 @@ async function unifyProducts() {
 }
 
 async function main() {
-  await seedUsers();
+  await seedOwner();
   await seedCompany();
+  if (PRODUCTION) {
+    console.log("seed (production) เสร็จแล้ว — ไม่ใส่ข้อมูลตัวอย่าง");
+    return;
+  }
+  await seedDemoUsers();
   await seedProducts();
   await seedServices();
   await seedContents();

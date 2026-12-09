@@ -23,15 +23,23 @@ bash scripts/install_dev.sh        # macOS — ติดตั้ง Node 24, Po
 npm run dev
 ```
 
-ติดตั้งเอง: `npm install` → สร้าง `.env.dev` → `createdb absolute_dev` → `npm run db:migrate` → `npm run db:seed` → `npm run dev`
+ติดตั้งเอง: `npm ci --ignore-scripts && npm rebuild @prisma/engines prisma esbuild puppeteer && npx prisma generate` → สร้าง `.env.dev` (ดู `.env.example`) → `createdb absolute_dev` → `npm run db:migrate` → `npm run db:seed` → `npm run dev`
 
 ```env
 DATABASE_URL="postgresql://postgres:postgres@localhost:5432/absolute_dev"
 ADMIN_EMAIL="admin@example.com"
 ADMIN_PASSWORD="dev-admin-1234"
+SECRET_BOX_KEY="<openssl rand -base64 32>"
 ```
 
-- `.env.dev` ใช้ตอนพัฒนา · `.env.prod` ใช้บน server (ห้าม commit)
+- ตัวแปรทั้งหมด (พร้อมคำอธิบาย) อยู่ใน `.env.example` — ไฟล์เดียวที่ commit ได้
+- `.env.dev` ใช้ตอนพัฒนา · `.env.prod` / `shared/.env` ใช้บน server (ห้าม commit)
+- `SECRET_BOX_KEY` (32 ไบต์ base64/hex) เข้ารหัสค่าลับที่เก็บในฐานข้อมูล เช่น Microsoft client secret
+  — **เก็บสำเนาไว้นอก server และนอกชุด backup** · ทำหาย = ต้องกรอก Microsoft client secret ใหม่ในหลังบ้าน
+  · ไม่ตั้ง = ใช้กุญแจจาก `DATABASE_URL` แบบเดิม (มีคำเตือน; ไม่ยอมทำงานถ้า URL ไม่มีรหัสผ่าน) · ค่าเดิม (v1) เข้ารหัสใหม่เป็น v2 ให้อัตโนมัติ
+- `npm run db:seed` = ข้อมูลตัวอย่าง (dev) · production ใช้ `SEED_MODE=production` (สร้างเฉพาะบัญชีเจ้าของระบบ ไม่มีข้อมูลตัวอย่าง)
+- **Backup ฐานข้อมูลก่อน deploy migration `20261208160000_unify_products`** (migration ข้อมูล: รวมสินค้าบนเว็บกับ Part No. และเขียนทับสต็อกบนเว็บ)
+  — `scripts/first_deploy.sh` และ `deploy.sh` backup ให้ก่อน migrate ทุกครั้ง
 - เว็บไซต์ http://localhost:3000 · หลังบ้าน `/ab-admin` · ระบบควบคุมบริษัท `/control-company`
 - ขึ้น server: `npm run production` (migrate → build → start) · สคริปต์ server อยู่ใน `scripts/` (ดู `scripts/README.md`)
 
@@ -44,7 +52,7 @@ ADMIN_PASSWORD="dev-admin-1234"
 | `npm run lint` | ESLint |
 | `npm run db:migrate -- --name <ชื่อ>` | สร้าง migration |
 | `npm run db:generate` | สร้าง Prisma Client ใหม่ |
-| `npm run db:seed` / `db:seed:control` | ข้อมูลตัวอย่าง (เว็บ / ระบบควบคุมบริษัท) |
+| `npm run db:seed` / `db:seed:control` | ข้อมูลตัวอย่าง (เว็บ / ระบบควบคุมบริษัท) · `db:seed:control` ลบงานและสมุดรายวันเดิม จึงรันได้เฉพาะฐานข้อมูลชื่อ `*_dev` / `*_test` |
 | `npm run db:studio` | ดูฐานข้อมูล |
 | `npm run docs:help` | สร้าง `docs/user-guide.html` ใหม่ |
 

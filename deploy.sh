@@ -6,8 +6,12 @@
 #  ขั้นตอน:
 #    1) Lock กันรันซ้อน
 #    2) Backup ฐานข้อมูลด้วย pg_dump (ถ้า backup ล้มเหลว → หยุดทันที ไม่ deploy)
+#       รหัสผ่านส่งผ่าน .pgpass ชั่วคราว (600) ไม่อยู่บน command line · เข้ารหัสด้วย age/gpg ถ้าตั้ง
+#       BACKUP_AGE_RECIPIENT / BACKUP_GPG_RECIPIENT ใน deploy.conf
+#       (สำคัญก่อน deploy migration ที่แก้ข้อมูล เช่น 20261208160000_unify_products)
 #    3) ดึงโค้ดใหม่ลง releases/<timestamp>   ← เว็บเดิมยังรันจาก current/ ตามปกติ
-#    4) npm ci → prisma migrate deploy → npm run build:prod ในโฟลเดอร์ใหม่
+#    4) npm ci --ignore-scripts (+ rebuild เฉพาะแพ็กเกจที่อนุญาต, prisma generate)
+#       → prisma migrate deploy → npm run build:prod ในโฟลเดอร์ใหม่
 #       ← เว็บไม่ล่มระหว่าง build เพราะไม่ได้แตะโฟลเดอร์ที่รันอยู่
 #    5) สลับ symlink current -> release ใหม่ (atomic)
 #    6) pm2 reload (cluster mode = restart ทีละ instance ไม่มี downtime)
@@ -24,7 +28,8 @@
 #
 #  การใช้งาน:  ./deploy.sh            (deploy branch main)
 #              ./deploy.sh develop    (ระบุ branch)
-#  ค่าตั้งค่าเขียนทับได้ในไฟล์ deploy.conf ที่อยู่ข้างสคริปต์นี้
+#  ค่าตั้งค่าเขียนทับได้ในไฟล์ deploy.conf ที่อยู่ข้างสคริปต์นี้ (ไฟล์นี้ถูก source — ต้องเป็นของ
+#  user ที่ deploy และ chmod 600; อยู่ใน .gitignore ห้าม commit)
 # =============================================================================
 set -Eeuo pipefail
 
@@ -50,9 +55,12 @@ SHARED_DIRS=("${SHARED_DIRS[@]:-}")
 DB_ENV_FILE="${DB_ENV_FILE:-$BASE_DIR/shared/.env.prod}"
 DB_BACKUP_URL="${DB_BACKUP_URL:-}"                  # ตั้งเองได้ ถ้าไม่ตั้งจะคำนวณจาก .env.prod
 PG_DUMP_BIN="${PG_DUMP_BIN:-pg_dump}"               # เช่น /usr/lib/postgresql/17/bin/pg_dump
+BACKUP_AGE_RECIPIENT="${BACKUP_AGE_RECIPIENT:-}"    # age public key (age1...) → backup เข้ารหัส (.dump.age)
+BACKUP_GPG_RECIPIENT="${BACKUP_GPG_RECIPIENT:-}"    # หรือ gpg recipient (ต้อง import public key ไว้แล้ว)
 
 # ---- Build / Run ----
-INSTALL_CMD="${INSTALL_CMD:-npm ci}"
+INSTALL_CMD="${INSTALL_CMD:-}"                      # ว่าง = npm ci --ignore-scripts + rebuild เฉพาะ REBUILD_PKGS + prisma generate
+REBUILD_PKGS="${REBUILD_PKGS:-@prisma/engines prisma esbuild puppeteer}"
 MIGRATE_CMD="${MIGRATE_CMD:-npm run db:deploy:prod}" # เว้นว่าง = ไม่รัน migration
 BUILD_CMD="${BUILD_CMD:-npm run build:prod}"
 PM2_ECOSYSTEM="${PM2_ECOSYSTEM:-ecosystem.config.js}"
@@ -124,6 +132,7 @@ health_check() {
 
 on_error() {
   local exit_code=$?
+  [[ -n "${PGPASS_TMP:-}" ]] && rm -f "$PGPASS_TMP"
   echo
   if [[ $SWITCHED -eq 0 ]]; then
     warn "Deploy ล้มเหลวก่อนสลับเวอร์ชัน — เว็บยังรันเวอร์ชันเดิมตามปกติ"
@@ -141,7 +150,7 @@ exec 9>"$BASE_DIR/.deploy.lock"
 flock -n 9 || die "มีการ deploy อื่นกำลังทำงานอยู่"
 
 log "===== เริ่ม Deploy $APP_NAME (branch: $BRANCH) ====="
-for c in git npm pm2 curl flock "$PG_DUMP_BIN"; do require "$c"; done
+for c in git node npm pm2 curl flock "$PG_DUMP_BIN"; do require "$c"; done
 [[ -L "$CURRENT_LINK" ]] && PREV_RELEASE="$(readlink -f "$CURRENT_LINK")"
 
 # ------------------------------ 1. Backup DB ---------------------------------
@@ -167,20 +176,61 @@ build_backup_url() {
   echo "${base}${out:+?$out}"
 }
 
+# แยก URL เป็นตัวแปร libpq (PGHOST/PGPORT/PGUSER/PGDATABASE/PGSSLMODE...) + .pgpass ชั่วคราว (600)
+# → รหัสผ่านไม่อยู่บน command line (ps / history) และไม่อยู่ใน log
+PGPASS_TMP=""
+pg_env_from_url() {
+  local parts pw
+  parts="$(DBURL="$1" node -e '
+    const u = new URL(process.env.DBURL), d = decodeURIComponent, q = u.searchParams;
+    process.stdout.write([u.hostname || "127.0.0.1", u.port || "5432", d(u.username), d(u.pathname.replace(/^\/+/, "")),
+      q.get("sslmode") || "", q.get("channel_binding") || "", d(u.password)].join("\n"));')"
+  { IFS= read -r PGHOST; IFS= read -r PGPORT; IFS= read -r PGUSER; IFS= read -r PGDATABASE
+    IFS= read -r PGSSLMODE; IFS= read -r PGCHANNELBINDING; IFS= read -r pw || true; } <<<"$parts"
+  export PGHOST PGPORT PGUSER PGDATABASE
+  if [[ -n "$PGSSLMODE" ]]; then export PGSSLMODE; else unset PGSSLMODE; fi
+  if [[ -n "$PGCHANNELBINDING" ]]; then export PGCHANNELBINDING; else unset PGCHANNELBINDING; fi
+  PGPASS_TMP="$(mktemp "${TMPDIR:-/tmp}/deploy-pgpass.XXXXXX")"; chmod 600 "$PGPASS_TMP"
+  pw="${pw//\\/\\\\}"; pw="${pw//:/\\:}"
+  printf '*:*:*:*:%s\n' "$pw" >"$PGPASS_TMP"
+  export PGPASSFILE="$PGPASS_TMP"
+}
+pg_env_clear() {
+  [[ -n "$PGPASS_TMP" ]] && rm -f "$PGPASS_TMP"
+  PGPASS_TMP=""
+  unset PGPASSFILE PGHOST PGPORT PGUSER PGDATABASE PGSSLMODE PGCHANNELBINDING
+}
+
 backup_db() {
   log "Backup ฐานข้อมูล PostgreSQL ..."
   local url db_name
   url="${DB_BACKUP_URL:-$(build_backup_url)}"
-  db_name="$(basename "${url%%\?*}")"
+  pg_env_from_url "$url"
+  db_name="$PGDATABASE"
   BACKUP_FILE="$BACKUP_DIR/${db_name}_${TS}.dump"
 
-  # -Fc = custom format (บีบอัดในตัว, กู้คืนด้วย pg_restore)
-  "$PG_DUMP_BIN" --dbname="$url" -Fc -Z 9 --no-owner --no-privileges -f "$BACKUP_FILE"
+  # -Fc = custom format (บีบอัดในตัว, กู้คืนด้วย pg_restore) · เชื่อมต่อผ่านตัวแปร PG* + PGPASSFILE
+  ( umask 077; "$PG_DUMP_BIN" -Fc -Z 9 --no-owner --no-privileges -f "$BACKUP_FILE" )
+  pg_env_clear
 
   [[ -s "$BACKUP_FILE" ]] || die "ไฟล์ backup ว่างเปล่า — ยกเลิก deploy"
   # ตรวจว่าไฟล์อ่านได้จริง
   if command -v pg_restore >/dev/null 2>&1; then
     pg_restore --list "$BACKUP_FILE" >/dev/null || die "ไฟล์ backup เสีย — ยกเลิก deploy"
+  fi
+  chmod 600 "$BACKUP_FILE"
+
+  # เข้ารหัส (ถ้าตั้ง recipient) แล้วลบไฟล์ที่ไม่เข้ารหัส
+  if [[ -n "$BACKUP_AGE_RECIPIENT" ]]; then
+    require age
+    ( umask 077; age -r "$BACKUP_AGE_RECIPIENT" -o "$BACKUP_FILE.age" "$BACKUP_FILE" )
+    rm -f "$BACKUP_FILE"; BACKUP_FILE="$BACKUP_FILE.age"
+  elif [[ -n "$BACKUP_GPG_RECIPIENT" ]]; then
+    require gpg
+    ( umask 077; gpg --batch --yes --trust-model always --encrypt -r "$BACKUP_GPG_RECIPIENT" -o "$BACKUP_FILE.gpg" "$BACKUP_FILE" )
+    rm -f "$BACKUP_FILE"; BACKUP_FILE="$BACKUP_FILE.gpg"
+  else
+    warn "Backup ไม่ได้เข้ารหัส (chmod 600) — ตั้ง BACKUP_AGE_RECIPIENT ใน deploy.conf เพื่อเข้ารหัส"
   fi
   chmod 600 "$BACKUP_FILE"
   ok "Backup สำเร็จ: $BACKUP_FILE ($(du -h "$BACKUP_FILE" | cut -f1))"
@@ -218,8 +268,18 @@ if [[ -n "$PREV_RELEASE" && -d "$PREV_RELEASE/.next/cache" ]]; then
   mkdir -p .next && cp -a "$PREV_RELEASE/.next/cache" .next/ || true
 fi
 
-log "ติดตั้ง dependencies: $INSTALL_CMD"
-$INSTALL_CMD
+if [[ -n "$INSTALL_CMD" ]]; then
+  log "ติดตั้ง dependencies: $INSTALL_CMD"
+  $INSTALL_CMD
+else
+  # ไม่รัน install script ของทุกแพ็กเกจ: rebuild เฉพาะที่อนุญาต แล้ว prisma generate เอง
+  # (postinstall ใน package.json = prisma generate + "prisma skills sync" ซึ่งไม่จำเป็นบนเซิร์ฟเวอร์)
+  log "ติดตั้ง dependencies: npm ci --ignore-scripts + npm rebuild $REBUILD_PKGS + prisma generate"
+  npm ci --ignore-scripts --no-audit --no-fund
+  # shellcheck disable=SC2086
+  npm rebuild $REBUILD_PKGS
+  npx --no-install prisma generate
+fi
 
 # รัน migration ก่อน build เพราะ next build อาจ query ฐานข้อมูลด้วย schema ใหม่
 # (ควรเขียน migration แบบเพิ่มคอลัมน์/ตาราง เพื่อให้เวอร์ชันเดิมที่ยังรันอยู่ใช้งานต่อได้)
@@ -271,7 +331,7 @@ ls -1dt */ 2>/dev/null | tail -n +$((KEEP_RELEASES + 1)) | while read -r old; do
 done
 
 log "ลบ backup ที่เก่ากว่า $BACKUP_RETENTION_DAYS วัน ..."
-find "$BACKUP_DIR" -type f -name '*.dump' -mtime +"$BACKUP_RETENTION_DAYS" -print -delete
+find "$BACKUP_DIR" -type f \( -name '*.dump' -o -name '*.dump.age' -o -name '*.dump.gpg' \) -mtime +"$BACKUP_RETENTION_DAYS" -print -delete
 find "$LOG_DIR" -type f -name 'deploy_*.log' -mtime +30 -delete
 
 trap - ERR
@@ -282,5 +342,7 @@ echo "  Commit  : $COMMIT"
 echo "  Backup  : $BACKUP_FILE"
 echo "  Log     : $LOG_FILE"
 echo
-echo "  กู้คืน DB (ถ้าจำเป็น):"
-echo "    pg_restore --clean --if-exists --no-owner -d \"<DIRECT_URL>\" $BACKUP_FILE"
+echo "  กู้คืน DB (ถ้าจำเป็น — ข้อมูลที่เขียนหลัง backup จะหาย):"
+echo "    (.age: age -d -i <key> $BACKUP_FILE > /tmp/db.dump · .gpg: gpg -d ...)"
+echo "    pg_restore --clean --if-exists --no-owner -h <host> -U <user> -d <db> <file.dump>"
+echo "    (รหัสผ่านจาก ~/.pgpass หรือพิมพ์เมื่อถูกถาม — อย่าใส่ URL ที่มีรหัสผ่านบน command line)"

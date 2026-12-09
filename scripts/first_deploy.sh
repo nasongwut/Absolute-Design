@@ -6,21 +6,33 @@
 #     bash scripts/first_deploy.sh              deploy (first time and every time after)
 #     bash scripts/first_deploy.sh --status     show status on the server
 #     bash scripts/first_deploy.sh --rollback   go back to the previous release (no downtime)
+#     bash scripts/first_deploy.sh --restore-db <backup id>   restore the app database from a
+#                                               deploy backup (asks you to type the id to confirm)
 #     bash scripts/first_deploy.sh --conf <path/server.conf>   choose a server explicitly
 #
 #  Deploy order
 #    1) Check local machine + connect with the SSH key (values from Install_server.sh)
-#    2) Backup on the server: every database (pg_dumpall + pg_dump per DB), .env,
-#       nginx config, pgAdmin data
+#       First connection: the server's SSH host key fingerprint is shown and must be confirmed
+#       (or pinned with SSH_HOST_FINGERPRINT=SHA256:...)
+#    2) Backup on the server: pg_dump of every app database + roles (without password hashes)
+#       + nginx config. The .env / pgAdmin data are NOT copied into the backup set.
 #    3) SSH tunnel to PostgreSQL on the server → prisma migrate deploy
-#       (+ seed on a fresh database) → npm run build locally
+#       (+ production seed = owner account only, on a fresh database) → npm run build locally
 #       (the build reads real production data, so cached pages are correct)
-#    4) Pack + upload → unpack to releases/<time> → npm ci on the server
+#       The server .env is parsed as data (never executed); only the variables the
+#       migrate/build need are used (DATABASE_URL, DIRECT_URL, SECRET_BOX_KEY, SITE_URL, NEXT_PUBLIC_*)
+#    4) Pack + upload → unpack to releases/<time> → npm ci --ignore-scripts on the server
+#       (+ only the allow-listed install scripts, prisma generate)
 #    5) Blue/green: start the new version on the spare port (old one keeps serving)
 #       → health check → point nginx to the new port (graceful reload)
 #       → check again through nginx → stop the old version
-#    6) On any failure: the old version keeps running, the new one is removed,
-#       and if the database was migrated → restore it from the backup in step 2
+#    6) On any failure: the old version keeps running and the new one is removed.
+#       The database is NEVER restored automatically (that would delete orders / messages
+#       written during the deploy) — the script prints the backup id and the
+#       --restore-db command for the operator to run after checking.
+#
+#  Back up the database before deploying data migrations such as
+#  20261208160000_unify_products (step 2 does this; keep the backup until verified).
 # =============================================================================
 set -Eeuo pipefail
 
@@ -29,13 +41,15 @@ PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 REL_SCRIPT="${SCRIPT_DIR#"$PROJECT_DIR"/}"
 TS="$(date +%Y%m%d-%H%M%S)"
 
-MODE="deploy"; CONF=""
+MODE="deploy"; CONF=""; RESTORE_ID=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --status) MODE="status" ;;
     --rollback) MODE="rollback" ;;
+    --restore-db) MODE="restore"; RESTORE_ID="${2:-}"; shift
+      [[ "$RESTORE_ID" =~ ^[0-9]{8}-[0-9]{6}$ ]] || { echo "--restore-db needs a backup id like 20261209-153000 (see --status)"; exit 1; } ;;
     --conf) CONF="${2:-}"; shift ;;
-    -h|--help) sed -n '2,27p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,38p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1"; exit 1 ;;
   esac
   shift
@@ -50,6 +64,10 @@ KEEP_BACKUPS="${KEEP_BACKUPS:-10}"
 SKIP_BUILD="${SKIP_BUILD:-0}"                     # 1 = reuse the existing .next build (testing)
 SEED="${SEED:-auto}"                              # auto = seed only a fresh database | always | never
 DB_URL_VARS="${DB_URL_VARS:-DATABASE_URL DIRECT_URL}"   # env vars routed through the SSH tunnel during build
+# variables taken from the server .env for migrate/build (plus every NEXT_PUBLIC_*); nothing else is exported
+BUILD_ENV_VARS="${BUILD_ENV_VARS:-DATABASE_URL DIRECT_URL SECRET_BOX_KEY SITE_URL ADMIN_EMAIL}"
+# packages whose install scripts may run (npm ci --ignore-scripts, then npm rebuild only these)
+REBUILD_PKGS="${REBUILD_PKGS:-@prisma/engines prisma esbuild puppeteer}"
 
 # -----------------------------------------------------------------------------
 if [ -t 1 ]; then
@@ -65,6 +83,44 @@ confirm() {
   local d="${2:-y}" a=""
   read -r -p "$1 [$( [ "$d" = y ] && echo Y/n || echo y/N )]: " a || true
   case "${a:-$d}" in y|Y|yes) return 0 ;; *) return 1 ;; esac
+}
+# env_file_get FILE KEY — value of KEY from a dotenv file, parsed as DATA (never sourced / eval'd).
+# Only lines "KEY=value" (optionally "export KEY=value") are read; one pair of surrounding quotes is removed.
+env_file_get() {
+  local file="$1" key="$2" line val=""
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
+    case "$line" in "export "*) line="${line#export }" ;; esac
+    [[ "$line" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || continue
+    [ "${line%%=*}" = "$key" ] || continue
+    val="${line#*=}"
+  done <"$file"
+  if [[ "$val" =~ ^\"(.*)\"$ ]] || [[ "$val" =~ ^\'(.*)\'$ ]]; then val="${BASH_REMATCH[1]}"; fi
+  printf '%s' "$val"
+}
+# verify_host_key HOST PORT [KNOWN_HOSTS] — first connection: show the server's host key fingerprints
+# and require confirmation (compare with the provider console), or match SSH_HOST_FINGERPRINT=SHA256:...
+verify_host_key() {
+  local host="$1" port="$2" kh="${3:-$HOME/.ssh/known_hosts}" entry scan fps a=""
+  entry="$host"; [ "$port" != 22 ] && entry="[$host]:$port"
+  mkdir -p "$(dirname "$kh")"; touch "$kh"; chmod 600 "$kh"
+  ssh-keygen -F "$entry" -f "$kh" >/dev/null 2>&1 && return 0
+  scan="$(ssh-keyscan -p "$port" -T 10 -t ed25519,ecdsa,rsa "$host" 2>/dev/null || true)"
+  [ -n "$scan" ] || { err "Cannot read the SSH host key of $entry"; return 1; }
+  fps="$(printf '%s\n' "$scan" | ssh-keygen -lf - -E sha256)"
+  warn "First connection to $entry — its SSH host key is not known yet:"
+  printf '%s\n' "$fps" | sed 's/^/    /' >&2
+  if [ -n "${SSH_HOST_FINGERPRINT:-}" ]; then
+    printf '%s\n' "$fps" | grep -qF -- "$SSH_HOST_FINGERPRINT" \
+      || { err "Host key does not match SSH_HOST_FINGERPRINT=$SSH_HOST_FINGERPRINT — possible MITM, stopping"; return 1; }
+    ok "Host key matches SSH_HOST_FINGERPRINT"
+  else
+    warn "Compare with the server console of your provider:  ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub"
+    read -r -p "Do the fingerprints match? [y/N]: " a || true
+    case "$a" in y|Y|yes) ;; *) err "Host key not confirmed — stopping"; return 1 ;; esac
+  fi
+  printf '%s\n' "$scan" >>"$kh"
+  ok "Saved host key of $entry to $kh"
 }
 sha256() { if command -v shasum >/dev/null; then shasum -a 256 "$1"; else sha256sum "$1"; fi | cut -d' ' -f1; }
 port_busy() {
@@ -119,7 +175,7 @@ exec > >(tee -a "$LOG") 2>&1
 # SSH (one shared connection for the whole script = fast, single auth)
 # -----------------------------------------------------------------------------
 SSH_OPTS=(-p "$SSH_PORT" -i "$LOCAL_KEY" -o IdentitiesOnly=yes -o BatchMode=yes
-          -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 -o ServerAliveInterval=20
+          -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -o ServerAliveInterval=20
           -o ControlPath="$SSH_CTL")
 [ -n "${SSH_KNOWN_HOSTS:-}" ] && SSH_OPTS+=(-o UserKnownHostsFile="$SSH_KNOWN_HOSTS")
 rsh() { ssh "${SSH_OPTS[@]}" "$NEW_USER@$SERVER" "$@"; }
@@ -163,8 +219,12 @@ rollback_on_failure() {
       ;;
   esac
   if [ "$MIGRATED" = 1 ] && [ -n "$BACKUP_ID" ]; then
-    warn "The database was changed in this run → restoring it from backup $BACKUP_ID"
-    if rr restore-db "$BACKUP_ID"; then ok "Database restored"; else err "Database restore failed — see 'Restore the database manually' in $REL_SCRIPT/README.md"; fi
+    # never restore automatically: orders / messages / documents written since the backup would be lost
+    warn "The database WAS changed in this run (migration/seed) and has NOT been restored."
+    warn "  The previous version is still serving; migrations are additive, so it normally keeps working."
+    warn "  Backup taken before this deploy: $APP_DIR/backups/$BACKUP_ID"
+    warn "  Restoring deletes everything written since that backup. Only if you really need it:"
+    warn "    bash $REL_SCRIPT/deploy.sh --restore-db $BACKUP_ID"
   fi
   [ "$LOCKED" = 1 ] && rr unlock >/dev/null 2>&1
   err "Result: the site is still running the previous version  |  log: $LOG"
@@ -186,7 +246,7 @@ write_remote_script() {
     echo '#!/usr/bin/env bash'
     echo 'set -Eeuo pipefail'
     for v in APP_NAME APP_DIR APP_PORT ALT_PORT DOMAIN ENABLE_SSL SITE_FILE HEALTH_PATHS HEALTH_TIMEOUT \
-             DRAIN_SECONDS KEEP_RELEASES KEEP_BACKUPS; do
+             DRAIN_SECONDS KEEP_RELEASES KEEP_BACKUPS REBUILD_PKGS; do
       printf '%s=%q\n' "$v" "${!v-}"
     done
     cat <<'REMOTE'
@@ -206,7 +266,24 @@ env_get() {  # env_get KEY  → value from shared/.env (quotes removed)
   line="${line#*=}"; line="${line%\"}"; line="${line#\"}"; line="${line%\'}"; line="${line#\'}"
   printf '%s' "$line"
 }
-db_url() { local u; u="$(env_get DATABASE_URL)"; printf '%s' "${u%%\?*}"; }   # libpq does not know ?schema=
+# pg_env — connect libpq tools to the app database WITHOUT a password on the command line:
+# PGHOST/PGPORT/PGUSER/PGDATABASE/PGSSLMODE + a temporary .pgpass (600) for the password
+pg_env() {
+  local u parts
+  u="$(env_get DATABASE_URL)"
+  [ -n "$u" ] || { echo "shared/.env has no DATABASE_URL"; return 1; }
+  parts="$(DBURL="$u" node -e '
+    const u = new URL(process.env.DBURL), d = decodeURIComponent;
+    process.stdout.write([u.hostname || "127.0.0.1", u.port || "5432", d(u.username), d(u.pathname.replace(/^\/+/, "")),
+      u.searchParams.get("sslmode") || "", d(u.password)].join("\n"));')"
+  { IFS= read -r PGHOST; IFS= read -r PGPORT; IFS= read -r PGUSER; IFS= read -r PGDATABASE; IFS= read -r PGSSLMODE; IFS= read -r PG_PW || true; } <<<"$parts"
+  export PGHOST PGPORT PGUSER PGDATABASE
+  if [ -n "$PGSSLMODE" ]; then export PGSSLMODE; else unset PGSSLMODE; fi
+  PGPASSFILE="$(mktemp /tmp/app-pgpass.XXXXXX)"; chmod 600 "$PGPASSFILE"; export PGPASSFILE
+  trap 'rm -f "$PGPASSFILE"' EXIT
+  PG_PW="${PG_PW//\\/\\\\}"; PG_PW="${PG_PW//:/\\:}"
+  printf '*:*:*:*:%s\n' "$PG_PW" >"$PGPASSFILE"; PG_PW=""
+}
 pm_name() { printf '%s-%s' "$APP_NAME" "$1"; }
 port_up() { curl -s -o /dev/null --max-time 3 "http://127.0.0.1:$1/" ; }
 upstream_port() {
@@ -305,29 +382,29 @@ put-env)  # take a file from /tmp and move it into shared/
   install -m 600 "$1" "$SHARED/.env"; rm -f "$1"; log "saved $SHARED/.env" ;;
 
 db-info)
-  mig="$(psql "$(db_url)" -tAc "SELECT count(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL" 2>/dev/null || echo 0)"
+  pg_env
+  mig="$(psql -tAc "SELECT count(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL" 2>/dev/null || echo 0)"
   echo "MIGRATIONS=${mig:-0}" ;;
 
 backup)
-  id="$1"; d="$BK_DIR/$id"; mkdir -p "$d"; chmod 700 "$d"; cd /tmp
+  # database only (+ nginx config). Secrets (.env, pgAdmin data, pm2 env) are deliberately NOT copied here:
+  # a copy of this folder must not be enough to decrypt stored secrets (SECRET_BOX_KEY lives only in .env).
+  # Nightly encrypted backups: see the <app>-db-backup.timer installed by Install_server.sh.
+  id="$1"; d="$BK_DIR/$id"; umask 077; mkdir -p "$d"; chmod 700 "$d"; cd /tmp
   log "backup → $d"
-  sudo_ -u postgres pg_dumpall --clean --if-exists | gzip > "$d/all-databases.sql.gz"
+  # roles without password hashes (--no-role-passwords)
+  sudo_ -u postgres pg_dumpall --globals-only --no-role-passwords > "$d/globals.sql"
   dbs="$(sudo_ -u postgres psql -tAc "SELECT datname FROM pg_database WHERE NOT datistemplate AND datname <> 'postgres'")"
   for db in $dbs; do
     sudo_ -u postgres pg_dump -Fc "$db" > "$d/db-$db.dump"
     log "  db $db ($(du -h "$d/db-$db.dump" | cut -f1))"
   done
-  [ -f "$SHARED/.env" ] && cp -p "$SHARED/.env" "$d/env"
   sudo_ cat "$SITE_FILE" > "$d/nginx-site.conf"
   [ -f "$STATE" ] && cp "$STATE" "$d/deploy.state"
-  if sudo_ test -d /var/lib/docker/volumes/pgadmin-data/_data; then
-    sudo_ tar -czf - -C /var/lib/docker/volumes/pgadmin-data _data > "$d/pgadmin-data.tgz" 2>/dev/null || true
-  fi
-  pm2 jlist > "$d/pm2.json" 2>/dev/null || true
   # verify the backup is actually usable
-  gzip -t "$d/all-databases.sql.gz"
-  [ "$(gzip -dc "$d/all-databases.sql.gz" | head -c 100000 | wc -c)" -gt 100 ] || { echo "Backup is empty"; exit 1; }
-  for f in "$d"/db-*.dump; do [ -e "$f" ] || continue; pg_restore -l "$f" >/dev/null; done
+  n=0
+  for f in "$d"/db-*.dump; do [ -e "$f" ] || continue; pg_restore -l "$f" >/dev/null; n=$((n+1)); done
+  [ "$n" -gt 0 ] || { echo "Backup is empty (no database dumped)"; exit 1; }
   chmod 600 "$d"/*
   log "backup OK ($(du -sh "$d" | cut -f1))"
   # keep the latest KEEP_BACKUPS sets
@@ -335,15 +412,23 @@ backup)
   ;;
 
 restore-db)  # restore the app database as the app's own db user (objects keep their owner)
-  id="$1"; d="$BK_DIR/$id"; url="$(db_url)"
-  db="$(printf '%s' "$url" | sed -E 's#.*/([^/]+)$#\1#')"
+  # only run by an explicit "first_deploy.sh --restore-db <id>" — never automatically
+  id="$1"; [[ "$id" =~ ^[0-9]{8}-[0-9]{6}$ ]] || { echo "Invalid backup id: $id"; exit 1; }
+  d="$BK_DIR/$id"; pg_env; db="$PGDATABASE"
   f="$d/db-$db.dump"; [ -f "$f" ] || { echo "Not found: $f"; exit 1; }
   log "restore $db from $f"
-  psql "$url" -qtAc "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname=current_database() AND pid <> pg_backend_pid() AND state <> 'active'" >/dev/null 2>&1 || true
+  psql -qtAc "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname=current_database() AND pid <> pg_backend_pid() AND state <> 'active'" >/dev/null 2>&1 || true
   # drop everything owned by the db user (incl. tables from new migrations), then load the backup — one transaction
   { echo 'DROP OWNED BY CURRENT_USER CASCADE;'; pg_restore --no-owner --no-privileges -f - "$f"; } \
-    | psql -X -q -v ON_ERROR_STOP=1 --single-transaction "$url" >/dev/null
+    | psql -X -q -v ON_ERROR_STOP=1 --single-transaction >/dev/null
   log "restore done" ;;
+
+drop-env-key)  # drop-env-key KEY → remove KEY=... from shared/.env (e.g. ADMIN_PASSWORD after the first seed)
+  k="$1"; [[ "$k" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || { echo "Invalid key"; exit 1; }
+  [ -f "$SHARED/.env" ] || exit 0
+  umask 077; grep -vE "^(export[[:space:]]+)?$k=" "$SHARED/.env" > "$SHARED/.env.tmp" || true
+  install -m 600 "$SHARED/.env.tmp" "$SHARED/.env"; rm -f "$SHARED/.env.tmp"
+  log "removed $k from shared/.env" ;;
 
 unpack)
   id="$1"; r="$REL_DIR/$id"; t="$REL_DIR/$id.tgz"
@@ -351,8 +436,13 @@ unpack)
   rm -rf "$r"; mkdir -p "$r"; tar --warning=no-unknown-keyword -xzf "$t" -C "$r"; rm -f "$t"
   [ -f "$r/.next/BUILD_ID" ] || { echo "No .next/BUILD_ID in release"; exit 1; }
   ln -sfn "$SHARED/.env" "$r/.env"
-  log "npm ci (Linux dependencies + prisma generate via postinstall)"
-  cd "$r"; npm ci --no-audit --no-fund --loglevel=error
+  # install scripts are not run blindly: only the allow-listed packages are rebuilt, then prisma generate
+  # (package.json "postinstall" = prisma generate + optional "prisma skills sync" — not needed on the server)
+  log "npm ci --ignore-scripts, npm rebuild $REBUILD_PKGS, prisma generate"
+  cd "$r"; npm ci --ignore-scripts --no-audit --no-fund --loglevel=error
+  # shellcheck disable=SC2086
+  npm rebuild $REBUILD_PKGS --no-audit --no-fund --loglevel=error
+  npx --no-install prisma generate >/dev/null
   log "release ready: $r" ;;
 
 start)  # start <release id>  → run on the port that is not serving
@@ -447,7 +537,7 @@ status)
   pm2 ls 2>/dev/null | grep -E "$APP_NAME|name" || true
   check_public && echo "Website: OK" || echo "Website: NOT responding normally" ;;
 
-*) echo "usage: deploy-remote.sh lock|unlock|preflight|sync-domain|get-env|put-env|db-info|backup|restore-db|unpack|start|switch|finalize|abort|previous|status"; exit 2 ;;
+*) echo "usage: deploy-remote.sh lock|unlock|preflight|sync-domain|get-env|put-env|drop-env-key|db-info|backup|restore-db|unpack|start|switch|finalize|abort|previous|status"; exit 2 ;;
 esac
 REMOTE
   } >"$TMP_LOCAL/deploy-remote.sh"
@@ -464,6 +554,7 @@ step "Server: $NEW_USER@$SERVER:$SSH_PORT  app=$APP_NAME  dir=$APP_DIR  ($MODE)"
 if [ -n "${DEPLOY_SUDO_PASS:-}" ]; then SUDO_PASS="$DEPLOY_SUDO_PASS"
 else read -r -s -p "sudo password of $NEW_USER on the server: " SUDO_PASS; echo; fi
 
+verify_host_key "$SERVER" "$SSH_PORT" "${SSH_KNOWN_HOSTS:-$HOME/.ssh/known_hosts}" || exit 1
 ssh "${SSH_OPTS[@]}" -o ControlMaster=yes -o ControlPersist=600 -fN "$NEW_USER@$SERVER" \
   || { err "Cannot SSH into the server"; exit 1; }
 ok "Connected to server"
@@ -492,6 +583,23 @@ if [ "$MODE" = rollback ]; then
   exit 0
 fi
 
+# ------------------------------ restore-db ------------------------------------
+if [ "$MODE" = restore ]; then
+  warn "Restore the app database from backup $RESTORE_ID ($APP_DIR/backups/$RESTORE_ID)."
+  warn "Everything written to the database AFTER that backup (orders, messages, documents, users) will be LOST."
+  warn "A fresh safety backup of the current database is taken first."
+  read -r -p "Type the backup id ($RESTORE_ID) to confirm: " ans || true
+  [ "${ans:-}" = "$RESTORE_ID" ] || { err "Not confirmed — nothing changed"; trap - ERR; exit 1; }
+  rr lock "restore-$TS"; LOCKED=1
+  PHASE="restore"
+  rr backup "$TS"; ok "Safety backup: $APP_DIR/backups/$TS"
+  rr restore-db "$RESTORE_ID"
+  rr unlock; LOCKED=0
+  trap - ERR
+  ok "Database restored from $RESTORE_ID (the state before the restore is in backup $TS)"
+  exit 0
+fi
+
 # --------------------------------- deploy -------------------------------------
 step "1) Check local machine"
 cd "$PROJECT_DIR"
@@ -503,7 +611,13 @@ if [ "$IS_GIT" = 1 ] && [ -n "$(git status --porcelain 2>/dev/null)" ]; then
   git status --short | head -15
   confirm "Continue?" y || exit 1
 fi
-[ -d node_modules ] || npm ci
+if [ ! -d node_modules ]; then
+  # no install scripts from arbitrary packages: rebuild only the allow-listed ones, then prisma generate
+  npm ci --ignore-scripts
+  # shellcheck disable=SC2086
+  npm rebuild $REBUILD_PKGS
+  npx --no-install prisma generate
+fi
 GIT_REV="$( [ "$IS_GIT" = 1 ] && git rev-parse --short HEAD 2>/dev/null || echo none)"
 USE_PRISMA=0; { [ -d prisma ] || ls prisma.config.* >/dev/null 2>&1; } && USE_PRISMA=1
 HAS_SEED=0
@@ -519,7 +633,7 @@ if [ "$(kv "$PRE" ENV)" = missing ]; then
   rr put-env "/tmp/app-env.$TS"
 fi
 
-step "2) Back up every database + .env + nginx + pgAdmin on the server"
+step "2) Back up every app database + nginx config on the server (no .env / secrets)"
 PHASE="backup"
 BACKUP_ID="$TS"
 rr backup "$BACKUP_ID"
@@ -529,8 +643,8 @@ rr sync-domain
 
 step "3) Migrate database + build locally"
 PHASE="migrate"
-rr get-env >"$TMP_LOCAL/server.env"; chmod 600 "$TMP_LOCAL/server.env"
-REMOTE_DB_URL="$(grep -E '^DATABASE_URL=' "$TMP_LOCAL/server.env" | tail -1 | cut -d= -f2- | sed -E 's/^"(.*)"$/\1/')"
+( umask 077; rr get-env >"$TMP_LOCAL/server.env" ); chmod 600 "$TMP_LOCAL/server.env"
+REMOTE_DB_URL="$(env_file_get "$TMP_LOCAL/server.env" DATABASE_URL)"
 [ -n "$REMOTE_DB_URL" ] || { err "shared/.env has no DATABASE_URL"; false; }
 DB_LOCAL_PORT=15432
 while port_busy "$DB_LOCAL_PORT"; do DB_LOCAL_PORT=$((DB_LOCAL_PORT + 1)); done
@@ -538,13 +652,21 @@ ssh "${SSH_OPTS[@]}" -O forward -L "$DB_LOCAL_PORT:127.0.0.1:5432" "$NEW_USER@$S
 TUNNEL_OPEN=1
 ok "SSH tunnel: localhost:$DB_LOCAL_PORT → server:5432"
 
-# Build with the server's .env values; database URLs are pointed through the tunnel.
+# Build with selected values from the server's .env; database URLs are pointed through the tunnel.
+# The file is parsed as data (env_file_get) — never sourced — so a tampered server .env cannot run
+# commands on this machine, and only the variables migrate/build need are exported.
 # (prisma.config.ts prefers DIRECT_URL — if it were left as 127.0.0.1:5432 the migration
 #  would hit the database on THIS machine, so every DB URL is rewritten.)
-set -a
-# shellcheck disable=SC1090
-. "$TMP_LOCAL/server.env"
-set +a
+# shellcheck disable=SC2086
+unset $DB_URL_VARS $BUILD_ENV_VARS
+NEXT_PUBLIC_VARS="$(sed -nE 's/^(export[[:space:]]+)?(NEXT_PUBLIC_[A-Za-z0-9_]*)=.*/\2/p' "$TMP_LOCAL/server.env" | sort -u | tr '\n' ' ')"
+for v in $DB_URL_VARS $BUILD_ENV_VARS $NEXT_PUBLIC_VARS; do
+  [[ "$v" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
+  val="$(env_file_get "$TMP_LOCAL/server.env" "$v")"
+  [ -n "$val" ] && export "$v=$val"
+done
+# no DIRECT_URL on the server → use DATABASE_URL (never fall back to a DIRECT_URL from a local .env)
+[ -n "${DIRECT_URL:-}" ] || export DIRECT_URL="$DATABASE_URL"
 for v in $DB_URL_VARS; do
   [ -n "${!v:-}" ] || continue
   printf -v "$v" '%s' "$(printf '%s' "${!v}" | sed -E "s#@[^/@]+/#@127.0.0.1:$DB_LOCAL_PORT/#")"
@@ -566,9 +688,14 @@ if [ "$USE_PRISMA" = 1 ]; then
     *)      [ "$HAS_SEED" = 1 ] && [ "${MIG_BEFORE:-0}" = 0 ] && DO_SEED=1 ;;
   esac
   if [ "$DO_SEED" = 1 ]; then
-    step "Seeding the database (admin: ${ADMIN_EMAIL:-?})"
-    MIGRATED=1   # if anything fails after this, restore the DB to its pre-seed state
-    npx prisma db seed
+    step "Seeding the database — production mode: owner account only (admin: ${ADMIN_EMAIL:-?})"
+    MIGRATED=1   # the database changed in this run (reported on failure; never restored automatically)
+    # ADMIN_PASSWORD is passed only to the seed process (environment, not the command line)
+    SEED_MODE=production ADMIN_PASSWORD="$(env_file_get "$TMP_LOCAL/server.env" ADMIN_PASSWORD)" npx prisma db seed
+    # the initial password is no longer needed on the server
+    rr drop-env-key ADMIN_PASSWORD
+    warn "ADMIN_PASSWORD was removed from the server .env. Log in as ${ADMIN_EMAIL:-the admin} with the password in"
+    warn "  $CONF_DIR/env.production, change it in the admin, then delete the ADMIN_PASSWORD line from that file."
   fi
 fi
 

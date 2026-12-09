@@ -1,4 +1,5 @@
 // ecosystem.config.js — ตั้งค่า PM2 สำหรับ production (ใช้คู่กับ deploy.sh)
+/* eslint-disable @typescript-eslint/no-require-imports -- PM2 อ่านไฟล์นี้เป็น CommonJS */
 //
 // - exec_mode "cluster" + instances >= 2 ทำให้ `pm2 reload` restart ทีละตัว → เว็บไม่ล่ม
 // - cwd ชี้ไปที่ symlink "current" เสมอ deploy.sh จะสลับ symlink ไปยัง release ใหม่
@@ -48,7 +49,8 @@ module.exports = {
       name: "absolute",                         // ต้องตรงกับ APP_NAME ใน deploy.sh
       cwd: APP_DIR,
       script: "node_modules/next/dist/bin/next",
-      args: "start",
+      // ฟังเฉพาะ 127.0.0.1 — เข้าได้ผ่าน nginx เท่านั้น (กันยิง port 3000 ตรง ๆ แล้วปลอม X-Real-IP)
+      args: "start -H 127.0.0.1",
       exec_mode: "cluster",
       instances: 2,                             // หรือ "max"
       listen_timeout: 15000,
@@ -58,6 +60,7 @@ module.exports = {
         ...loadEnv(path.join(APP_DIR, ".env.prod")),
         NODE_ENV: "production",
         PORT: 3000,
+        HOSTNAME: "127.0.0.1",
       },
     },
   ],

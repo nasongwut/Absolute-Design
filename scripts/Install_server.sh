@@ -16,9 +16,19 @@
 #         - no password login (SSH keys only)
 #         - only the new user may log in
 #    5) Install Nginx, PostgreSQL, pgAdmin 4, Node.js, PM2, Certbot,
-#       UFW, Fail2ban, swap, unattended-upgrades
+#       UFW, Fail2ban, swap, unattended-upgrades, nightly encrypted DB backup (systemd timer)
 #    6) Save every value + how-to as Markdown in scripts/servers/<ip>-<time>/
 #       (this folder is git-ignored — it contains passwords, never commit it)
+#
+#  Security notes
+#    - First SSH connection: the server's host key fingerprint is shown and must be confirmed
+#      against the provider console (or pinned: SSH_HOST_FINGERPRINT=SHA256:... bash ...)
+#    - Node.js from the NodeSource apt repo with a pinned signing key (no curl | bash),
+#      PM2 / pgAdmin pinned to exact versions (PM2_VERSION, PGADMIN_IMAGE)
+#    - The deploy user is NOT in the docker group (docker = root); use "sudo docker ..."
+#    - SECRET_BOX_KEY is generated into env.production — keep a copy outside the server backups
+#    - Nightly DB backups are encrypted when BACKUP_AGE_RECIPIENT (age public key) or
+#      BACKUP_GPG_RECIPIENT is given; otherwise plain (600) with a loud warning
 #
 #  Supported servers: Ubuntu 22.04 / 24.04 / 26.04 (apt-based)
 # =============================================================================
@@ -36,6 +46,11 @@ DEF_HEALTH_PATHS="/th /admin-login"   # paths that must return 200 (/ redirects 
 DEF_NODE_MAJOR="24"                   # Next.js 16 needs Node >= 20.9
 DEF_PG_VERSION="18"
 DEF_TIMEZONE="Asia/Bangkok"
+# pinned versions (supply chain) — bump deliberately after checking release notes
+PM2_VERSION="${PM2_VERSION:-7.1.2}"
+PGADMIN_IMAGE="${PGADMIN_IMAGE:-dpage/pgadmin4:9.8}"          # a specific tag (or tag@sha256:<digest>)
+# NodeSource apt signing key (https://github.com/nodesource/distributions) — the install stops if it differs
+NODESOURCE_KEY_FPR="${NODESOURCE_KEY_FPR:-6F71F525282841EEDAF851B42F59B5F99B1BE0B4}"
 HARDEN_FILE="/etc/ssh/sshd_config.d/00-server-hardening.conf"
 
 STACK_ONLY=0
@@ -113,9 +128,34 @@ confirm() {
 
 need() { command -v "$1" >/dev/null 2>&1 || die "Command '$1' not found on this machine"; }
 gen_secret() { openssl rand -hex "${1:-24}"; }
+
+# verify_host_key HOST PORT — first connection: show the server's SSH host key fingerprints and require
+# confirmation against the provider console (or SSH_HOST_FINGERPRINT=SHA256:...), then save to known_hosts.
+# Prevents a man-in-the-middle from capturing the initial root password (no blind "accept-new").
+verify_host_key() {
+  local host="$1" port="$2" kh="$HOME/.ssh/known_hosts" entry scan fps
+  entry="$host"; [ "$port" != 22 ] && entry="[$host]:$port"
+  mkdir -p "$HOME/.ssh"; chmod 700 "$HOME/.ssh"; touch "$kh"; chmod 600 "$kh"
+  ssh-keygen -F "$entry" -f "$kh" >/dev/null 2>&1 && { ok "Host key of $entry already known"; return 0; }
+  scan="$(ssh-keyscan -p "$port" -T 10 -t ed25519,ecdsa,rsa "$host" 2>/dev/null || true)"
+  [ -n "$scan" ] || die "Cannot read the SSH host key of $entry — check IP / port"
+  fps="$(printf '%s\n' "$scan" | ssh-keygen -lf - -E sha256)"
+  warn "First connection to $entry. Host key fingerprints reported by the server:"
+  printf '%s\n' "$fps" | sed 's/^/    /' >&2
+  if [ -n "${SSH_HOST_FINGERPRINT:-}" ]; then
+    printf '%s\n' "$fps" | grep -qF -- "$SSH_HOST_FINGERPRINT" \
+      || die "Host key does not match SSH_HOST_FINGERPRINT=$SSH_HOST_FINGERPRINT — possible MITM, stopping"
+    ok "Host key matches SSH_HOST_FINGERPRINT"
+  else
+    warn "Compare them with the provider's web console (run there: ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub)"
+    confirm "Do the fingerprints match exactly?" n || die "Host key not confirmed — nothing was sent to the server"
+  fi
+  printf '%s\n' "$scan" >>"$kh"
+  ok "Saved host key of $entry to $kh"
+}
 slugify() { printf '%s' "$1" | tr -c 'A-Za-z0-9' '_' | sed 's/__*/_/g; s/^_//; s/_$//'; }
 
-for c in ssh ssh-keygen openssl sed tr; do need "$c"; done
+for c in ssh ssh-keygen ssh-keyscan openssl sed tr; do need "$c"; done
 
 # App name default = "name" in package.json (lower-case, a-z 0-9 _ -)
 PKG_NAME="$(sed -n 's/^[[:space:]]*"name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$PROJECT_DIR/package.json" 2>/dev/null | head -1)"
@@ -143,7 +183,8 @@ fi
 # -----------------------------------------------------------------------------
 # SSH wrappers
 # -----------------------------------------------------------------------------
-SSH_COMMON=(-o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 -o ServerAliveInterval=30)
+# host key must already be in known_hosts (verify_host_key) — never accept an unknown key silently
+SSH_COMMON=(-o StrictHostKeyChecking=yes -o ConnectTimeout=15 -o ServerAliveInterval=30)
 
 ASKPASS="$TMP_LOCAL/askpass.sh"
 cat >"$ASKPASS" <<'EOF'
@@ -260,6 +301,16 @@ ADMIN_PASSWORD="$(gen_secret 10)"
 ask PGADMIN_EMAIL "Email for pgAdmin login" "${GITHUB_EMAIL:-$ADMIN_EMAIL}"
 PGADMIN_PASS="$(gen_secret 12)"
 ask TIMEZONE "Timezone" "$DEF_TIMEZONE"
+echo
+echo "  Nightly database backup (systemd timer, 02:30). Encrypt it with an age public key (age1...)"
+echo "  — keep the matching private key OFF the server. Leave empty to use BACKUP_GPG_RECIPIENT or plain files."
+ask_optional BACKUP_AGE_RECIPIENT "age recipient for backups (age1..., empty = none)"
+BACKUP_AGE_RECIPIENT="${BACKUP_AGE_RECIPIENT:-}"
+BACKUP_GPG_RECIPIENT="${BACKUP_GPG_RECIPIENT:-}"   # gpg key id/email (public key must be imported for root on the server)
+while :; do ask BACKUP_KEEP_DAYS "Keep nightly backups for how many days" "${BACKUP_KEEP_DAYS:-14}"; [[ "$BACKUP_KEEP_DAYS" =~ ^[0-9]+$ ]] && break; warn "Must be a number"; done
+ask_optional RCLONE_REMOTE "Off-host copy: rclone remote:path (empty = none; configure rclone for root on the server)"
+RCLONE_REMOTE="${RCLONE_REMOTE:-}"
+SECRET_BOX_KEY="$(openssl rand -base64 32)"
 ENABLE_SSL="n"
 if [ -n "$DOMAIN" ] && confirm "Issue SSL (Let's Encrypt) now? (DNS for $DOMAIN must already point to $SERVER)" n; then
   ENABLE_SSL="y"
@@ -283,7 +334,12 @@ echo "  Domain        : ${DOMAIN:-(none)}"
 echo "  App           : $APP_NAME  ->  $APP_DIR  (port $APP_PORT)"
 echo "  Health paths  : $HEALTH_PATHS"
 echo "  Node / PG     : $NODE_MAJOR / $PG_VERSION"
+echo "  PM2 / pgAdmin : $PM2_VERSION / $PGADMIN_IMAGE"
+echo "  DB backups    : nightly, keep $BACKUP_KEEP_DAYS days, $( [ -n "$BACKUP_AGE_RECIPIENT$BACKUP_GPG_RECIPIENT" ] && echo encrypted || echo 'NOT encrypted (no recipient)' )${RCLONE_REMOTE:+, copy to $RCLONE_REMOTE}"
 confirm "Start now?" y || die "Cancelled"
+
+# verify the server's SSH host key before sending any password / key to it
+verify_host_key "$SERVER" "$SSH_PORT"
 
 # =============================================================================
 # 2) Create a local SSH key (never overwrites)
@@ -325,6 +381,8 @@ else
 fi
 printf '%s:%s\n' "$NEW_USER" "$NEW_PASS" | chpasswd
 usermod -aG sudo "$NEW_USER"
+# never in the docker group (docker group = root without password) — use "sudo docker ..."
+gpasswd -d "$NEW_USER" docker >/dev/null 2>&1 || true
 
 H="$(getent passwd "$NEW_USER" | cut -d: -f6)"
 install -d -m 700 -o "$NEW_USER" -g "$NEW_USER" "$H/.ssh"
@@ -424,7 +482,9 @@ step "5) Install Nginx, PostgreSQL, pgAdmin, Node.js, PM2, ... (takes several mi
 STACK="$TMP_LOCAL/stack.sh"
 {
   env_header NEW_USER SSH_PORT DOMAIN APP_NAME APP_PORT APP_DIR NODE_MAJOR PG_VERSION \
-             DB_NAME DB_USER DB_PASS PGADMIN_EMAIL PGADMIN_PASS TIMEZONE ENABLE_SSL SSL_EMAIL
+             DB_NAME DB_USER DB_PASS PGADMIN_EMAIL PGADMIN_PASS TIMEZONE ENABLE_SSL SSL_EMAIL \
+             PM2_VERSION PGADMIN_IMAGE NODESOURCE_KEY_FPR \
+             BACKUP_AGE_RECIPIENT BACKUP_GPG_RECIPIENT BACKUP_KEEP_DAYS RCLONE_REMOTE
   cat <<'REMOTE'
 log() { printf '\n--- %s\n' "$*"; }
 H="$(getent passwd "$NEW_USER" | cut -d: -f6)"
@@ -434,6 +494,7 @@ apt-get update -y
 apt-get -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade -y
 apt-get install -y curl ca-certificates gnupg lsb-release git build-essential unzip jq htop \
   ufw fail2ban unattended-upgrades postgresql-common
+apt-get install -y age || echo "!! package 'age' not available — encrypted backups need age (or use BACKUP_GPG_RECIPIENT)"
 
 log "timezone $TIMEZONE"
 timedatectl set-timezone "$TIMEZONE" || true
@@ -450,13 +511,25 @@ fi
 log "unattended-upgrades (automatic security updates)"
 dpkg-reconfigure -f noninteractive unattended-upgrades || true
 
-log "Node.js $NODE_MAJOR (NodeSource) + PM2"
+log "Node.js $NODE_MAJOR (NodeSource signed apt repo) + PM2 $PM2_VERSION"
 if ! command -v node >/dev/null || [ "$(node -v | sed -E 's/^v([0-9]+).*/\1/')" != "$NODE_MAJOR" ]; then
-  curl -fsSL "https://deb.nodesource.com/setup_${NODE_MAJOR}.x" | bash -
+  # no "curl | bash": fetch the repo signing key, check its fingerprint, and pin it with signed-by
+  install -d -m 0755 /etc/apt/keyrings
+  curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key -o /tmp/nodesource-repo.asc
+  fpr="$(gpg --show-keys --with-colons /tmp/nodesource-repo.asc 2>/dev/null | awk -F: '/^fpr:/{print $10; exit}')"
+  if [ "$fpr" != "$NODESOURCE_KEY_FPR" ]; then
+    echo "NodeSource signing key fingerprint is '$fpr', expected '$NODESOURCE_KEY_FPR' — stopping"; exit 1
+  fi
+  gpg --dearmor --yes -o /etc/apt/keyrings/nodesource.gpg /tmp/nodesource-repo.asc
+  chmod 644 /etc/apt/keyrings/nodesource.gpg; rm -f /tmp/nodesource-repo.asc
+  echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_${NODE_MAJOR}.x nodistro main" \
+    > /etc/apt/sources.list.d/nodesource.list
+  printf 'Package: nodejs\nPin: origin deb.nodesource.com\nPin-Priority: 600\n' > /etc/apt/preferences.d/nodesource
+  apt-get update -y
   apt-get install -y nodejs
 fi
 node -v; npm -v
-npm install -g pm2
+npm install -g "pm2@${PM2_VERSION}"
 env PATH="$PATH:/usr/bin" pm2 startup systemd -u "$NEW_USER" --hp "$H" >/dev/null
 systemctl enable "pm2-$NEW_USER" >/dev/null 2>&1 || true
 
@@ -483,19 +556,22 @@ sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname='${DB_NAME}'
 # Production uses "prisma migrate deploy" (no shadow DB), so CREATEDB is not needed
 echo "PostgreSQL listens on localhost only (default) — not exposed to the internet"
 
-log "Docker + pgAdmin 4 (127.0.0.1:5050, reachable only through an SSH tunnel)"
+log "Docker + pgAdmin 4 $PGADMIN_IMAGE (127.0.0.1:5050, reachable only through an SSH tunnel)"
 apt-get install -y docker.io
 systemctl enable --now docker
-usermod -aG docker "$NEW_USER"
+# the deploy user is NOT added to the docker group (that would be root without a password)
+gpasswd -d "$NEW_USER" docker >/dev/null 2>&1 || true
 if ! docker ps -a --format '{{.Names}}' | grep -qx pgadmin; then
+  # password via an env file (600, root only) — not on the command line (ps / shell history)
+  install -d -m 700 /etc/pgadmin
+  ( umask 077
+    printf 'PGADMIN_DEFAULT_EMAIL=%s\nPGADMIN_DEFAULT_PASSWORD=%s\nPGADMIN_LISTEN_ADDRESS=127.0.0.1\nPGADMIN_LISTEN_PORT=5050\nPGADMIN_CONFIG_SERVER_MODE=True\n' \
+      "$PGADMIN_EMAIL" "$PGADMIN_PASS" > /etc/pgadmin/pgadmin.env )
   docker run -d --name pgadmin --restart unless-stopped --network host \
-    -e PGADMIN_DEFAULT_EMAIL="$PGADMIN_EMAIL" \
-    -e PGADMIN_DEFAULT_PASSWORD="$PGADMIN_PASS" \
-    -e PGADMIN_LISTEN_ADDRESS=127.0.0.1 \
-    -e PGADMIN_LISTEN_PORT=5050 \
-    -e PGADMIN_CONFIG_SERVER_MODE=True \
+    --env-file /etc/pgadmin/pgadmin.env \
     -v pgadmin-data:/var/lib/pgadmin \
-    dpage/pgadmin4:latest
+    "$PGADMIN_IMAGE"
+  rm -f /etc/pgadmin/pgadmin.env   # only used for the first start
 else
   echo "pgadmin container already exists (its original password stays — the new one in the summary has no effect)"
   docker start pgadmin >/dev/null || true
@@ -568,6 +644,98 @@ systemctl restart fail2ban
 log "App folder $APP_DIR"
 install -d -o "$NEW_USER" -g "$NEW_USER" -m 755 "$APP_DIR"
 
+log "Nightly PostgreSQL backup ($DB_NAME) — systemd timer ${APP_NAME}-db-backup.timer"
+BK_CONF="/etc/${APP_NAME}-backup.conf"
+if [ ! -f "$BK_CONF" ]; then
+  ( umask 077
+    { echo "# ${APP_NAME} nightly DB backup — read as data by /usr/local/sbin/${APP_NAME}-db-backup"
+      echo "DB_NAME=$DB_NAME"
+      echo "BACKUP_DIR=/var/backups/${APP_NAME}-db"
+      echo "KEEP_DAYS=$BACKUP_KEEP_DAYS"
+      echo "# age public key (age1...) or gpg recipient (key must be imported for root) — encrypts every backup"
+      echo "BACKUP_AGE_RECIPIENT=$BACKUP_AGE_RECIPIENT"
+      echo "BACKUP_GPG_RECIPIENT=$BACKUP_GPG_RECIPIENT"
+      echo "# off-host copy with rclone (configure: sudo rclone config), e.g. b2:my-bucket/${APP_NAME}"
+      echo "RCLONE_REMOTE=$RCLONE_REMOTE"
+    } > "$BK_CONF" )
+else
+  echo "$BK_CONF already exists — kept as is"
+fi
+cat > "/usr/local/sbin/${APP_NAME}-db-backup" <<'BACKUP_SCRIPT'
+#!/usr/bin/env bash
+# Nightly PostgreSQL backup (installed by Install_server.sh). Usage: <this> /etc/<app>-backup.conf
+#   pg_dump -Fc | age -r <recipient>   (or gpg --encrypt -r <recipient>; plain 600 file + warning if neither)
+# Restore test:  age -d -i key.txt <file>.dump.age > /tmp/x.dump && pg_restore -l /tmp/x.dump
+set -Eeuo pipefail
+umask 077
+CONF="${1:?usage: $0 <config file>}"
+cfg() {  # value of KEY in the config (parsed as data, never sourced)
+  local line v=""
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in "$1="*) v="${line#*=}" ;; esac
+  done <"$CONF"
+  printf '%s' "$v"
+}
+DB_NAME="$(cfg DB_NAME)"; BACKUP_DIR="$(cfg BACKUP_DIR)"; KEEP_DAYS="$(cfg KEEP_DAYS)"
+AGE_R="$(cfg BACKUP_AGE_RECIPIENT)"; GPG_R="$(cfg BACKUP_GPG_RECIPIENT)"; RCLONE_REMOTE="$(cfg RCLONE_REMOTE)"
+[[ "$DB_NAME" =~ ^[A-Za-z0-9_]+$ ]] || { echo "invalid DB_NAME in $CONF"; exit 1; }
+[ -n "$BACKUP_DIR" ] || BACKUP_DIR="/var/backups/${DB_NAME}-db"
+[[ "$KEEP_DAYS" =~ ^[0-9]+$ ]] || KEEP_DAYS=14
+install -d -m 700 "$BACKUP_DIR"
+cd /tmp
+base="$BACKUP_DIR/$DB_NAME-$(date +%Y%m%d-%H%M%S).dump"
+dump() { runuser -u postgres -- pg_dump -Fc "$DB_NAME"; }
+if [ -n "$AGE_R" ]; then
+  out="$base.age"; dump | age -r "$AGE_R" -o "$out.partial"
+elif [ -n "$GPG_R" ]; then
+  out="$base.gpg"; dump | gpg --batch --yes --trust-model always --encrypt -r "$GPG_R" -o "$out.partial"
+else
+  out="$base"
+  msg="WARNING: database backup is NOT encrypted — set BACKUP_AGE_RECIPIENT or BACKUP_GPG_RECIPIENT in $CONF"
+  echo "$msg" >&2; logger -p user.warning -t "${DB_NAME}-db-backup" "$msg" || true
+  dump > "$out.partial"
+  pg_restore -l "$out.partial" >/dev/null   # verify the dump is readable
+fi
+[ -s "$out.partial" ] || { echo "backup is empty"; rm -f "$out.partial"; exit 1; }
+mv "$out.partial" "$out"; chmod 600 "$out"
+echo "backup OK: $out ($(du -h "$out" | cut -f1))"
+find "$BACKUP_DIR" -maxdepth 1 -type f -name "$DB_NAME-*.dump*" -mtime +"$KEEP_DAYS" -delete
+if [ -n "$RCLONE_REMOTE" ]; then
+  command -v rclone >/dev/null || { echo "RCLONE_REMOTE is set but rclone is not installed"; exit 1; }
+  rclone copy "$out" "$RCLONE_REMOTE"
+  echo "copied to $RCLONE_REMOTE"
+fi
+BACKUP_SCRIPT
+chmod 700 "/usr/local/sbin/${APP_NAME}-db-backup"
+cat > "/etc/systemd/system/${APP_NAME}-db-backup.service" <<UNIT
+[Unit]
+Description=Nightly PostgreSQL backup of ${DB_NAME}
+After=postgresql.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/${APP_NAME}-db-backup ${BK_CONF}
+Nice=10
+IOSchedulingClass=idle
+UNIT
+cat > "/etc/systemd/system/${APP_NAME}-db-backup.timer" <<UNIT
+[Unit]
+Description=Nightly PostgreSQL backup of ${DB_NAME}
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+RandomizedDelaySec=20m
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now "${APP_NAME}-db-backup.timer"
+if [ -z "$BACKUP_AGE_RECIPIENT$BACKUP_GPG_RECIPIENT" ]; then
+  echo "!! WARNING: nightly backups are NOT encrypted — set BACKUP_AGE_RECIPIENT in $BK_CONF"
+fi
+
 if [ "$ENABLE_SSL" = y ] && [ -n "$DOMAIN" ]; then
   log "Issue SSL for $DOMAIN"
   certbot --nginx --non-interactive --agree-tos -m "$SSL_EMAIL" -d "$DOMAIN" -d "www.$DOMAIN" --redirect \
@@ -582,6 +750,7 @@ echo "pm2:    $(pm2 -v 2>/dev/null | tail -1)"
 echo "nginx:  $(nginx -v 2>&1)"
 echo "psql:   $(psql --version)"
 echo "docker: $(docker --version)"
+echo "backup: $(systemctl list-timers "${APP_NAME}-db-backup.timer" --no-pager 2>/dev/null | sed -n 2p)"
 echo "STACK_DONE"
 REMOTE
 } >"$STACK"
@@ -640,13 +809,16 @@ SITE_URL="http://${DOMAIN:-$SERVER}"; [ -n "$DOMAIN" ] && SITE_URL="https://$DOM
   printf 'DIRECT_URL="%s"\n' "$DATABASE_URL"
   printf 'SITE_URL="%s"\n' "$SITE_URL"
   printf 'ADMIN_EMAIL="%s"\n' "$ADMIN_EMAIL"
+  # used once by the first deploy's seed, then removed from the server .env by first_deploy.sh
   printf 'ADMIN_PASSWORD="%s"\n' "$ADMIN_PASSWORD"
+  # encrypts secrets stored in the database (Microsoft client secret) — keep a copy outside the server backups
+  printf 'SECRET_BOX_KEY="%s"\n' "$SECRET_BOX_KEY"
   # any other keys listed in .env.example (empty — fill them in before deploying)
   if [ -f "$PROJECT_DIR/.env.example" ]; then
     grep -E '^[[:space:]]*(export[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*=' "$PROJECT_DIR/.env.example" \
       | sed -E 's/^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=.*/\2/' | sort -u \
       | while read -r k; do
-          case " NODE_ENV DATABASE_URL DIRECT_URL SITE_URL ADMIN_EMAIL ADMIN_PASSWORD " in *" $k "*) continue ;; esac
+          case " NODE_ENV DATABASE_URL DIRECT_URL SITE_URL ADMIN_EMAIL ADMIN_PASSWORD SECRET_BOX_KEY " in *" $k "*) continue ;; esac
           printf '%s=""\n' "$k"
         done
   fi
@@ -740,13 +912,25 @@ ssh -T git@github.com     # should print "Hi <username>! You've successfully aut
 | DATABASE_URL | \`$DATABASE_URL\` |
 
 \`\`\`bash
-psql "$DATABASE_URL"          # on the server
-sudo -u postgres psql          # as superuser
+# on the server — keep the password out of the command line / shell history:
+sudo -u postgres psql -d $DB_NAME                     # as superuser (peer auth, no password)
+# or as $DB_USER with a ~/.pgpass file (chmod 600):  127.0.0.1:5432:$DB_NAME:$DB_USER:<password>
+psql -h 127.0.0.1 -U $DB_USER -d $DB_NAME
 \`\`\`
+
+### Backups
+
+- Nightly (02:30): \`/usr/local/sbin/${APP_NAME}-db-backup\` via \`${APP_NAME}-db-backup.timer\`,
+  settings in \`/etc/${APP_NAME}-backup.conf\` (files in \`/var/backups/${APP_NAME}-db\`, kept $BACKUP_KEEP_DAYS days)
+- Encryption: $( if [ -n "$BACKUP_AGE_RECIPIENT" ]; then echo "age → \`$BACKUP_AGE_RECIPIENT\`"; elif [ -n "$BACKUP_GPG_RECIPIENT" ]; then echo "gpg → \`$BACKUP_GPG_RECIPIENT\`"; else echo "**NONE — set BACKUP_AGE_RECIPIENT in the config**"; fi )
+- Off-host copy: ${RCLONE_REMOTE:-none (set RCLONE_REMOTE + \`sudo apt install rclone && sudo rclone config\`)}
+- Run now / check: \`sudo systemctl start ${APP_NAME}-db-backup.service && sudo journalctl -u ${APP_NAME}-db-backup -n 20\`
+- Test a restore regularly: \`age -d -i key.txt <file>.dump.age > /tmp/x.dump && pg_restore -l /tmp/x.dump\`
+- Deploy-time backups (\`$APP_DIR/backups/<id>\`) contain only database dumps + nginx config — **no .env**.
 
 ## 5. pgAdmin 4
 
-pgAdmin runs in Docker on \`127.0.0.1:5050\` (not exposed to the internet). Open an SSH tunnel:
+pgAdmin (\`$PGADMIN_IMAGE\`) runs in Docker on \`127.0.0.1:5050\` (not exposed to the internet). Open an SSH tunnel:
 
 \`\`\`bash
 $TUNNEL
@@ -773,14 +957,21 @@ bash $REL_SCRIPT/deploy.sh --status           # running release / releases / bac
 bash $REL_SCRIPT/deploy.sh --rollback         # back to the previous release
 \`\`\`
 
-First admin account (created by the seed on the first deploy):
+First admin account (created by the seed on the first deploy — owner account only, no demo data):
 
 | Item | Value |
 |---|---|
 | ADMIN_EMAIL | \`$ADMIN_EMAIL\` |
-| ADMIN_PASSWORD | \`$ADMIN_PASSWORD\` |
+| ADMIN_PASSWORD | not stored here — see \`ADMIN_PASSWORD\` in \`env.production\` (same folder) |
 
-Change these in \`env.production\` before the first deploy if you like, and change the password in the admin after logging in.
+After the first successful seed, first_deploy.sh removes ADMIN_PASSWORD from the server .env.
+Log in, change the password in the admin, then delete the ADMIN_PASSWORD line from \`env.production\`.
+
+### SECRET_BOX_KEY
+
+\`env.production\` contains \`SECRET_BOX_KEY\` (encrypts the Microsoft client secret stored in the database).
+**Keep a copy outside the server and outside the server backup set** (e.g. a password manager).
+Losing it = re-enter the Microsoft client secret in the admin. Never store it next to the database backups.
 
 ## 7. Common commands
 
@@ -790,7 +981,7 @@ pm2 logs
 sudo nginx -t && sudo systemctl reload nginx
 sudo tail -f /var/log/nginx/error.log
 sudo systemctl status postgresql
-docker ps                              # pgAdmin
+sudo docker ps                         # pgAdmin (the deploy user is not in the docker group)
 sudo ufw status
 sudo fail2ban-client status sshd
 \`\`\`
@@ -822,7 +1013,13 @@ chmod 600 "$SUMMARY" "$OUT_DIR/env.production"
 [ -f "$OUT_DIR/github_key_on_server.pub" ] && chmod 644 "$OUT_DIR/github_key_on_server.pub"
 
 step "Done 🎉"
-cat "$SUMMARY"
+# the summary contains passwords — do not print it (stdout is also written to install.log)
+echo "  Server  : $SERVER:$SSH_PORT  user $NEW_USER"
+echo "  SSH     : $SSH_FULL"
+echo "  Website : $SITE_URL"
+echo "  Open $SUMMARY for passwords and how-tos (keep it private)."
+[ -z "$BACKUP_AGE_RECIPIENT$BACKUP_GPG_RECIPIENT" ] && warn "Nightly DB backups are NOT encrypted — set BACKUP_AGE_RECIPIENT in /etc/${APP_NAME}-backup.conf on the server"
+warn "Copy SECRET_BOX_KEY from $OUT_DIR/env.production to a password manager (outside the server backups)"
 echo
 ok "All values saved to: $SUMMARY"
 ok "Production .env: $OUT_DIR/env.production"

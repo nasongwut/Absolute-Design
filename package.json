@@ -16,7 +16,7 @@
     "db:studio": "dotenv run -q -f .env.dev -- prisma studio",
     "db:generate": "prisma generate",
     "db:deploy:prod": "dotenv run -q -f .env.prod -- prisma migrate deploy",
-    "db:seed:control": "dotenv run -q -f .env.dev -- tsx scripts/control-seed.mjs",
+    "db:seed:control": "dotenv run -q -f .env.dev -- tsx scripts/control-seed.mjs --allow-destructive",
     "db:seed:prod": "prisma generate && dotenv run -q -f .env.prod -- prisma db seed",
     "postinstall": "prisma generate && (prisma skills sync || exit 0)"
   },
@@ -51,5 +51,11 @@
     "fsevents@2.3.3": true,
     "prisma@7.10.1": true,
     "puppeteer@26.0.0": true
+  },
+  "overrides": {
+    "effect": "3.22.5",
+    "@typescript-eslint/typescript-estree": {
+      "minimatch": "11.0.10"
+    }
   }
 }

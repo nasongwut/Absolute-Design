@@ -1,23 +1,33 @@
 // ข้อมูลตัวอย่างของระบบควบคุมบริษัท (/control-company) สำหรับ dev — แต่งขึ้น ไม่ใช่ข้อมูลจริง · รันซ้ำได้ (upsert)
-//   npm run db:seed:control
+//   npm run db:seed:control   (ใช้ .env.dev + --allow-destructive; ฐานข้อมูลต้องชื่อ *_dev / *_test)
 // ย้ายมาจาก Absolute-Design-control/prisma/seed.mjs: ตาราง cc_* · ไฟล์ตัวอย่างเก็บในตาราง media (ไม่ใช้โฟลเดอร์จำลองบนเครื่อง)
-// ห้ามรันใน production · ไม่รันกับฐานข้อมูลนอกเครื่อง (เช่น Neon) เว้นแต่ตั้ง ALLOW_SEED_REMOTE=1
-import { PrismaPg } from "@prisma/adapter-pg";
-import path from "node:path";
-import { PrismaClient } from "../generated/prisma/client";
-
-if (process.env.NODE_ENV === "production" && process.env.ALLOW_SEED_PRODUCTION !== "1") {
-  console.error("seed ใช้เฉพาะ dev เท่านั้น (ถ้าต้องการจริง ใช้ ./scripts/seed-data.sh --production)");
+// สคริปต์นี้ "ลบ" งาน (cc_jobs) และสมุดรายวัน (cc_journal_entries) ทั้งหมดก่อนใส่ข้อมูลตัวอย่าง จึงมีด่านกันรันผิดฐานข้อมูล:
+//   1) ห้ามรันเมื่อ NODE_ENV=production
+//   2) ต้องยืนยันว่ายอมให้ลบข้อมูล: ALLOW_DESTRUCTIVE_SEED=1 หรือ --allow-destructive (npm run db:seed:control ส่งให้ — ใช้กับ .env.dev เท่านั้น)
+//   3) ชื่อฐานข้อมูลต้องลงท้าย _dev หรือ _test (เช่น absolute_dev) — ฐานข้อมูลจริงบนเซิร์ฟเวอร์ก็เป็น 127.0.0.1 จึงเช็ก host อย่างเดียวไม่พอ
+//   4) ไม่รันกับฐานข้อมูลนอกเครื่อง (เช่น Neon) เว้นแต่ตั้ง ALLOW_SEED_REMOTE=1
+const fail = (msg) => {
+  console.error(`✘ ${msg}`);
   process.exit(1);
-}
+};
+
+if (process.env.NODE_ENV === "production") fail("seed ระบบควบคุมบริษัทใช้เฉพาะ dev เท่านั้น (NODE_ENV=production)");
+
+if (process.env.ALLOW_DESTRUCTIVE_SEED !== "1" && !process.argv.includes("--allow-destructive"))
+  fail("สคริปต์นี้ลบงานและสมุดรายวันทั้งหมดในฐานข้อมูล — ถ้าแน่ใจว่าเป็นฐานข้อมูล dev ให้รัน npm run db:seed:control (หรือตั้ง ALLOW_DESTRUCTIVE_SEED=1)");
 
 const url = process.env.DATABASE_URL ?? "";
 let host = "";
-try { host = new URL(url).hostname; } catch { /* ไม่ใช่ URL */ }
-if (!["localhost", "127.0.0.1", "::1", "[::1]"].includes(host) && process.env.ALLOW_SEED_REMOTE !== "1") {
-  console.error(`ไม่ใส่ข้อมูลตัวอย่างลงฐานข้อมูลนอกเครื่อง (${host || "ไม่ทราบ"}) — ถ้าแน่ใจว่าเป็นฐานข้อมูล dev ให้ตั้ง ALLOW_SEED_REMOTE=1`);
-  process.exit(1);
-}
+let dbName = "";
+try {
+  const u = new URL(url);
+  host = u.hostname;
+  dbName = decodeURIComponent(u.pathname.replace(/^\/+/, ""));
+} catch { /* ไม่ใช่ URL */ }
+if (!/[_-](dev|test)$/i.test(dbName))
+  fail(`ชื่อฐานข้อมูล "${dbName || "ไม่ทราบ"}" ไม่ได้ลงท้าย _dev หรือ _test — ไม่ใส่ข้อมูลตัวอย่าง (กันลบข้อมูลจริง)`);
+if (!["localhost", "127.0.0.1", "::1", "[::1]"].includes(host) && process.env.ALLOW_SEED_REMOTE !== "1")
+  fail(`ไม่ใส่ข้อมูลตัวอย่างลงฐานข้อมูลนอกเครื่อง (${host || "ไม่ทราบ"}) — ถ้าแน่ใจว่าเป็นฐานข้อมูล dev ให้ตั้ง ALLOW_SEED_REMOTE=1`);
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
 // ชื่อเดิมของต้นทาง → model Cc* (ตาราง cc_*)
 const prisma = {

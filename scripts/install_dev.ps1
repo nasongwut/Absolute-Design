@@ -237,21 +237,36 @@ if ($WithWsl) {
 if (-not $SkipProject) {
   Set-Location $ProjectDir
   Step '5) .env.dev'
+  # SECRET_BOX_KEY: 32 random bytes (base64) - encrypts secrets stored in the database (see .env.example)
+  $boxBytes = New-Object byte[] 32
+  [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($boxBytes)
+  $boxKey = [Convert]::ToBase64String($boxBytes)
   if (Test-Path $EnvFile) {
     Ok '.env.dev exists (not changed)'
+    if (-not (Select-String -Path $EnvFile -Pattern '^(export\s+)?SECRET_BOX_KEY=' -Quiet)) {
+      Add-Content -Path $EnvFile -Encoding ascii -Value @('', '# encrypts secrets stored in the database (openssl rand -base64 32)', "SECRET_BOX_KEY=`"$boxKey`"")
+      Ok 'Added SECRET_BOX_KEY to .env.dev'
+    }
   } else {
     @(
       '# Local development - used by npm run dev / db:migrate / db:seed / db:studio'
+      '# all variables: see .env.example'
       "DATABASE_URL=`"$DefDatabaseUrl`""
       "ADMIN_EMAIL=`"$DefAdminEmail`""
       "ADMIN_PASSWORD=`"$DefAdminPassword`""
       'SITE_URL="http://localhost:3000"'
+      '# encrypts secrets stored in the database (openssl rand -base64 32)'
+      "SECRET_BOX_KEY=`"$boxKey`""
     ) | Set-Content -Path $EnvFile -Encoding ascii
     Ok '.env.dev created'
   }
 
-  Step '5) npm ci (installs dependencies and runs prisma generate)'
-  if (Test-Path 'package-lock.json') { Run 'npm.cmd' @('ci', '--no-audit', '--no-fund') } else { Run 'npm.cmd' @('install', '--no-audit', '--no-fund') }
+  # install scripts of dependencies are not run blindly: npm ci --ignore-scripts, then only the
+  # allow-listed packages (package.json "allowScripts") are rebuilt, then prisma generate
+  Step '5) npm ci --ignore-scripts + rebuild allow-listed packages + prisma generate'
+  if (Test-Path 'package-lock.json') { Run 'npm.cmd' @('ci', '--ignore-scripts', '--no-audit', '--no-fund') } else { Run 'npm.cmd' @('install', '--ignore-scripts', '--no-audit', '--no-fund') }
+  Run 'npm.cmd' @('rebuild', '@prisma/engines', 'prisma', 'esbuild', 'puppeteer')
+  Run 'npx.cmd' @('--no-install', 'prisma', 'generate')
 
   # Migrate + seed only a database on THIS machine. A remote one (Neon, a shared
   # dev server, production...) is never changed by this script.

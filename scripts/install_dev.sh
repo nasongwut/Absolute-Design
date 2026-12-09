@@ -249,23 +249,36 @@ fi
 if [ "$SKIP_PROJECT" = 0 ]; then
   cd "$PROJECT_DIR"
   step "5) .env.dev"
+  # SECRET_BOX_KEY: 32 random bytes (base64) — encrypts secrets stored in the database (see .env.example)
+  gen_box_key() { openssl rand -base64 32 2>/dev/null || node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("base64"))'; }
   if [ -f "$ENV_FILE" ]; then
     ok ".env.dev exists (not changed)"
+    if ! grep -qE '^(export[[:space:]]+)?SECRET_BOX_KEY=' "$ENV_FILE"; then
+      printf '\n# encrypts secrets stored in the database (openssl rand -base64 32)\nSECRET_BOX_KEY="%s"\n' "$(gen_box_key)" >>"$ENV_FILE"
+      ok "Added SECRET_BOX_KEY to .env.dev"
+    fi
   else
     umask 077
     cat >"$ENV_FILE" <<EOF
 # Local development — used by npm run dev / db:migrate / db:seed / db:studio
+# all variables: see .env.example
 DATABASE_URL="$DEF_DATABASE_URL"
 ADMIN_EMAIL="$DEF_ADMIN_EMAIL"
 ADMIN_PASSWORD="$DEF_ADMIN_PASSWORD"
 SITE_URL="http://localhost:3000"
+# encrypts secrets stored in the database (openssl rand -base64 32)
+SECRET_BOX_KEY="$(gen_box_key)"
 EOF
     umask 022
     ok ".env.dev created"
   fi
 
-  step "5) npm ci (installs dependencies and runs prisma generate)"
-  if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+  # install scripts of dependencies are not run blindly: npm ci --ignore-scripts, then only the
+  # allow-listed packages (package.json "allowScripts") are rebuilt, then prisma generate
+  step "5) npm ci --ignore-scripts + rebuild allow-listed packages + prisma generate"
+  if [ -f package-lock.json ]; then npm ci --ignore-scripts --no-audit --no-fund; else npm install --ignore-scripts --no-audit --no-fund; fi
+  npm rebuild @prisma/engines prisma esbuild puppeteer fsevents
+  npx --no-install prisma generate
 
   # Migrate + seed only a database on THIS machine. A remote one (Neon, a shared
   # dev server, production...) is never changed by this script.

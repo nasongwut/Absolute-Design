@@ -35,7 +35,7 @@ powershell -ExecutionPolicy Bypass -File scripts\install_dev.ps1 -WithApps -With
 | Node.js ตาม `.nvmrc` (24) | ใช้ nvm ถ้ามีอยู่แล้ว ไม่งั้นใช้ `node@24` ของ Homebrew | nvm-windows → `nvm install 24` |
 | PostgreSQL 18 | `postgresql@18` (brew services, port 5432) | `PostgreSQL.PostgreSQL.18` (Windows service, port 5432) |
 | role + database | สร้างตาม `DATABASE_URL` ใน `.env.dev` (ค่าเริ่มต้น `postgres` / `postgres` / `absolute_dev`) | เหมือนกัน — รหัส superuser `postgres` ใช้ค่าจาก `.env.dev` |
-| โปรเจกต์ | สร้าง `.env.dev` (ถ้ายังไม่มี) → `npm ci` → `prisma migrate deploy` → `npm run db:seed` | เหมือนกัน |
+| โปรเจกต์ | สร้าง `.env.dev` (ถ้ายังไม่มี — สุ่ม `SECRET_BOX_KEY` ให้) → `npm ci --ignore-scripts` → `npm rebuild` เฉพาะแพ็กเกจที่อนุญาต → `prisma generate` → `prisma migrate deploy` → `npm run db:seed` | เหมือนกัน |
 | ทางเลือก | `--with-apps`: VS Code, pgAdmin 4 | `-WithApps`: VS Code, pgAdmin 4 · `-WithWsl`: WSL + Ubuntu |
 
 ตัวเลือกอื่น: `--skip-db` / `-SkipDb` (ไม่ติดตั้ง PostgreSQL), `--skip-project` / `-SkipProject` (ติดตั้งแค่เครื่องมือ),
@@ -55,7 +55,12 @@ npm run db:studio    # ดูข้อมูลในฐานข้อมูล
 - ถ้ามี PostgreSQL รันอยู่ที่ port 5432 แล้ว (เช่น Postgres.app, Docker) สคริปต์จะใช้ตัวนั้น ไม่ติดตั้งซ้ำ
 - ถ้า `.env.dev` ชี้ไปฐานข้อมูลบนคลาวด์ (เช่น Neon) สคริปต์จะข้ามการติดตั้ง PostgreSQL บนเครื่อง **และไม่รัน migrate / seed**
   (ฐานข้อมูลนอกเครื่องไม่ถูกแตะเด็ดขาด) ถ้าเป็นฐานข้อมูล dev ของคุณเอง ให้รัน `npm run db:migrate` และ `npm run db:seed` เอง
-- ไม่แก้ `.env.dev` ที่มีอยู่แล้ว และไม่เปลี่ยนรหัสผ่านของ role ที่มีอยู่แล้ว
+- ไม่แก้ `.env.dev` ที่มีอยู่แล้ว (ยกเว้นเติม `SECRET_BOX_KEY` ถ้ายังไม่มี) และไม่เปลี่ยนรหัสผ่านของ role ที่มีอยู่แล้ว
+- ตัวแปรทั้งหมดดูที่ `.env.example` (ที่ root ของโปรเจกต์)
+- `npm install` ปกติจะรัน `postinstall` ใน `package.json` (`prisma generate` + `prisma skills sync` ซึ่งเขียนไฟล์คู่มือของ agent — ไม่จำเป็น)
+  สคริปต์ติดตั้ง / deploy ใช้ `npm ci --ignore-scripts` แล้วรันเฉพาะขั้นที่ต้องใช้เอง: `npm rebuild @prisma/engines prisma esbuild puppeteer` + `npx prisma generate`
+- `npm run db:seed:control` (ข้อมูลตัวอย่างระบบควบคุมบริษัท) **ลบงานและสมุดรายวันทั้งหมด** — ใช้ได้เฉพาะฐานข้อมูลที่ชื่อลงท้าย `_dev` / `_test`
+  (สคริปต์ npm ส่ง `--allow-destructive` ให้ และใช้ `.env.dev` เท่านั้น · ถ้ารันเองต้องตั้ง `ALLOW_DESTRUCTIVE_SEED=1`)
 - role ที่สร้างให้เป็น superuser เพื่อให้ `prisma migrate dev` สร้าง shadow database ได้ — ใช้กับเครื่อง dev เท่านั้น
 - **Windows:** สคริปต์ server/deploy (`Install_server.sh`, `deploy.sh`) ใช้ SSH multiplexing ซึ่ง Git Bash ไม่รองรับ
   ให้รันใน WSL (ติดตั้งด้วย `-WithWsl`) หรือบน macOS
@@ -90,7 +95,11 @@ bash scripts/Install_server.sh
 ```
 
 สคริปต์จะถาม: IP, root password, ชื่อ user ใหม่ + รหัสผ่าน (ใช้กับ sudo), email GitHub,
-domain และ email ของ admin คนแรก ตอบ `n` ที่คำถาม "Issue SSL now?" ถ้า DNS ยังไม่ชี้มาที่ server (ไปทำในขั้นที่ 2)
+domain, email ของ admin คนแรก และการ backup (age public key, จำนวนวัน, rclone remote) ตอบ `n` ที่คำถาม "Issue SSL now?" ถ้า DNS ยังไม่ชี้มาที่ server (ไปทำในขั้นที่ 2)
+
+**ครั้งแรกที่เชื่อมต่อ** สคริปต์แสดง fingerprint ของ SSH host key ของ server — **เทียบกับหน้า console ของผู้ให้บริการ**
+(บน server: `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`) ก่อนตอบ `y` (กันคนดักกลางทางขโมยรหัส root)
+หรือระบุล่วงหน้า: `SSH_HOST_FINGERPRINT=SHA256:xxxx bash scripts/Install_server.sh`
 
 **Service ที่ติดตั้งให้**
 
@@ -99,8 +108,9 @@ domain และ email ของ admin คนแรก ตอบ `n` ที่�
 | OpenSSH (ล็อกแล้ว) | เข้า server | ห้าม root, ห้าม password, เข้าได้เฉพาะ user ใหม่ด้วย SSH key |
 | Nginx | reverse proxy → Next.js | site config: `/etc/nginx/sites-available/absolute` |
 | PostgreSQL 18 | database | ฟังเฉพาะ localhost, สร้าง DB + user ให้ |
-| pgAdmin 4 (Docker) | จัดการ database ผ่านเว็บ | เข้าผ่าน SSH tunnel เท่านั้น → `http://localhost:5050` |
-| Node.js 24 + PM2 | รัน Next.js, start เองตอน reboot | process ชื่อ `absolute-3000` / `absolute-3001` |
+| pgAdmin 4 (Docker, pin เวอร์ชัน `PGADMIN_IMAGE`) | จัดการ database ผ่านเว็บ | เข้าผ่าน SSH tunnel เท่านั้น → `http://localhost:5050` · ใช้ `sudo docker ...` (user ไม่อยู่กลุ่ม docker) |
+| Node.js 24 (apt repo NodeSource + ตรวจ signing key) + PM2 (pin `PM2_VERSION`) | รัน Next.js (ฟัง 127.0.0.1 เท่านั้น), start เองตอน reboot | process ชื่อ `absolute-3000` / `absolute-3001` |
+| Backup รายคืน (`absolute-db-backup.timer`) | `pg_dump` ทุกคืน 02:30 → เข้ารหัสด้วย age/gpg → เก็บ N วัน → (ถ้าตั้ง) copy นอกเครื่องด้วย rclone | ดูหัวข้อ "Backup และกุญแจ" ด้านล่าง |
 | Certbot | SSL Let's Encrypt | ต่ออายุอัตโนมัติ (`certbot.timer`) |
 | UFW | firewall | เปิดเฉพาะ port SSH, 80, 443 |
 | Fail2ban | กันเดารหัส SSH | แบน 1 ชม. เมื่อผิด 5 ครั้ง |
@@ -151,19 +161,22 @@ domain และ email ของ admin คนแรก ตอบ `n` ที่�
 ### 3.1 Deploy ครั้งแรก
 
 1. ตรวจไฟล์ `scripts/servers/<server>/env.production` — ไฟล์นี้จะถูกส่งขึ้นเป็น `/var/www/absolute/shared/.env` ครั้งแรกครั้งเดียว
-   มี `DATABASE_URL`, `DIRECT_URL`, `SITE_URL`, `ADMIN_EMAIL` และ `ADMIN_PASSWORD` (สุ่มให้) อยู่แล้ว
-   (seed ใช้สองค่าหลังสร้างบัญชี admin คนแรก) ถ้าแอปต้องใช้ค่าอื่นเพิ่ม ให้ใส่ก่อน deploy
+   มี `DATABASE_URL`, `DIRECT_URL`, `SITE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (สุ่มให้) และ `SECRET_BOX_KEY` (สุ่มให้) อยู่แล้ว
+   (seed ใช้ `ADMIN_*` สร้างบัญชีเจ้าของระบบคนแรก) ถ้าแอปต้องใช้ค่าอื่นเพิ่ม (ดู `.env.example`) ให้ใส่ก่อน deploy
+   **คัดลอก `SECRET_BOX_KEY` ไปเก็บใน password manager — นอกเซิร์ฟเวอร์และนอกชุด backup**
 2. Deploy
 
    ```bash
    bash scripts/first_deploy.sh
    ```
 
-   สคริปต์จะ backup ทุก database → migrate → seed (เฉพาะ database ว่าง) → build บน local → อัปโหลด →
+   สคริปต์จะ backup ทุก database → migrate → seed แบบ production (เฉพาะ database ว่าง: สร้างเฉพาะบัญชีเจ้าของระบบ
+   ไม่มีข้อมูลตัวอย่าง) → ลบ `ADMIN_PASSWORD` ออกจาก `.env` บน server → build บน local → อัปโหลด →
    รันเวอร์ชันใหม่คู่ขนาน → health check → สลับแบบเว็บไม่ล่ม
-   ถ้าขั้นไหนล้มจะ rollback ให้เอง (เว็บยังเป็นเวอร์ชันเดิม)
+   ถ้าขั้นไหนล้มจะถอดเวอร์ชันใหม่ให้เอง (เว็บยังเป็นเวอร์ชันเดิม) — **ไม่กู้ database อัตโนมัติ** ดู "Restore database เอง"
 3. เปิด `https://example.com` และหลังบ้านที่ `https://example.com/admin-login`
-   แล้วเปลี่ยนรหัสผ่าน admin และแก้ข้อมูลตัวอย่างที่ seed สร้างไว้
+   login ด้วย `ADMIN_EMAIL` + `ADMIN_PASSWORD` จาก `env.production` บนเครื่อง local → เปลี่ยนรหัสผ่าน →
+   ลบบรรทัด `ADMIN_PASSWORD` ออกจาก `env.production`
 
 ### 3.2 อัปเกรด เมื่อพัฒนาระบบเพิ่ม
 
@@ -185,7 +198,12 @@ bash scripts/deploy.sh
 ```
 
 สคริปต์จะ backup ทุก database ก่อน → รัน migration ใหม่ → build → สลับแบบเว็บไม่ล่ม →
-ถ้าพังจะ rollback ทั้งโค้ดและ database ให้เอง
+ถ้าพังจะถอดเวอร์ชันใหม่ (เว็บยังเป็นเวอร์ชันเดิม) แต่ **ไม่ย้อน database ให้อัตโนมัติ** เพราะจะทำให้คำสั่งซื้อ / ข้อความ /
+เอกสารที่เข้ามาระหว่าง deploy หาย — สคริปต์จะพิมพ์รหัส backup และคำสั่ง `--restore-db` ให้ผู้ดูแลตัดสินใจเอง
+
+> **Backup ฐานข้อมูลก่อน deploy migration ที่แก้ข้อมูล** เช่น `20261208160000_unify_products` (รวมสินค้าบนเว็บกับ Part No.
+> และเขียนทับสต็อกบนเว็บ) — `first_deploy.sh` ทำ backup ให้ในขั้นที่ 2 ทุกครั้ง; ถ้า deploy วิธีอื่น ให้ `pg_dump` เองก่อน
+> และเก็บไฟล์ไว้จนตรวจข้อมูลแล้ว
 
 **กรณีพิเศษ**
 
@@ -205,6 +223,7 @@ bash scripts/deploy.sh
 | `bash scripts/deploy.sh` | deploy / อัปเกรด |
 | `bash scripts/deploy.sh --status` | ดู release ที่รันอยู่, release, backup |
 | `bash scripts/deploy.sh --rollback` | ย้อนกลับเวอร์ชันก่อนหน้า |
+| `bash scripts/deploy.sh --restore-db <เวลา backup>` | กู้ database จาก backup ตอน deploy (ต้องพิมพ์รหัส backup ยืนยัน · backup ข้อมูลปัจจุบันให้ก่อน) |
 | `ssh absolute-server` แล้ว `pm2 logs` | ดู log ของเว็บ |
 
 **เช็กลิสต์ว่าครบแล้ว**
@@ -215,6 +234,29 @@ bash scripts/deploy.sh
 - [ ] หน้าเว็บมี CSS ครบ, `/admin-login` ใช้ได้
 - [ ] `bash scripts/deploy.sh --status` แสดง "Website: OK"
 - [ ] สำรอง `scripts/servers/` (รหัสผ่าน + key) ไว้ในที่ปลอดภัย
+- [ ] เก็บ `SECRET_BOX_KEY` ไว้ใน password manager (นอก server และนอกชุด backup)
+- [ ] backup รายคืนเข้ารหัส (`BACKUP_AGE_RECIPIENT`) และทดลองกู้คืนแล้วอย่างน้อยหนึ่งครั้ง
+- [ ] ลบ `ADMIN_PASSWORD` ออกจาก `env.production` หลังเปลี่ยนรหัสผ่าน admin แล้ว
+
+## Backup และกุญแจ (SECRET_BOX_KEY)
+
+**SECRET_BOX_KEY** — กุญแจ 32 ไบต์ (`openssl rand -base64 32`) ใน `shared/.env` ใช้เข้ารหัสค่าลับที่เก็บในฐานข้อมูล
+(เช่น Microsoft client secret) แยกจากรหัสผ่านฐานข้อมูล
+- **เก็บสำเนาไว้นอก server และนอกชุด backup ของ server** (password manager / vault) — backup ฐานข้อมูลอย่างเดียวจึงถอดรหัสค่าลับไม่ได้
+- **ทำหาย = ต้องกรอก Microsoft client secret ใหม่** ในหลังบ้าน (ตั้งค่า Key ต่างๆ)
+- server เดิมที่ยังไม่มี `SECRET_BOX_KEY`: เพิ่มบรรทัดใน `shared/.env` แล้ว deploy — ค่าที่เข้ารหัสแบบเดิม (v1) ยังอ่านได้
+  และระบบเข้ารหัสใหม่เป็น v2 ให้อัตโนมัติเมื่อมีการอ่านครั้งแรก
+- ถ้าไม่ตั้ง `SECRET_BOX_KEY` ระบบใช้กุญแจจาก `DATABASE_URL` แบบเดิม (มีคำเตือนใน log) และ**ไม่ยอมทำงาน**ถ้า `DATABASE_URL` ไม่มีรหัสผ่าน
+
+**Backup รายคืน** (ติดตั้งโดย `Install_server.sh`)
+- `/usr/local/sbin/absolute-db-backup` + `absolute-db-backup.timer` (02:30) ตั้งค่าใน `/etc/absolute-backup.conf`:
+  `BACKUP_AGE_RECIPIENT` (age public key `age1...`) หรือ `BACKUP_GPG_RECIPIENT`, `KEEP_DAYS`, `RCLONE_REMOTE`
+- ไม่ตั้ง recipient = ไฟล์ไม่เข้ารหัส (600) และมีคำเตือนใน journal ทุกครั้ง
+- copy นอกเครื่อง: `sudo apt install rclone && sudo rclone config` แล้วตั้ง `RCLONE_REMOTE=<remote>:<path>`
+- ทดสอบ: `sudo systemctl start absolute-db-backup.service && sudo journalctl -u absolute-db-backup -n 20`
+- ทดลองกู้คืนเป็นระยะ (บนเครื่องที่มี private key): `age -d -i key.txt <file>.dump.age > /tmp/x.dump && pg_restore -l /tmp/x.dump`
+- backup ตอน deploy (`/var/www/absolute/backups/<เวลา>/`) มีเฉพาะ dump ของฐานข้อมูล + roles (ไม่มี hash รหัสผ่าน) + nginx config
+  **ไม่มี `.env`, ข้อมูล pgAdmin หรือ env ของ pm2** อีกต่อไป
 
 ---
 
@@ -226,7 +268,8 @@ bash scripts/deploy.sh
 ## สิ่งที่ต้องมี
 
 - Server ใหม่ Ubuntu 22.04 / 24.04 / 26.04 ที่ login ด้วย `root` + password ได้ (หรือ user ที่ sudo ได้ / key file เดิม)
-- เครื่อง local มี `ssh`, `ssh-keygen`, `openssl` (macOS มีให้แล้ว) และ OpenSSH 8.4+ เพื่อส่ง password อัตโนมัติ
+- เครื่อง local มี `ssh`, `ssh-keygen`, `ssh-keyscan`, `openssl` (macOS มีให้แล้ว) และ OpenSSH 8.4+ เพื่อส่ง password อัตโนมัติ
+- fingerprint ของ SSH host key ของ server จากหน้า console ของผู้ให้บริการ (ใช้ยืนยันตอนเชื่อมต่อครั้งแรก)
 - ถ้าจะออก SSL ตอนติดตั้ง: DNS ต้องชี้มาที่ server แล้ว
 
 ## วิธีรัน
@@ -258,15 +301,21 @@ bash scripts/Install_server.sh --stack-only
 | Email ของ admin คนแรก | `admin@<domain>` |
 | Email pgAdmin | email GitHub |
 | ออก SSL ตอนนี้ไหม | `n` |
+| age recipient สำหรับ backup | `age1...` (เว้นว่าง = ไม่เข้ารหัส — ไม่แนะนำ) |
+| เก็บ backup กี่วัน | `14` |
+| rclone remote (copy นอกเครื่อง) | เว้นว่างได้ |
 
-รหัสผ่าน database, pgAdmin และ `ADMIN_PASSWORD` สุ่มให้อัตโนมัติ
+รหัสผ่าน database, pgAdmin, `ADMIN_PASSWORD` และ `SECRET_BOX_KEY` สุ่มให้อัตโนมัติ
+เวอร์ชันที่ pin ไว้ (`PM2_VERSION`, `PGADMIN_IMAGE`, `NODESOURCE_KEY_FPR`) แก้ได้ที่ส่วนบนของสคริปต์หรือส่งเป็น env
 ค่าเริ่มต้นของโปรเจกต์ (health paths, Node version, timezone) แก้ได้ที่ส่วนบนของสคริปต์
 
 ## สคริปต์ทำอะไร (ตามลำดับ)
 
+0. **ยืนยัน SSH host key** ของ server (แสดง fingerprint ให้เทียบกับ console หรือใช้ `SSH_HOST_FINGERPRINT`) แล้วบันทึกลง `~/.ssh/known_hosts`
+   — การเชื่อมต่อทุกครั้งหลังจากนี้ใช้ `StrictHostKeyChecking=yes`
 1. **สร้าง SSH key บน local** แบบ ed25519 ชื่อ `~/.ssh/id_ed25519_<ip>_<user>`
    ถ้ามีไฟล์ชื่อนี้อยู่แล้วจะต่อท้ายด้วยเวลา — **ไม่ทับ key เดิมเด็ดขาด**
-2. **SSH ด้วย root/password** → สร้าง user ใหม่ (กลุ่ม `sudo`), ตั้งรหัสผ่าน,
+2. **SSH ด้วย root/password** → สร้าง user ใหม่ (กลุ่ม `sudo` · **ไม่อยู่กลุ่ม `docker`**), ตั้งรหัสผ่าน,
    ใส่ public key ลง `authorized_keys`, สร้าง **GitHub key** `~/.ssh/id_ed25519_github` บน server
    พร้อม `~/.ssh/config` สำหรับ github.com และ `git config` email/name
 3. **ทดสอบก่อนล็อก**: login user ใหม่ด้วย key และทดสอบ sudo — ถ้าไม่ผ่านจะหยุด **โดยยังไม่ล็อก** จึงไม่โดนล็อกตัวเองออก
@@ -278,12 +327,13 @@ bash scripts/Install_server.sh --stack-only
 5. **ติดตั้งโปรแกรม**
    - Nginx (reverse proxy → `127.0.0.1:3000`, gzip, cache `/_next/static`)
    - PostgreSQL 18 จาก repo ทางการ (PGDG) + สร้าง database/user (ฟังเฉพาะ localhost)
-   - pgAdmin 4 (Docker, `127.0.0.1:5050` — เข้าผ่าน SSH tunnel เท่านั้น)
-   - Node.js (NodeSource) + PM2 (auto start ตอน reboot)
+   - pgAdmin 4 (Docker image เวอร์ชันที่ pin, `127.0.0.1:5050` — เข้าผ่าน SSH tunnel เท่านั้น · รหัสผ่านส่งผ่าน `--env-file` 600 ไม่อยู่บน command line)
+   - Node.js จาก apt repo ของ NodeSource (ตรวจ fingerprint ของ signing key + `signed-by` — ไม่ใช้ `curl | bash`) + PM2 เวอร์ชันที่ pin (auto start ตอน reboot)
+   - backup ฐานข้อมูลรายคืน (systemd timer) เข้ารหัสด้วย age/gpg
    - Certbot, UFW (เปิดเฉพาะ port SSH ที่กรอก, 80, 443), Fail2ban
    - swap 2 GB (ถ้า RAM < 4 GB), unattended-upgrades, timezone
    - โฟลเดอร์แอป `/var/www/<app>` เป็นของ user ใหม่
-6. **บันทึกค่าทุกอย่างบน local** และแสดงผลบนจอ
+6. **บันทึกค่าทุกอย่างบน local** (`SERVER_INFO.md` — ไม่พิมพ์รหัสผ่านลงจอ/`install.log`)
 
 ## ไฟล์ที่ได้หลังรัน (บน local)
 
@@ -291,7 +341,7 @@ bash scripts/Install_server.sh --stack-only
 scripts/servers/<ip>-<วันเวลา>/
 ├── SERVER_INFO.md            ← ค่าทั้งหมด + วิธีใช้งาน (รหัสผ่านจริง!)
 ├── server.conf               ← ให้ first_deploy.sh / deploy.sh อ่าน
-├── env.production            ← .env ของ production (DATABASE_URL, SITE_URL, ADMIN_*)
+├── env.production            ← .env ของ production (DATABASE_URL, SITE_URL, ADMIN_*, SECRET_BOX_KEY)
 ├── github_key_on_server.pub  ← public key ของ server สำหรับใส่ใน GitHub
 └── install.log
 ~/.ssh/id_ed25519_<ip>_<user>(.pub)   ← key สำหรับ SSH เข้า server
@@ -330,9 +380,9 @@ bash scripts/first_deploy.sh --conf scripts/servers/<server>/server.conf   # ถ
 | ขั้น | ทำอะไร | ถ้าล้ม |
 |---|---|---|
 | 1. ตรวจ local | node/npm, เตือนถ้ามีไฟล์ยังไม่ commit, ล็อกไม่ให้ deploy ซ้อน | หยุด — server ไม่ถูกแตะ |
-| 2. Backup | `pg_dumpall` (ทุก DB) + `pg_dump` ราย DB + `.env` + nginx config + pgAdmin data + รายการ pm2 แล้ว **ตรวจว่า backup เปิดได้จริง** | หยุด — ไม่ deploy ต่อ |
-| 3. Migrate + Build | เปิด SSH tunnel ไป PostgreSQL → `prisma migrate deploy` → `prisma db seed` (เฉพาะ DB ว่าง) → `npm run build` **บน local** ด้วย database จริง | restore database จาก backup ข้อ 2 |
-| 4. อัปโหลด | แพ็กไฟล์ (ไม่รวม `.env*`, `.next/cache`) → ส่งขึ้น → ตรวจ sha256 → แตกเป็น `releases/<เวลา>` → `npm ci` บน server (รัน `prisma generate` ให้) | ลบ release ใหม่ + restore DB (ถ้า migrate ไปแล้ว) |
+| 2. Backup | `pg_dump` ราย DB + roles (`--globals-only --no-role-passwords`) + nginx config แล้ว **ตรวจว่า backup เปิดได้จริง** — ไม่เก็บ `.env` / pgAdmin / env ของ pm2 | หยุด — ไม่ deploy ต่อ |
+| 3. Migrate + Build | อ่าน `.env` ของ server แบบข้อมูล (ไม่ `source`) เอาเฉพาะ `DATABASE_URL DIRECT_URL SECRET_BOX_KEY SITE_URL ADMIN_EMAIL NEXT_PUBLIC_*` → SSH tunnel → `prisma migrate deploy` → seed แบบ production (เฉพาะ DB ว่าง) → `npm run build` **บน local** ด้วย database จริง | หยุด — **ไม่ restore DB อัตโนมัติ** พิมพ์รหัส backup + คำสั่ง `--restore-db` |
+| 4. อัปโหลด | แพ็กไฟล์ (ไม่รวม `.env*`, `.next/cache`) → ส่งขึ้น → ตรวจ sha256 → แตกเป็น `releases/<เวลา>` → `npm ci --ignore-scripts` + `npm rebuild` เฉพาะแพ็กเกจที่อนุญาต + `prisma generate` บน server | ลบ release ใหม่ (DB ไม่ถูกย้อน — ดูข้อความที่สคริปต์พิมพ์) |
 | 5. Start คู่ขนาน | รันเวอร์ชันใหม่ที่ port สำรอง (3000 ↔ 3001) โดย **เวอร์ชันเก่ายังให้บริการอยู่** → `/th` และ `/admin-login` ต้องได้ 200 | ถอดเวอร์ชันใหม่ เว็บยังเป็นเวอร์ชันเก่า |
 | 6. สลับ | แก้ upstream ใน nginx ไป port ใหม่ → `nginx -t` → reload แบบ graceful → ตรวจผ่าน nginx อีกครั้ง | คืน nginx config เดิม + ถอดเวอร์ชันใหม่ |
 | 7. ปิดงาน | ชี้ `current` → release ใหม่, รอ request ค้าง 15 วิ แล้วหยุดเวอร์ชันเก่า, `pm2 save`, เก็บ release 5 ชุด / backup 10 ชุด | — |
@@ -341,7 +391,11 @@ bash scripts/first_deploy.sh --conf scripts/servers/<server>/server.conf   # ถ
 
 **URL ของ database ตอน build:** ทุกตัวแปรใน `DB_URL_VARS` (ค่าเริ่มต้น `DATABASE_URL DIRECT_URL`) จะถูกเปลี่ยนให้วิ่งผ่าน SSH tunnel
 สำคัญมาก เพราะ `prisma.config.ts` ใช้ `DIRECT_URL` ก่อน — ถ้ายังเป็น `127.0.0.1:5432`
-migration จะไปรันกับ database บนเครื่องตัวเองแทน server
+migration จะไปรันกับ database บนเครื่องตัวเองแทน server (ถ้า server ไม่มี `DIRECT_URL` สคริปต์ใช้ `DATABASE_URL` แทน ไม่ใช้ค่าจาก `.env` บนเครื่อง)
+
+**`.env` ของ server ไม่ถูกรันเป็น shell:** สคริปต์อ่านเฉพาะบรรทัด `KEY=value` เป็นข้อมูล และ export เฉพาะตัวแปรใน `BUILD_ENV_VARS`
++ `NEXT_PUBLIC_*` — ถ้า server ถูกเจาะ การแก้ `.env` จึงรันคำสั่งบนเครื่องนักพัฒนาไม่ได้
+(ทางที่ดีกว่าในอนาคต: ให้ migrate/build บน CI หรือบน server แทนเครื่องนักพัฒนา)
 
 ## โครงสร้างบน server
 
@@ -350,10 +404,10 @@ migration จะไปรันกับ database บนเครื่องต
 ├── current -> releases/20261207-160000     ← เวอร์ชันที่ให้บริการ
 ├── releases/<เวลา>/                        ← แต่ละเวอร์ชัน (เก็บ 5 ชุดล่าสุด)
 ├── shared/.env                             ← ค่าลับของ production (ใช้ร่วมทุก release)
-├── backups/<เวลา>/                         ← backup ก่อน deploy แต่ละครั้ง (เก็บ 10 ชุด)
-│   ├── all-databases.sql.gz                ← pg_dumpall ทุก database
+├── backups/<เวลา>/                         ← backup ก่อน deploy แต่ละครั้ง (เก็บ 10 ชุด, 700/600)
+│   ├── globals.sql                         ← roles (ไม่มี hash รหัสผ่าน)
 │   ├── db-<ชื่อ>.dump                      ← pg_dump แบบ custom ราย database
-│   └── env, nginx-site.conf, pgadmin-data.tgz, pm2.json, deploy.state
+│   └── nginx-site.conf, deploy.state       ← (ไม่มี .env / pgAdmin / pm2 env)
 ├── deploy.state                            ← CURRENT / PREVIOUS / PORT
 └── bin/deploy-remote.sh                    ← สคริปต์ฝั่ง server (อัปโหลดใหม่ทุกครั้ง)
 ```
@@ -365,21 +419,28 @@ Log ของการ deploy แต่ละครั้งอยู่ที�
 
 - ถ้า server ยังไม่มี `shared/.env` สคริปต์จะส่ง `scripts/servers/<server>/env.production` ขึ้นไปให้
   (server ที่เคยตั้งด้วย `deploy.sh` ตัวเก่าที่ root ของโปรเจกต์จะมี `shared/.env.prod` — สคริปต์คัดลอกเป็น `shared/.env` ให้เอง)
-- ถ้า database ยังว่าง (ยังไม่มี migration) สคริปต์จะรัน `prisma db seed` ซึ่งสร้าง admin จาก
-  `ADMIN_EMAIL` / `ADMIN_PASSWORD` และข้อมูลตัวอย่าง ควบคุมได้ด้วย `SEED=auto|always|never`
+- ถ้า database ยังว่าง (ยังไม่มี migration) สคริปต์จะรัน `SEED_MODE=production prisma db seed` ซึ่งสร้าง**เฉพาะ**บัญชีเจ้าของระบบจาก
+  `ADMIN_EMAIL` / `ADMIN_PASSWORD` (เมื่อยังไม่มี owner) + ข้อมูลบริษัท — ไม่มีผู้ใช้ / สินค้า / คำสั่งซื้อตัวอย่าง
+  และไม่เปลี่ยน role / รหัสผ่านของบัญชีที่มีอยู่แล้ว ควบคุมได้ด้วย `SEED=auto|always|never`
+- หลัง seed สำเร็จ สคริปต์ลบ `ADMIN_PASSWORD` ออกจาก `shared/.env` บน server ให้เอง
 - เปลี่ยนค่าใน `.env` ภายหลัง: แก้ที่ server `/var/www/absolute/shared/.env` แล้ว deploy ใหม่
 
 ## Restore database เอง (ถ้าจำเป็น)
 
-`--rollback` ย้อนเฉพาะ **โค้ด** (เพื่อไม่ให้ข้อมูลที่เพิ่มหลัง deploy หาย) ถ้าต้องการย้อน database ด้วย:
+`--rollback` ย้อนเฉพาะ **โค้ด** (เพื่อไม่ให้ข้อมูลที่เพิ่มหลัง deploy หาย) และ deploy ที่ล้มเหลวจะ**ไม่**ย้อน database ให้อัตโนมัติ
+ถ้าตรวจแล้วว่าต้องย้อน database จริง (ข้อมูลที่เขียนหลังเวลา backup จะหายทั้งหมด):
+
+```bash
+bash scripts/deploy.sh --status                         # ดูรายการ backup
+bash scripts/deploy.sh --restore-db <เวลา backup>        # พิมพ์รหัส backup เพื่อยืนยัน — สคริปต์ backup ข้อมูลปัจจุบันก่อนแล้วจึงกู้
+```
+
+หรือทำเองบน server (อย่าใส่รหัสผ่านใน `echo` — จะค้างใน shell history):
 
 ```bash
 ssh absolute-server
 ls /var/www/absolute/backups/                  # เลือกเวลา backup
-echo '<รหัส sudo>' | bash /var/www/absolute/bin/deploy-remote.sh restore-db <เวลา backup>
-
-# หรือ restore ทุก database จาก pg_dumpall
-gunzip -c /var/www/absolute/backups/<เวลา>/all-databases.sql.gz | sudo -u postgres psql
+read -rs -p 'sudo password: ' P; echo; printf '%s\n' "$P" | bash /var/www/absolute/bin/deploy-remote.sh restore-db <เวลา backup>; unset P
 ```
 
 ## ปรับค่าได้ด้วย environment variable
@@ -392,6 +453,9 @@ gunzip -c /var/www/absolute/backups/<เวลา>/all-databases.sql.gz | sudo -
 | `KEEP_RELEASES` / `KEEP_BACKUPS` | `5` / `10` | จำนวนที่เก็บไว้ |
 | `SEED` | `auto` | `auto` = เฉพาะ DB ว่าง, `always`, `never` |
 | `DB_URL_VARS` | `DATABASE_URL DIRECT_URL` | ตัวแปรที่ให้วิ่งผ่าน tunnel ตอน migrate/build |
+| `BUILD_ENV_VARS` | `DATABASE_URL DIRECT_URL SECRET_BOX_KEY SITE_URL ADMIN_EMAIL` | ตัวแปรเดียวที่อ่านจาก `.env` ของ server มาใช้ตอน migrate/build (+ `NEXT_PUBLIC_*` ทุกตัว) |
+| `REBUILD_PKGS` | `@prisma/engines prisma esbuild puppeteer` | แพ็กเกจที่อนุญาตให้รัน install script (`npm ci --ignore-scripts` แล้ว `npm rebuild` เฉพาะตัวนี้) |
+| `SSH_HOST_FINGERPRINT` | (ถาม) | fingerprint `SHA256:...` ของ host key ที่ต้องตรง ตอนเชื่อมต่อ server ครั้งแรกจากเครื่องนี้ |
 | `SKIP_BUILD` | `0` | `1` = ใช้ `.next` ที่ build ไว้แล้ว (สำหรับทดสอบ) |
 | `DEPLOY_SUDO_PASS` | (ถาม) | รหัส sudo บน server |
 
@@ -399,8 +463,10 @@ gunzip -c /var/www/absolute/backups/<เวลา>/all-databases.sql.gz | sudo -
 
 - Migration ควรเป็นแบบ **เพิ่ม** (ตาราง/คอลัมน์ใหม่) เพราะช่วงสลับ เวอร์ชันเก่าและใหม่ใช้ database เดียวกันไม่กี่วินาที
   ถ้าต้องลบ/เปลี่ยนชื่อคอลัมน์ ให้แยกเป็น 2 deploy
-- Build บน local (macOS) แต่ `npm ci` บน server ติดตั้ง dependency ของ Linux และสร้าง Prisma client ใหม่ (`generated/` อยู่ใน `.gitignore`) จึงรันบน Linux ได้
+- Build บน local (macOS) แต่ `npm ci --ignore-scripts` บน server ติดตั้ง dependency ของ Linux แล้ว `npm rebuild` เฉพาะ `REBUILD_PKGS`
+  (Prisma engines, esbuild, Chrome ของ Puppeteer) และ `prisma generate` สร้าง Prisma client ใหม่ (`generated/` อยู่ใน `.gitignore`) จึงรันบน Linux ได้
 - Build ใช้ database production ผ่าน SSH tunnel เพราะหน้าเว็บใช้ `cacheComponents` / ข้อมูลที่ cache ไว้ตอน build
 - เปลี่ยนโดเมน: แก้ `DOMAIN=` ใน `server.conf` แล้ว deploy — สคริปต์แก้ `server_name` ของ nginx ให้เอง (ถ้ายังไม่มี SSL) จากนั้นออก SSL ด้วย certbot
-- `deploy.sh`, `install-pm2.sh` และ `ecosystem.config.js` ที่ root ของโปรเจกต์เป็นวิธี deploy อีกแบบ (git clone + PM2 cluster)
+- `deploy.sh`, `install-pm2.sh` และ `ecosystem.config.js` ที่ root ของโปรเจกต์เป็นวิธี deploy อีกแบบ (git clone + PM2 cluster ·
+  Next ฟัง `127.0.0.1` · backup ด้วย `.pgpass` ชั่วคราว และเข้ารหัสถ้าตั้ง `BACKUP_AGE_RECIPIENT` ใน `deploy.conf`)
   สคริปต์ใน `scripts/` ไม่ได้ใช้ไฟล์เหล่านั้น และตอน deploy ครั้งแรกจะหยุด PM2 process เก่าชื่อ `absolute` ให้ถ้ามีอยู่
