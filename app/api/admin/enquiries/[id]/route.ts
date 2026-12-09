@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAdminWith } from "@/lib/admin-auth";
+import { adminApi, actorOf } from "@/lib/admin-api";
+import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { isEnquiryStatus } from "@/lib/enquiries";
 
@@ -45,9 +47,11 @@ export async function PATCH(req: Request, { params }: Ctx) {
 }
 
 export async function DELETE(_req: Request, { params }: Ctx) {
-  if (!(await getAdminWith("enquiries", "delete"))) return bad("ไม่มีสิทธิ์ลบข้อความติดต่อ", 403);
+  const g = await adminApi("enquiries", "delete");
+  if (g.denied) return g.denied;
   const { id } = await params;
   const r = await prisma.enquiry.deleteMany({ where: { id } });
   if (r.count === 0) return bad("ไม่พบข้อความ", 404);
+  await audit("enquiry.delete", { actor: actorOf(g.admin), target: id });
   return NextResponse.json({ ok: true });
 }

@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
-import { getAdminWith } from "@/lib/admin-auth";
+import { adminApi } from "@/lib/admin-api";
 import { prisma } from "@/lib/prisma";
 import type { Enquiry } from "@/lib/enquiries";
 
 export async function GET() {
-  if (!(await getAdminWith("enquiries", "view"))) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+  const g = await adminApi("enquiries", "view"); // ไม่ได้ล็อกอิน = 401 · ไม่มีสิทธิ์ = 403
+  if (g.denied) return g.denied;
   const rows = await prisma.enquiry.findMany({
     orderBy: { createdAt: "desc" },
     take: 500,

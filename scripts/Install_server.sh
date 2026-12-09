@@ -581,6 +581,19 @@ log "Nginx reverse proxy -> 127.0.0.1:$APP_PORT"
 apt-get install -y nginx certbot python3-certbot-nginx
 SERVER_NAMES="_"
 [ -n "$DOMAIN" ] && SERVER_NAMES="$DOMAIN www.$DOMAIN"
+# rate limit (http context): login / contact form / tracking / everything else
+cat > "/etc/nginx/conf.d/${APP_NAME}-ratelimit.conf" <<EOF
+limit_req_zone \$binary_remote_addr zone=${APP_NAME}_login:10m rate=10r/m;
+limit_req_zone \$binary_remote_addr zone=${APP_NAME}_form:10m rate=6r/m;
+limit_req_zone \$binary_remote_addr zone=${APP_NAME}_track:10m rate=60r/m;
+limit_req_zone \$binary_remote_addr zone=${APP_NAME}_all:20m rate=20r/s;
+limit_req_status 429;
+EOF
+# HSTS: certbot copies the server block into the 443 block, so this include goes along (browsers ignore it on plain http)
+install -d /etc/nginx/snippets
+cat > "/etc/nginx/snippets/${APP_NAME}-security.conf" <<'EOF'
+add_header Strict-Transport-Security "max-age=63072000; includeSubDomains" always;
+EOF
 cat > "/etc/nginx/sites-available/$APP_NAME" <<EOF
 upstream ${APP_NAME}_next {
     server 127.0.0.1:${APP_PORT};
@@ -594,6 +607,8 @@ server {
 
     client_max_body_size 20m;
     server_tokens off;
+    include /etc/nginx/snippets/${APP_NAME}-security.conf;
+    limit_req zone=${APP_NAME}_all burst=60 nodelay;
 
     gzip on;
     gzip_proxied any;
@@ -602,6 +617,45 @@ server {
     location /_next/static/ {
         proxy_pass http://${APP_NAME}_next;
         add_header Cache-Control "public, max-age=31536000, immutable";
+    }
+
+    location = /api/admin/login {
+        limit_req zone=${APP_NAME}_login burst=5 nodelay;
+        proxy_pass http://${APP_NAME}_next;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_read_timeout 60s;
+    }
+
+    location = /api/contact {
+        limit_req zone=${APP_NAME}_form burst=3 nodelay;
+        proxy_pass http://${APP_NAME}_next;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_read_timeout 60s;
+    }
+
+    location = /api/track {
+        limit_req zone=${APP_NAME}_track burst=30 nodelay;
+        proxy_pass http://${APP_NAME}_next;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_read_timeout 60s;
     }
 
     location / {

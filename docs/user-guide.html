@@ -203,7 +203,7 @@ footer{text-align:center;color:var(--mut);font-size:13px;padding:0 16px 40px}
   <p class="eyebrow">ตั้งค่า · <code>/ab-admin/settings/microsoft</code></p>
   <h2>ตั้งค่าระบบ › ตั้งค่า Key ต่างๆ (SharePoint / OneDrive)</h2>
   <p class="sum">ให้ระบบเก็บไฟล์ (เช่น PDF ใบเสนอราคา) ใน SharePoint หรือ OneDrive ของบริษัท ตั้งค่าในหลังบ้าน ไม่ต้องแก้ .env</p>
-  <h3>สร้างแอปใน Microsoft Entra (ทำครั้งเดียว)</h3><ol class="steps"><li>เข้า <strong>entra.microsoft.com</strong> ด้วยบัญชีผู้ดูแล Microsoft 365 › <strong>App registrations</strong> › <strong>New registration</strong></li><li>คัดลอก <strong>Application (client) ID</strong> และ <strong>Directory (tenant) ID</strong> จากหน้า Overview</li><li><strong>API permissions</strong> › Microsoft Graph › <strong>Application permissions</strong> › <strong>Sites.Selected</strong> (แนะนำ) หรือ <strong>Sites.ReadWrite.All</strong> แล้วกด <strong>Grant admin consent</strong> (ถ้าใช้ Sites.Selected ต้องให้สิทธิ์แอปกับไซต์ที่จะใช้ด้วย) · ถ้าเก็บใน <strong>OneDrive</strong> ต้องใช้ <strong>Files.ReadWrite.All</strong> แทน</li><li><strong>Certificates &#38; secrets</strong> › New client secret › คัดลอกค่าในช่อง <strong>Value</strong> (เห็นครั้งเดียว) และจดวันหมดอายุ</li></ol>
+  <h3>สร้างแอปใน Microsoft Entra (ทำครั้งเดียว)</h3><ol class="steps"><li>เข้า <strong>entra.microsoft.com</strong> ด้วยบัญชีผู้ดูแล Microsoft 365 › <strong>App registrations</strong> › <strong>New registration</strong></li><li>คัดลอก <strong>Application (client) ID</strong> และ <strong>Directory (tenant) ID</strong> จากหน้า Overview</li><li><strong>API permissions</strong> › Microsoft Graph › <strong>Application permissions</strong> › <strong>Sites.Selected</strong> แล้วกด <strong>Grant admin consent</strong> และให้ผู้ดูแล SharePoint ให้สิทธิ์ write แอปกับไซต์ที่จะใช้ (ไม่แนะนำ Sites.ReadWrite.All เพราะเข้าได้ทุกไซต์ในองค์กร) · ถ้าเก็บใน <strong>OneDrive</strong> ต้องใช้ <strong>Files.ReadWrite.All</strong> ซึ่งเข้าถึง OneDrive ได้ทุกคนในองค์กร ใช้เฉพาะเมื่อจำเป็นและใช้บัญชีกลางของบริษัท</li><li><strong>Certificates &#38; secrets</strong> › New client secret › คัดลอกค่าในช่อง <strong>Value</strong> (เห็นครั้งเดียว) และจดวันหมดอายุ</li></ol>
   <h3>เชื่อมต่อในหลังบ้าน</h3><ol class="steps"><li>กรอก Tenant ID, Client ID และ Client secret</li><li>เลือก <strong>เก็บไฟล์ที่</strong>: SharePoint (ใส่ URL ของไซต์) หรือ OneDrive (ใส่อีเมลบัญชีองค์กร แนะนำบัญชีกลางของบริษัท)</li><li>กด <strong>ทดสอบการเชื่อมต่อ</strong> แล้วเลือกคลังเอกสาร (SharePoint เท่านั้น)</li><li>ติ๊ก <strong>เปิดใช้งาน</strong> แล้วกด <strong>บันทึกการเชื่อมต่อ</strong> ระบบตรวจการเชื่อมต่ออีกครั้งก่อนบันทึก</li></ol>
   <div class="note "><b>เคล็ดลับ</b> ค่าทั้งหมดเก็บในฐานข้อมูล ไม่ต้องแก้ไฟล์ .env · Client secret เก็บแบบเข้ารหัสและไม่แสดงกลับบนหน้าจอ · ใส่วันหมดอายุของ secret ไว้เพื่อให้ระบบเตือนก่อนหมดอายุ · ดูได้ด้วยสิทธิ์ ตั้งค่าบริษัท › ดู แก้ไขต้องมีสิทธิ์ ตั้งค่าบริษัท › แก้ไข</div>
   <a class="top" href="#top">↑ กลับด้านบน</a>
@@ -213,7 +213,7 @@ footer{text-align:center;color:var(--mut);font-size:13px;padding:0 16px 40px}
   <h2>ตั้งค่าระบบ › ตั้งค่าการจัดเก็บข้อมูล</h2>
   <p class="sum">กำหนด Root path และโฟลเดอร์ย่อยของใบเสนอราคา Invoice และเอกสารอื่นๆ ใน SharePoint / OneDrive</p>
   <h3>ตั้งค่า</h3><ol class="steps"><li><strong>Root path</strong>: โฟลเดอร์หลักในคลังเอกสาร (ต้องมีอยู่แล้ว เว้นว่าง = โฟลเดอร์บนสุด)</li><li><strong>Path ย่อย</strong>: โฟลเดอร์ของเอกสารแต่ละประเภท เช่น Quotations, Invoices ต่อจาก Root path (ระบบสร้างให้เองตอนบันทึกไฟล์แรก)</li><li>เลือก <strong>บันทึก PDF อัตโนมัติเมื่อสั่งพิมพ์</strong> และ <strong>แยกโฟลเดอร์ตามปี พ.ศ.</strong> แล้วกด <strong>บันทึกการตั้งค่า</strong></li></ol>
-  <div class="note "><b>เคล็ดลับ</b> ไฟล์อยู่ที่ Root path / path ย่อย / ปี พ.ศ. / เลขที่เอกสาร.pdf · ตอนนี้ใช้กับใบเสนอราคา Service Report ไฟล์แนบ และโลโก้ลูกค้า ส่วน Invoice ใบวางบิล ใบเสร็จ ฯลฯ เตรียม path ไว้สำหรับเมื่อมีหน้าพิมพ์ · เปลี่ยน path แล้วไฟล์เดิมไม่ย้ายตาม</div>
+  <div class="note "><b>เคล็ดลับ</b> เมื่อเชื่อมต่อ SharePoint / OneDrive แล้ว <strong>ต้องตั้ง Root path</strong> ไม่งั้นระบบจะไม่อ่าน/เขียนไฟล์ (กันการเข้าถึงไฟล์ทั้งคลังเอกสาร) · ไฟล์อยู่ที่ Root path / path ย่อย / ปี พ.ศ. / เลขที่เอกสาร.pdf · ตอนนี้ใช้กับใบเสนอราคา Service Report ไฟล์แนบ และโลโก้ลูกค้า ส่วน Invoice ใบวางบิล ใบเสร็จ ฯลฯ เตรียม path ไว้สำหรับเมื่อมีหน้าพิมพ์ · เปลี่ยน path แล้วไฟล์เดิมไม่ย้ายตาม</div>
   <a class="top" href="#top">↑ กลับด้านบน</a>
 </section>
 <section class="topic" id="users">
@@ -242,7 +242,7 @@ footer{text-align:center;color:var(--mut);font-size:13px;padding:0 16px 40px}
 </section>
   </main>
 </div>
-<footer>อัปเดตล่าสุด 8 ธันวาคม 2569 · หลังบ้านอยู่ที่ <code>/ab-admin</code> · คู่มือเดียวกันนี้เปิดได้ในหลังบ้านที่เมนู "คู่มือการใช้งาน"</footer>
+<footer>อัปเดตล่าสุด 9 ธันวาคม 2569 · หลังบ้านอยู่ที่ <code>/ab-admin</code> · คู่มือเดียวกันนี้เปิดได้ในหลังบ้านที่เมนู "คู่มือการใช้งาน"</footer>
 <script>
 {
   const links = [...document.querySelectorAll("nav.toc a")];

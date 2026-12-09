@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { purgeExpiredEnquiries } from "@/lib/site/retention";
 import { ENQUIRY_LIMITS } from "@/lib/enquiries";
 import { clientIpFrom } from "@/lib/request-ip";
 import { safeFileName, sniffMime } from "@/lib/site/file-sniff";
@@ -126,5 +127,6 @@ export async function POST(req: Request) {
   await prisma.enquiry.create({
     data: { name, phone, topic, message, locale, ip, files: { create: files } },
   });
+  void purgeExpiredEnquiries(); // ลบ/ล้างข้อมูลที่เกินระยะเก็บ (PDPA)
   return NextResponse.json({ ok: true });
 }

@@ -454,6 +454,8 @@ model Enquiry {
   events EnquiryEvent[]
 
   @@index([status, createdAt])
+  @@index([createdAt])
+  @@index([ip, createdAt])
   @@map("enquiries")
 }
 

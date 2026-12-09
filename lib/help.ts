@@ -522,7 +522,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         items: [
           "เข้า **entra.microsoft.com** ด้วยบัญชีผู้ดูแล Microsoft 365 › **App registrations** › **New registration**",
           "คัดลอก **Application (client) ID** และ **Directory (tenant) ID** จากหน้า Overview",
-          "**API permissions** › Microsoft Graph › **Application permissions** › **Sites.Selected** (แนะนำ) หรือ **Sites.ReadWrite.All** แล้วกด **Grant admin consent** (ถ้าใช้ Sites.Selected ต้องให้สิทธิ์แอปกับไซต์ที่จะใช้ด้วย) · ถ้าเก็บใน **OneDrive** ต้องใช้ **Files.ReadWrite.All** แทน",
+          "**API permissions** › Microsoft Graph › **Application permissions** › **Sites.Selected** แล้วกด **Grant admin consent** และให้ผู้ดูแล SharePoint ให้สิทธิ์ write แอปกับไซต์ที่จะใช้ (ไม่แนะนำ Sites.ReadWrite.All เพราะเข้าได้ทุกไซต์ในองค์กร) · ถ้าเก็บใน **OneDrive** ต้องใช้ **Files.ReadWrite.All** ซึ่งเข้าถึง OneDrive ได้ทุกคนในองค์กร ใช้เฉพาะเมื่อจำเป็นและใช้บัญชีกลางของบริษัท",
           "**Certificates & secrets** › New client secret › คัดลอกค่าในช่อง **Value** (เห็นครั้งเดียว) และจดวันหมดอายุ",
         ],
       },
@@ -561,7 +561,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       },
       {
         type: "note",
-        text: "ไฟล์อยู่ที่ Root path / path ย่อย / ปี พ.ศ. / เลขที่เอกสาร.pdf · ตอนนี้ใช้กับใบเสนอราคา Service Report ไฟล์แนบ และโลโก้ลูกค้า ส่วน Invoice ใบวางบิล ใบเสร็จ ฯลฯ เตรียม path ไว้สำหรับเมื่อมีหน้าพิมพ์ · เปลี่ยน path แล้วไฟล์เดิมไม่ย้ายตาม",
+        text: "เมื่อเชื่อมต่อ SharePoint / OneDrive แล้ว **ต้องตั้ง Root path** ไม่งั้นระบบจะไม่อ่าน/เขียนไฟล์ (กันการเข้าถึงไฟล์ทั้งคลังเอกสาร) · ไฟล์อยู่ที่ Root path / path ย่อย / ปี พ.ศ. / เลขที่เอกสาร.pdf · ตอนนี้ใช้กับใบเสนอราคา Service Report ไฟล์แนบ และโลโก้ลูกค้า ส่วน Invoice ใบวางบิล ใบเสร็จ ฯลฯ เตรียม path ไว้สำหรับเมื่อมีหน้าพิมพ์ · เปลี่ยน path แล้วไฟล์เดิมไม่ย้ายตาม",
       },
     ],
   },

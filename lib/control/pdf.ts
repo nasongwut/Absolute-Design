@@ -7,7 +7,7 @@ import { UserFacingError, logInternal } from "@/lib/control/errors";
 //
 // ต้องมี Chrome สำหรับ Puppeteer บนเครื่องที่รันเว็บ: `npx puppeteer browsers install chrome`
 // (หรือชี้ไปที่ Chrome ที่ติดตั้งไว้แล้วด้วย env PUPPETEER_EXECUTABLE_PATH)
-// env PDF_BASE_URL (ไม่บังคับ) = ที่อยู่ที่เซิร์ฟเวอร์เรียกตัวเองได้ ค่าเริ่มต้น http://localhost:$PORT
+// env PDF_BASE_URL (ไม่บังคับ) = ที่อยู่ที่เซิร์ฟเวอร์เรียกตัวเองได้ ค่าเริ่มต้น http://127.0.0.1:$PORT (Next ฟังเฉพาะ 127.0.0.1 ตาม ecosystem.config.js)
 //
 // ความปลอดภัย:
 // - ทุกคำขอใช้ browser context แยก (incognito) → cookie session ของผู้ใช้แต่ละคนไม่ปนกัน และถูกทิ้งเมื่อเสร็จ
@@ -79,7 +79,7 @@ async function getBrowser(): Promise<Browser> {
 }
 
 export function internalOrigin() {
-  return (process.env.PDF_BASE_URL || `http://localhost:${process.env.PORT || 3000}`).replace(/\/+$/, "");
+  return (process.env.PDF_BASE_URL || `http://127.0.0.1:${process.env.PORT || 3000}`).replace(/\/+$/, "");
 }
 
 /**
