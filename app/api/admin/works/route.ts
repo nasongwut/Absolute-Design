@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
-import { isAdmin } from "@/lib/admin-auth";
+import { adminApi } from "@/lib/admin-api";
 import { prisma } from "@/lib/prisma";
 import { parseWorkInput } from "@/lib/works";
 import { WORKS_TAG, toWork } from "@/lib/repo/works";
@@ -8,13 +8,15 @@ import { WORKS_TAG, toWork } from "@/lib/repo/works";
 const bad = (message: string, status = 400) => NextResponse.json({ message }, { status });
 
 export async function GET() {
-  if (!(await isAdmin())) return bad("Unauthorized", 401);
+  const auth = await adminApi("website", "view");
+  if (auth.denied) return auth.denied;
   const list = await prisma.work.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }] });
   return NextResponse.json(list.map(toWork));
 }
 
 export async function POST(req: Request) {
-  if (!(await isAdmin())) return bad("Unauthorized", 401);
+  const auth = await adminApi("website", "create");
+  if (auth.denied) return auth.denied;
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== "object") return bad("ข้อมูลไม่ถูกต้อง");
   const parsed = parseWorkInput(body);

@@ -5,6 +5,22 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { adminFont as plex } from "@/components/admin/font";
 
 
+// ?next= ไปได้เฉพาะหน้าหลังบ้าน / ระบบควบคุมบริษัทในเว็บนี้ (กัน open redirect เช่น /%09/evil.com)
+function safeNext(raw: string | null): string {
+  const fallback = "/ab-admin";
+  if (!raw || raw.length > 2000 || /[\u0000-\u001f\u007f\\]/.test(raw)) return fallback;
+  try {
+    const url = new URL(raw, window.location.origin);
+    if (url.origin !== window.location.origin) return fallback;
+    const p = url.pathname;
+    const allowed = p === "/ab-admin" || p.startsWith("/ab-admin/") || p === "/control-company" || p.startsWith("/control-company/");
+    if (!allowed || p.startsWith("//")) return fallback;
+    return p + url.search + url.hash;
+  } catch {
+    return fallback;
+  }
+}
+
 export default function AdminLoginPage() {
   const router = useRouter();
   const params = useSearchParams();
@@ -26,12 +42,11 @@ export default function AdminLoginPage() {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setError(data.message ?? "เข้าสู่ระบบไม่สำเร็จ กรุณาลองอีกครั้ง");
+        setError(data.message ?? "เข้าสู่ระบบไม่สำเร็จ กรุณาลองอีกครั้ง"); // รวม 429 (ล็อกชั่วคราว)
         return;
       }
-      // ไปได้เฉพาะหน้าในเว็บนี้ (กันลิงก์ ?next= พาไปเว็บอื่น)
-      const next = params.get("next") ?? "";
-      router.push(next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/ab-admin");
+      // ไปได้เฉพาะหน้าหลังบ้านในเว็บนี้ (กันลิงก์ ?next= พาไปเว็บอื่น)
+      router.push(safeNext(params.get("next")));
       router.refresh();
     } catch {
       setError("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่");

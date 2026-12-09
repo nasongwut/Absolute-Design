@@ -57,9 +57,11 @@ export default function PageDetail({ r }: { r: PageReport }) {
             <h1 className="text-3xl font-semibold">{pageLabel(r.path)}</h1>
             <p className="mt-2 break-all text-[#53696b]">
               {r.path} ·{" "}
-              <a href={r.path} target="_blank" rel="noreferrer" className="text-[#008080] hover:underline">
-                เปิดหน้านี้ ↗
-              </a>
+              {/^\/(th|en)(\/|$)/.test(r.path) && (
+                <a href={r.path} target="_blank" rel="noreferrer" className="text-[#008080] hover:underline">
+                  เปิดหน้านี้ ↗
+                </a>
+              )}
             </p>
           </div>
           <nav aria-label="ช่วงเวลา" className="flex rounded-xl border border-[#c4d7d7] bg-white p-1">

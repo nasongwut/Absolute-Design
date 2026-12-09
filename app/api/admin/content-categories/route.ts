@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { NEWS_TAG } from "@/lib/site/news";
-import { isAdmin } from "@/lib/admin-auth";
+import { adminApi } from "@/lib/admin-api";
 import { prisma } from "@/lib/prisma";
 import { parseContentCategoryInput } from "@/lib/contents";
 import { nameTaken, toContentCategory } from "@/lib/repo/catalog";
@@ -12,13 +12,15 @@ const bad = (message: string, status = 400) =>
 const withCount = { _count: { select: { contents: true } } } as const;
 
 export async function GET() {
-  if (!(await isAdmin())) return bad("Unauthorized", 401);
+  const auth = await adminApi("contents", "view");
+  if (auth.denied) return auth.denied;
   const list = await prisma.contentCategory.findMany({ orderBy: { createdAt: "asc" }, include: withCount });
   return NextResponse.json(list.map(toContentCategory));
 }
 
 export async function POST(req: Request) {
-  if (!(await isAdmin())) return bad("Unauthorized", 401);
+  const auth = await adminApi("contents", "create");
+  if (auth.denied) return auth.denied;
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== "object") return bad("ข้อมูลไม่ถูกต้อง");
 

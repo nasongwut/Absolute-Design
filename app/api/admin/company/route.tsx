@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { COMPANY_TAG } from "@/lib/site/cached";
-import { isAdmin } from "@/lib/admin-auth";
+import { adminApi } from "@/lib/admin-api";
 import { prisma } from "@/lib/prisma";
 import { sanitizeHours, validateHours } from "@/lib/business-hours";
 import type { CompanySetting } from "@/generated/prisma/client";
@@ -43,14 +43,14 @@ const getCompany = () =>
   prisma.companySetting.upsert({ where: { id: ID }, update: {}, create: { id: ID } });
 
 export async function GET() {
-  if (!(await isAdmin()))
-    return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+  const auth = await adminApi("company", "view");
+  if (auth.denied) return auth.denied;
   return NextResponse.json(toApi(await getCompany()));
 }
 
 export async function PUT(req: Request) {
-  if (!(await isAdmin()))
-    return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+  const auth = await adminApi("company", "edit");
+  if (auth.denied) return auth.denied;
   const bad = (message: string) => NextResponse.json({ message }, { status: 400 });
 
   const body = await req.json().catch(() => null);

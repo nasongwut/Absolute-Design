@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
-import { isAdmin } from "@/lib/admin-auth";
+import { actorOf, adminApi } from "@/lib/admin-api";
+import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { parseWorkInput } from "@/lib/works";
 import { WORKS_TAG, toWork } from "@/lib/repo/works";
@@ -9,7 +10,8 @@ const bad = (message: string, status = 400) => NextResponse.json({ message }, { 
 type Ctx = { params: Promise<{ id: string }> };
 
 export async function PATCH(req: Request, { params }: Ctx) {
-  if (!(await isAdmin())) return bad("Unauthorized", 401);
+  const auth = await adminApi("website", "edit");
+  if (auth.denied) return auth.denied;
   const { id } = await params;
   const work = await prisma.work.findUnique({ where: { id } });
   if (!work) return bad("ไม่พบผลงาน", 404);
@@ -27,10 +29,13 @@ export async function PATCH(req: Request, { params }: Ctx) {
 }
 
 export async function DELETE(_req: Request, { params }: Ctx) {
-  if (!(await isAdmin())) return bad("Unauthorized", 401);
+  const auth = await adminApi("website", "delete");
+  if (auth.denied) return auth.denied;
   const { id } = await params;
+  const before = await prisma.work.findUnique({ where: { id }, select: { title: true, slug: true } });
   const r = await prisma.work.deleteMany({ where: { id } });
   if (r.count === 0) return bad("ไม่พบผลงาน", 404);
+  await audit("work.delete", { actor: actorOf(auth.admin), target: id, detail: { ...before } });
   revalidateTag(WORKS_TAG, { expire: 0 });
   return NextResponse.json({ ok: true });
 }

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAdmin } from "@/lib/admin-auth";
+import { adminApi } from "@/lib/admin-api";
 import { prisma } from "@/lib/prisma";
 import { CARRIERS, TRANSITIONS, type OrderAction } from "@/lib/orders";
 import { findOrder, orderInclude, toOrder } from "@/lib/repo/orders";
@@ -11,8 +11,10 @@ export async function PATCH(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const admin = await getAdmin();
-  if (!admin) return bad("Unauthorized", 401);
+  // ยืนยันชำระเงิน / จัดส่ง / สำเร็จ / ยกเลิก = แก้ไขคำสั่งซื้อ
+  const auth = await adminApi("orders", "edit");
+  if (auth.denied) return auth.denied;
+  const admin = auth.admin;
   const { id } = await params;
   const orderId = Number(id);
   if (!Number.isInteger(orderId)) return bad("ไม่พบคำสั่งซื้อ", 404);

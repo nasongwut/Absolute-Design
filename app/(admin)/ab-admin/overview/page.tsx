@@ -4,6 +4,7 @@ import AdminLoading from "../loading";
 import { connection } from "next/server";
 import { adminFont as plex } from "@/components/admin/font";
 import { prisma } from "@/lib/prisma";
+import { getAdminWith } from "@/lib/admin-auth";
 import { STATUS, type OrderStatus } from "@/lib/orders";
 import { ENQUIRY_STATUS, ENQUIRY_STEPS, type EnquiryStatus } from "@/lib/enquiries";
 
@@ -155,6 +156,14 @@ export default function AdminOverviewPage() {
 
 async function Overview() {
   await connection();
+  // ตรวจสิทธิ์ในหน้าเองก่อนดึงข้อมูล: AdminGuard ใน layout render พร้อมกับหน้านี้
+  // (ไม่ได้กั้นข้อมูลของหน้าไม่ให้ไปกับ response) และ proxy.ts ดูแค่ว่ามี cookie
+  if (!(await getAdminWith("overview", "view")))
+    return (
+      <main className={`${plex.className} mx-auto max-w-6xl px-5 pt-10 text-[#10292b] md:px-8`}>
+        <p className="rounded-lg bg-[#fdecea] px-4 py-3 text-[#b3261e]">ไม่มีสิทธิ์ดูภาพรวม</p>
+      </main>
+    );
   const data = await getOverview();
   const max = Math.max(1, ...data.sales.map((s) => s.value));
   const total = data.sales.reduce((a, s) => a + s.value, 0);

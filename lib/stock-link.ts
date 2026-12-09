@@ -39,18 +39,18 @@ export async function checkLink(ccProductId: string, isActive: boolean): Promise
   return { stock: readyQty(c) };
 }
 
-/** ตัวเลือก Part No. สำหรับผูกในหน้า /ab-admin/products */
+/** ตัวเลือก Part No. สำหรับผูกในหน้า /ab-admin/products
+ *  ไม่ส่งหมายเหตุสต็อก (stockNote) — เป็นข้อมูลภายในของระบบควบคุมบริษัท */
 export async function ccProductOptions() {
   const rows = await prisma.ccProduct.findMany({
     orderBy: { partNo: "asc" },
-    select: { id: true, partNo: true, description: true, stockQty: true, reservedQty: true, stockNote: true, publishable: true, webProduct: { select: { id: true } } },
+    select: { id: true, partNo: true, description: true, stockQty: true, reservedQty: true, publishable: true, webProduct: { select: { id: true } } },
   });
   return rows.map((r) => ({
     id: r.id,
     partNo: r.partNo,
     description: r.description,
     ready: readyQty(r),
-    stockNote: r.stockNote ?? "",
     publishable: r.publishable,
     linkedProductId: r.webProduct?.id ?? null,
   }));
@@ -59,14 +59,29 @@ export type CcProductOption = Awaited<ReturnType<typeof ccProductOptions>>[numbe
 
 const SKU_OK = /^[A-Za-z0-9][A-Za-z0-9._-]{1,39}$/;
 
-/** สินค้าบนเว็บที่ยังไม่มี Part No. → ผูกกับ Part No. ที่ตรงกับ SKU หรือสร้าง Part No. ใหม่ (เผยแพร่ได้) */
-export async function ensureCcForWebProduct(productId: string) {
+/** ผลของ ensureCcForWebProduct: linked = ผูกกับ Part No. เดิมที่ตรงกับ SKU, created = สร้าง Part No. ใหม่,
+ *  skipped = ไม่มีสิทธิ์เขียนระบบควบคุมบริษัท (ไม่ได้ผูก), none = ไม่ต้องทำอะไร */
+export type EnsureCcResult = "linked" | "created" | "skipped" | "none";
+
+/** ข้อความแจ้งผู้ใช้เมื่อบันทึกสินค้าได้แต่ไม่ได้ผูก Part No. (ไม่มีสิทธิ์เขียนระบบควบคุมบริษัท) */
+export const CC_SKIPPED =
+  "บันทึกสินค้าแล้ว แต่ยังไม่ได้ผูก Part No. ในระบบควบคุมบริษัท เพราะไม่มีสิทธิ์เพิ่ม/แก้ไขระบบควบคุมบริษัท — ให้ผู้มีสิทธิ์บันทึกสินค้านี้อีกครั้งเพื่อผูกให้";
+
+/**
+ * สินค้าบนเว็บที่ยังไม่มี Part No. → ผูกกับ Part No. ที่ตรงกับ SKU หรือสร้าง Part No. ใหม่ (เผยแพร่ได้)
+ * เป็นการเขียนข้อมูลในระบบควบคุมบริษัท (cc_products) → ผู้เรียกต้องส่งสิทธิ์ของผู้ใช้มา:
+ * · ผูกกับ Part No. เดิม (แก้ publishable) ต้องมี "ระบบควบคุมบริษัท > แก้ไข"
+ * · สร้าง Part No. ใหม่ ต้องมี "ระบบควบคุมบริษัท > เพิ่ม"
+ */
+export async function ensureCcForWebProduct(productId: string, allow: { create: boolean; edit: boolean }): Promise<EnsureCcResult> {
+  if (!allow.create && !allow.edit) return "skipped";
   const p = await prisma.product.findUnique({ where: { id: productId } });
-  if (!p || p.ccProductId) return;
+  if (!p || p.ccProductId) return "none";
   const same = await prisma.ccProduct.findFirst({
     where: { partNo: { equals: p.sku, mode: "insensitive" }, webProduct: null },
     select: { id: true },
   });
+  if (same ? !allow.edit : !allow.create) return "skipped";
   const ccId =
     same?.id ??
     (
@@ -84,6 +99,7 @@ export async function ensureCcForWebProduct(productId: string) {
   await prisma.ccProduct.update({ where: { id: ccId }, data: { publishable: true } });
   await prisma.product.update({ where: { id: p.id }, data: { ccProductId: ccId } });
   await syncWebStock(ccId);
+  return same ? "linked" : "created";
 }
 
 async function uniqueValue(base: string, taken: (v: string) => Promise<boolean>, max: number) {

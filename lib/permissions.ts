@@ -123,6 +123,27 @@ export function sanitizePerms(input: unknown): Permissions {
   return out;
 }
 
+/** ชุดสิทธิ์สองชุดเท่ากันทุกเมนู */
+export function samePerms(a: Permissions, b: Permissions) {
+  return same(a, b);
+}
+
+/** ทุกสิทธิ์ใน p อยู่ใน of ด้วย (ใช้ตรวจว่าผู้ให้สิทธิ์ ให้ได้ไม่เกินสิทธิ์ของตัวเอง) */
+export function isSubsetPerms(p: Permissions, of: Permissions) {
+  return MODULES.every((m) => (p[m.key] ?? []).every((a) => (of[m.key] ?? []).includes(a)));
+}
+
+/** เมนูที่สิทธิ์ต่างกัน (สำหรับบันทึก audit) */
+export function diffPerms(before: Permissions, after: Permissions) {
+  const out: Record<string, { before: Action[]; after: Action[] }> = {};
+  for (const m of MODULES) {
+    const b = before[m.key] ?? [];
+    const a = after[m.key] ?? [];
+    if ([...b].sort().join() !== [...a].sort().join()) out[m.key] = { before: [...b], after: [...a] };
+  }
+  return out;
+}
+
 function same(a: Permissions, b: Permissions) {
   return MODULES.every((m) => {
     const x = [...(a[m.key] ?? [])].sort().join();

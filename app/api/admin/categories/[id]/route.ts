@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { PRODUCTS_TAG } from "@/lib/site/products";
-import { isAdmin } from "@/lib/admin-auth";
+import { actorOf, adminApi } from "@/lib/admin-api";
+import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { parseCategoryInput } from "@/lib/products";
 import { nameTaken, toCategory } from "@/lib/repo/catalog";
@@ -13,7 +14,8 @@ type Ctx = { params: Promise<{ id: string }> };
 const withCount = { _count: { select: { products: true } } } as const;
 
 export async function PATCH(req: Request, { params }: Ctx) {
-  if (!(await isAdmin())) return bad("Unauthorized", 401);
+  const auth = await adminApi("products", "edit");
+  if (auth.denied) return auth.denied;
   const { id } = await params;
   const category = await prisma.category.findUnique({ where: { id } });
   if (!category) return bad("ไม่พบกลุ่มสินค้า", 404);
@@ -36,11 +38,14 @@ export async function PATCH(req: Request, { params }: Ctx) {
 
 // ลบกลุ่มแล้ว สินค้าในกลุ่มจะกลายเป็น "ไม่มีกลุ่ม" (onDelete: SetNull ไม่ลบสินค้า)
 export async function DELETE(_req: Request, { params }: Ctx) {
-  if (!(await isAdmin())) return bad("Unauthorized", 401);
+  const auth = await adminApi("products", "delete");
+  if (auth.denied) return auth.denied;
   const { id } = await params;
   const moved = await prisma.product.count({ where: { categoryId: id } });
+  const before = await prisma.category.findUnique({ where: { id }, select: { name: true, slug: true } });
   const r = await prisma.category.deleteMany({ where: { id } });
   if (r.count === 0) return bad("ไม่พบกลุ่มสินค้า", 404);
+  await audit("category.delete", { actor: actorOf(auth.admin), target: id, detail: { ...before } });
   revalidateTag(PRODUCTS_TAG, { expire: 0 }); // หน้าเว็บ /products อัปเดตทันที
   return NextResponse.json({ ok: true, moved });
 }

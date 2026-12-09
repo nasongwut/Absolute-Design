@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { SERVICES_TAG } from "@/lib/site/services";
-import { isAdmin } from "@/lib/admin-auth";
+import { adminApi } from "@/lib/admin-api";
 import { prisma } from "@/lib/prisma";
 import { parseServiceInput } from "@/lib/services";
 import { toService } from "@/lib/repo/catalog";
@@ -10,13 +10,15 @@ const bad = (message: string, status = 400) =>
   NextResponse.json({ message }, { status });
 
 export async function GET() {
-  if (!(await isAdmin())) return bad("Unauthorized", 401);
+  const auth = await adminApi("services", "view");
+  if (auth.denied) return auth.denied;
   const list = await prisma.service.findMany({ orderBy: { createdAt: "desc" } });
   return NextResponse.json(list.map(toService));
 }
 
 export async function POST(req: Request) {
-  if (!(await isAdmin())) return bad("Unauthorized", 401);
+  const auth = await adminApi("services", "create");
+  if (auth.denied) return auth.denied;
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== "object") return bad("ข้อมูลไม่ถูกต้อง");
 

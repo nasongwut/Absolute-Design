@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { isAdmin } from "@/lib/admin-auth";
+import { adminApi } from "@/lib/admin-api";
 import { prisma } from "@/lib/prisma";
 import { orderInclude, toOrder } from "@/lib/repo/orders";
 
 export async function GET() {
-  if (!(await isAdmin()))
-    return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+  const auth = await adminApi("orders", "view");
+  if (auth.denied) return auth.denied;
   // ใหม่สุดก่อน
   const orders = await prisma.order.findMany({
     orderBy: { createdAt: "desc" },

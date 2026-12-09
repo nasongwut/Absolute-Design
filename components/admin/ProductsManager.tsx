@@ -159,10 +159,14 @@ export default function ProductsManager() {
   const nameRef = useRef<HTMLInputElement>(null);
   // Part No. จากระบบควบคุมบริษัท (โหลดใหม่หลังบันทึก / ลบ)
   const [ccOptions, setCcOptions] = useState<CcProductOption[] | null>(null);
+  const [ccDenied, setCcDenied] = useState(false); // ไม่มีสิทธิ์ดูระบบควบคุมบริษัท (403)
   useEffect(() => {
     if (ccOptions) return;
     fetch("/api/admin/products/cc-options")
-      .then((r) => (r.ok ? r.json() : []))
+      .then((r) => {
+        setCcDenied(r.status === 403);
+        return r.ok ? r.json() : [];
+      })
       .then((x: CcProductOption[]) => setCcOptions(x))
       .catch(() => setCcOptions([]));
   }, [ccOptions]);
@@ -361,7 +365,12 @@ export default function ProductsManager() {
       await load();
       setCcOptions(null); // โหลดสถานะการผูก Part No. ใหม่
       setEditing(null);
-      setNotice({ ok: true, text: isNew ? `เพิ่ม ${check.data.name} แล้ว` : "บันทึกการเปลี่ยนแปลงแล้ว" });
+      // บันทึกได้แต่ไม่ได้ผูก Part No. (ไม่มีสิทธิ์ระบบควบคุมบริษัท) → API ส่ง message มาด้วย
+      setNotice(
+        typeof data.message === "string" && data.message
+          ? { ok: true, text: data.message }
+          : { ok: true, text: isNew ? `เพิ่ม ${check.data.name} แล้ว` : "บันทึกการเปลี่ยนแปลงแล้ว" }
+      );
     } catch {
       setFormError("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาลองอีกครั้ง");
     } finally {
@@ -702,6 +711,7 @@ export default function ProductsManager() {
                   <select
                     id="p-cc"
                     className={inputCls}
+                    disabled={ccDenied}
                     value={form.ccProductId}
                     onChange={(e) => {
                       const o = ccById.get(e.target.value);
@@ -716,8 +726,7 @@ export default function ProductsManager() {
                         const taken = o.linkedProductId && o.linkedProductId !== (editing === "new" ? "" : editing?.id);
                         return (
                           <option key={o.id} value={o.id} disabled={!!taken}>
-                            {o.partNo} — พร้อมขาย {o.ready}
-                            {o.stockNote ? ` (${o.stockNote})` : ""} · {o.description.slice(0, 50)}
+                            {o.partNo} — พร้อมขาย {o.ready} · {o.description.slice(0, 50)}
                             {taken ? " · ผูกกับสินค้าอื่นแล้ว" : ""}
                             {!o.publishable ? " · เผยแพร่ไม่ได้" : ""}
                           </option>
@@ -727,6 +736,8 @@ export default function ProductsManager() {
                   <p id="p-cc-hint" className="mt-1.5 text-sm text-[#53696b]">
                     {ccOptions === null
                       ? "กำลังโหลด Part No. ..."
+                      : ccDenied
+                      ? "ไม่มีสิทธิ์ดูระบบควบคุมบริษัท — เลือก/เปลี่ยน Part No. ไม่ได้ (บันทึกสินค้าได้ตามปกติ)"
                       : `สินค้าบนเว็บกับระบบควบคุมบริษัทเป็นข้อมูลชุดเดียวกัน — สต็อกบนเว็บ = "พร้อมขาย" แก้ที่ ระบบควบคุมบริษัท › สินค้าและสต็อก · ไม่เลือก = ผูกกับ Part No. ที่ตรงกับ SKU หรือสร้างใหม่ (จำนวนที่กรอกเป็นคงเหลือเริ่มต้น)`}
                   </p>
                 </div>

@@ -38,7 +38,9 @@ async function Stats({ searchParams }: { searchParams: PageProps<"/ab-admin/stat
   const raw = Number(sp.days);
   const days = (RANGES as readonly number[]).includes(raw) ? (raw as RangeDays) : 30;
   const path = typeof sp.path === "string" ? sp.path : "";
-  if (path.startsWith("/") && path.length <= 500) return <PageDetail r={await getPageReport(days, path)} />;
+  // รับเฉพาะหน้าเว็บไซต์ /th/... หรือ /en/... (กันลิงก์ "เปิดหน้านี้" ชี้ออกนอกเว็บ เช่น //evil.com)
+  if (/^\/(th|en)(\/|$)/.test(path) && path.length <= 500 && !/[\\\s]/.test(path))
+    return <PageDetail r={await getPageReport(days, path)} />;
   const r = await getReport(days);
   return <Dashboard r={r} all={sp.all === "1"} />;
 }

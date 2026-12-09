@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { NEWS_TAG } from "@/lib/site/news";
-import { isAdmin } from "@/lib/admin-auth";
+import { actorOf, adminApi } from "@/lib/admin-api";
+import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { parseContentInput } from "@/lib/contents";
 import { toContent } from "@/lib/repo/catalog";
@@ -12,7 +13,8 @@ const bad = (message: string, status = 400) =>
 type Ctx = { params: Promise<{ id: string }> };
 
 export async function PATCH(req: Request, { params }: Ctx) {
-  if (!(await isAdmin())) return bad("Unauthorized", 401);
+  const auth = await adminApi("contents", "edit");
+  if (auth.denied) return auth.denied;
   const { id } = await params;
   const content = await prisma.content.findUnique({ where: { id } });
   if (!content) return bad("ไม่พบเนื้อหา", 404);
@@ -38,10 +40,13 @@ export async function PATCH(req: Request, { params }: Ctx) {
 }
 
 export async function DELETE(_req: Request, { params }: Ctx) {
-  if (!(await isAdmin())) return bad("Unauthorized", 401);
+  const auth = await adminApi("contents", "delete");
+  if (auth.denied) return auth.denied;
   const { id } = await params;
+  const before = await prisma.content.findUnique({ where: { id }, select: { title: true, slug: true } });
   const r = await prisma.content.deleteMany({ where: { id } });
   if (r.count === 0) return bad("ไม่พบเนื้อหา", 404);
+  await audit("content.delete", { actor: actorOf(auth.admin), target: id, detail: { ...before } });
   revalidateTag(NEWS_TAG, { expire: 0 }); // หน้าเว็บอัปเดตทันที
   return NextResponse.json({ ok: true });
 }

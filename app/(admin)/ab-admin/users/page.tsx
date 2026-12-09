@@ -55,6 +55,7 @@ const fmtDate = new Intl.DateTimeFormat("th-TH", {
 
 async function fetchUsers(): Promise<AdminUser[]> {
   const res = await fetch("/api/admin/users");
+  if (res.status === 403) throw new Error("ไม่มีสิทธิ์ดูรายชื่อผู้ใช้งาน");
   if (!res.ok) throw new Error("load failed");
   return res.json();
 }
@@ -87,7 +88,9 @@ export default function UsersPage() {
   useEffect(() => {
     fetchUsers()
       .then(setUsers)
-      .catch(() => setNotice({ ok: false, text: "โหลดรายชื่อผู้ใช้งานไม่สำเร็จ" }))
+      .catch((e: Error) =>
+        setNotice({ ok: false, text: e.message === "load failed" ? "โหลดรายชื่อผู้ใช้งานไม่สำเร็จ" : e.message })
+      )
       .finally(() => setLoading(false));
   }, []);
 

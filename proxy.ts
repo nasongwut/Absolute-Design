@@ -9,8 +9,53 @@ function preferredLocale(req: NextRequest) {
   return isLocale(saved) ? saved : negotiateLocale(req.headers.get("accept-language")) ?? DEFAULT_LOCALE;
 }
 
+// ---- กัน CSRF สำหรับ API หลังบ้าน / ระบบควบคุมบริษัท (M-04) ----
+// คำขอที่เปลี่ยนข้อมูล (ไม่ใช่ GET/HEAD/OPTIONS) ต้องมาจากหน้าเว็บนี้เท่านั้น
+// · Origin (ถ้ามี) ต้องเป็นโดเมนเดียวกัน · Sec-Fetch-Site (ถ้ามี) ต้องเป็น same-origin หรือ none
+// · มี body ต้องเป็น application/json หรือ multipart/form-data (ฟอร์ม HTML ข้ามเว็บส่ง JSON ไม่ได้)
+// server action (POST ไปที่ URL ของหน้า) ไม่ผ่านตรงนี้ — Next ตรวจ Origin ของ server action เองอยู่แล้ว
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+const isProtectedApi = (p: string) =>
+  p === "/api/admin" || p.startsWith("/api/admin/") || p === "/api/control-company" || p.startsWith("/api/control-company/");
+
+function hostOf(value: string) {
+  try {
+    return new URL(value).host.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+function csrfRejected(req: NextRequest): string | null {
+  if (SAFE_METHODS.has(req.method)) return null;
+  const h = req.headers;
+  const site = h.get("sec-fetch-site");
+  if (site && site !== "same-origin" && site !== "none") return "cross-site";
+  const origin = h.get("origin");
+  if (origin) {
+    // เทียบกับ Host ที่เบราว์เซอร์ส่งมา (nginx ส่งต่อด้วย proxy_set_header Host $host)
+    const allowed = new Set(
+      [h.get("host"), h.get("x-forwarded-host")?.split(",")[0], req.nextUrl.host]
+        .filter((v): v is string => !!v)
+        .map((v) => v.trim().toLowerCase())
+    );
+    const o = origin === "null" ? null : hostOf(origin);
+    if (!o || !allowed.has(o)) return "origin";
+  }
+  const hasBody = Number(h.get("content-length") ?? "0") > 0 || h.has("transfer-encoding");
+  const type = (h.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  if ((hasBody || type) && type !== "application/json" && type !== "multipart/form-data") return "content-type";
+  return null;
+}
+
 export function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
+
+  if (isProtectedApi(pathname)) {
+    if (csrfRejected(req))
+      return NextResponse.json({ message: "คำขอถูกปฏิเสธ: ต้องส่งจากหน้าเว็บนี้เท่านั้น" }, { status: 403 });
+    return NextResponse.next();
+  }
 
   // หลังบ้าน: ไม่มี cookie session = ส่งไปหน้าเข้าสู่ระบบ แล้วกลับมาหน้าเดิมหลังล็อกอิน
   // (ตรวจว่า session ยังใช้ได้จริงที่ API ทุกตัวผ่าน getAdmin() อีกชั้น)
@@ -48,5 +93,10 @@ export function proxy(req: NextRequest) {
 
 export const config = {
   // ทุก path ยกเว้น API, หน้าเข้าสู่ระบบ, ไฟล์ของ Next.js และไฟล์ใน public ที่ใช้อยู่
-  matcher: ["/((?!api/|admin-login|media/|_next/|site/|favicon\\.ico|sitemap\\.xml|robots\\.txt).*)"],
+  // + API หลังบ้าน / ระบบควบคุมบริษัท (ตรวจ CSRF เท่านั้น ไม่ redirect)
+  matcher: [
+    "/((?!api/|admin-login|media/|_next/|site/|favicon\\.ico|sitemap\\.xml|robots\\.txt).*)",
+    "/api/admin/:path*",
+    "/api/control-company/:path*",
+  ],
 };

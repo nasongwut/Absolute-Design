@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
-import { isAdmin } from "@/lib/admin-auth";
+import { actorOf, adminApi } from "@/lib/admin-api";
+import { audit } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { defaults, sanitize } from "@/lib/cms/fields";
 import { SITE_PAGES, isPageKey } from "@/lib/cms/pages";
@@ -11,7 +12,8 @@ const bad = (message: string, status = 400) => NextResponse.json({ message }, { 
 
 // GET: ค่าปัจจุบันของหน้า (ยังไม่แปลภาษา) + ค่าเริ่มต้นจากต้นแบบ
 export async function GET(_req: Request, { params }: Ctx) {
-  if (!(await isAdmin())) return bad("Unauthorized", 401);
+  const auth = await adminApi("website", "view");
+  if (auth.denied) return auth.denied;
   const { key } = await params;
   if (!isPageKey(key)) return bad("ไม่พบหน้านี้", 404);
   const row = await prisma.sitePage.findUnique({ where: { key }, select: { updatedAt: true } });
@@ -24,7 +26,8 @@ export async function GET(_req: Request, { params }: Ctx) {
 
 // PUT: บันทึกทั้งหน้า (ค่าที่ไม่ตรงรูปแบบจะถูกแทนด้วยค่าเริ่มต้น)
 export async function PUT(req: Request, { params }: Ctx) {
-  if (!(await isAdmin())) return bad("Unauthorized", 401);
+  const auth = await adminApi("website", "edit");
+  if (auth.denied) return auth.denied;
   const { key } = await params;
   if (!isPageKey(key)) return bad("ไม่พบหน้านี้", 404);
   const body = await req.json().catch(() => null);
@@ -42,10 +45,12 @@ export async function PUT(req: Request, { params }: Ctx) {
 
 // DELETE: กลับไปใช้ข้อความเริ่มต้นจากต้นแบบทั้งหน้า
 export async function DELETE(_req: Request, { params }: Ctx) {
-  if (!(await isAdmin())) return bad("Unauthorized", 401);
+  const auth = await adminApi("website", "delete");
+  if (auth.denied) return auth.denied;
   const { key } = await params;
   if (!isPageKey(key)) return bad("ไม่พบหน้านี้", 404);
-  await prisma.sitePage.deleteMany({ where: { key } });
+  const r = await prisma.sitePage.deleteMany({ where: { key } });
+  await audit("site_page.reset", { actor: actorOf(auth.admin), target: key, detail: { deleted: r.count } });
   revalidateTag(pageTag(key), { expire: 0 });
   return NextResponse.json({ data: defaults(SITE_PAGES[key].fields), updatedAt: null });
 }

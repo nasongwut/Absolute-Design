@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { isAdmin } from "@/lib/admin-auth";
+import { getAdmin, hasPerm } from "@/lib/admin-auth";
+import type { ModuleKey } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 
 // อัปโหลดรูปสำหรับหน้าเว็บ/ผลงาน เก็บในฐานข้อมูล แล้วเปิดได้ที่ /media/<id>
@@ -17,8 +18,15 @@ function sniff(b: Uint8Array): string | null {
   return null;
 }
 
+// ใช้อัปโหลดรูปจากหน้าแก้ไขเว็บไซต์/ผลงาน สินค้า บริการ และเนื้อหา
+// → ต้องมีสิทธิ์ "เพิ่ม" หรือ "แก้ไข" ในเมนูใดเมนูหนึ่งในนี้ (ผู้ดูอย่างเดียวอัปโหลดไม่ได้)
+const UPLOAD_MODULES: ModuleKey[] = ["website", "products", "services", "contents"];
+
 export async function POST(req: Request) {
-  if (!(await isAdmin())) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+  const admin = await getAdmin();
+  if (!admin) return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+  if (!UPLOAD_MODULES.some((m) => hasPerm(admin, m, "create") || hasPerm(admin, m, "edit")))
+    return NextResponse.json({ message: "ไม่มีสิทธิ์อัปโหลดรูป" }, { status: 403 });
   const form = await req.formData().catch(() => null);
   const file = form?.get("file");
   if (!(file instanceof File)) return NextResponse.json({ message: "ไม่พบไฟล์" }, { status: 400 });
