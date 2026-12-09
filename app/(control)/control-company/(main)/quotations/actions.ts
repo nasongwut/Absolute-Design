@@ -1,8 +1,7 @@
 "use server";
-import { requireControl } from "@/lib/control/session";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/control/db";
-import { getCurrentUser } from "@/lib/control/session";
+import { controlUser, deniedMessage, getCurrentUser } from "@/lib/control/session";
 import { nextQuotationSeq } from "@/lib/control/queries";
 import { audit } from "@/lib/audit";
 import { MAX_AMOUNT, MAX_ITEMS, ValidationError, WHT_RATES, dateOf, numberOf, oneOf, optId, optText } from "@/lib/control/validate";
@@ -69,7 +68,14 @@ function parseQuotation(raw: unknown) {
   };
 }
 
+const denied = (a: "create" | "edit" | "delete") => ({ ok: false as const, error: deniedMessage(a) });
+const isId = (v: unknown): v is string => typeof v === "string" && /^[\w-]{1,64}$/.test(v);
+
 export async function saveQuotation(raw: QuotationInput): Promise<SaveResult> {
+  // ตรวจสิทธิ์ก่อนตรวจข้อมูล (มี id = แก้ไข · ไม่มี = เพิ่ม)
+  const rawId = raw && typeof raw === "object" ? (raw as { id?: unknown }).id : null;
+  const level = rawId == null || rawId === "" ? "create" : "edit";
+  if (!(await controlUser(level))) return denied(level);
   let input: ReturnType<typeof parseQuotation>;
   try {
     input = parseQuotation(raw);
@@ -77,7 +83,6 @@ export async function saveQuotation(raw: QuotationInput): Promise<SaveResult> {
     if (e instanceof ValidationError) return { ok: false, error: e.message };
     throw e;
   }
-  await requireControl(input.id ? "edit" : "create");
   const items = input.items.filter((i) => i.detail.trim() || i.qty || i.unitPrice);
   if (!input.customerId) return { ok: false, error: "กรุณาเลือกลูกค้า" };
   if (items.length === 0) return { ok: false, error: "กรุณากรอกรายละเอียดงานอย่างน้อย 1 รายการ" };
@@ -141,8 +146,8 @@ export async function saveQuotation(raw: QuotationInput): Promise<SaveResult> {
 
 /** ทำ Revise ใหม่: คัดลอกใบเดิม เพิ่มเลข Revise */
 export async function reviseQuotation(id: string): Promise<R> {
-  await requireControl("create");
-  if (typeof id !== "string" || !/^[\w-]{1,64}$/.test(id)) return { ok: false, error: "ไม่พบใบเสนอราคา" };
+  if (!(await controlUser("create"))) return denied("create");
+  if (!isId(id)) return { ok: false, error: "ไม่พบใบเสนอราคา" };
   const q = await prisma.quotation.findUnique({ where: { id }, include: { items: true } });
   if (!q) return { ok: false, error: "ไม่พบใบเสนอราคา" };
   const max = await prisma.quotation.findFirst({ where: { yearBE: q.yearBE, month: q.month, seq: q.seq }, orderBy: { revise: "desc" }, select: { revise: true } });
@@ -161,8 +166,9 @@ export async function reviseQuotation(id: string): Promise<R> {
 }
 
 export async function deleteQuotation(id: string): Promise<R> {
-  const me = await requireControl("delete");
-  if (typeof id !== "string" || !/^[\w-]{1,64}$/.test(id)) return { ok: false, error: "ไม่พบใบเสนอราคา" };
+  const me = await controlUser("delete");
+  if (!me) return denied("delete");
+  if (!isId(id)) return { ok: false, error: "ไม่พบใบเสนอราคา" };
   const [jobs, srs] = await Promise.all([prisma.job.count({ where: { quotationId: id } }), prisma.serviceReport.count({ where: { quotationId: id } })]);
   if (jobs + srs) return { ok: false, error: `ลบไม่ได้ ใบเสนอราคานี้ผูกกับงาน ${jobs} และ Service Report ${srs} รายการ` };
   try {
@@ -177,21 +183,29 @@ export async function deleteQuotation(id: string): Promise<R> {
   return { ok: true };
 }
 
-/** สร้างงาน / PO จากใบเสนอราคา */
+/** สร้างงาน / PO จากใบเสนอราคา
+ *  กันกดซ้ำ/พร้อมกัน: ใน transaction เดียว ล็อก advisory ตาม id ใบเสนอราคา (pg_advisory_xact_lock — ปลดเองเมื่อจบ transaction)
+ *  แล้วตรวจว่ายังไม่มีงานภายใต้ล็อก → คำขอที่สองรอล็อกแล้วเห็นงานที่คำขอแรกสร้าง */
 export async function createJobFromQuotation(id: string): Promise<R> {
-  await requireControl("create");
-  await requireControl("edit"); // เปลี่ยนสถานะใบเสนอราคาเป็น "ลูกค้าตอบรับ" ด้วย
-  if (typeof id !== "string" || !/^[\w-]{1,64}$/.test(id)) return { ok: false, error: "ไม่พบใบเสนอราคา" };
-  const q = await prisma.quotation.findUnique({ where: { id }, include: { items: { orderBy: { lineNo: "asc" }, take: 1 } } });
-  if (!q) return { ok: false, error: "ไม่พบใบเสนอราคา" };
-  if (!q.customerId) return { ok: false, error: "ใบเสนอราคานี้ยังไม่มีลูกค้า" };
-  const exists = await prisma.job.findFirst({ where: { quotationId: id } });
-  if (exists) return { ok: false, error: "ใบเสนอราคานี้มีงานอยู่แล้ว ดูได้ที่หน้างานและ PO" };
-  const title = (q.items[0]?.detail ?? q.number).replace(/\*\*|__/g, "").split("\n")[0].slice(0, 120);
-  await prisma.$transaction([
-    prisma.job.create({ data: { title, customerId: q.customerId, quotationId: q.id, amount: q.beforeVat, status: "WAITING_PO" } }),
-    prisma.quotation.update({ where: { id }, data: { status: "ACCEPTED" } }),
-  ]);
+  if (!(await controlUser("create"))) return denied("create");
+  if (!(await controlUser("edit"))) return denied("edit"); // เปลี่ยนสถานะใบเสนอราคาเป็น "ลูกค้าตอบรับ" ด้วย
+  if (!isId(id)) return { ok: false, error: "ไม่พบใบเสนอราคา" };
+  const result = await prisma.$transaction(async (tx): Promise<R | null> => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('cc_job_from_quotation'), hashtext(${id}))`;
+    const q = await tx.quotation.findUnique({ where: { id }, include: { items: { orderBy: { lineNo: "asc" }, take: 1 } } });
+    if (!q) return { ok: false, error: "ไม่พบใบเสนอราคา" };
+    if (!q.customerId) return { ok: false, error: "ใบเสนอราคานี้ยังไม่มีลูกค้า" };
+    const exists = await tx.job.findFirst({ where: { quotationId: id }, select: { id: true } });
+    if (exists) return { ok: false, error: "ใบเสนอราคานี้มีงานอยู่แล้ว ดูได้ที่หน้างานและ PO" };
+    const title = (q.items[0]?.detail ?? q.number).replace(/\*\*|__/g, "").split("\n")[0].slice(0, 120);
+    await tx.job.create({ data: { title, customerId: q.customerId, quotationId: q.id, amount: q.beforeVat, status: "WAITING_PO" } });
+    await tx.quotation.update({ where: { id }, data: { status: "ACCEPTED" } });
+    return null;
+  }).catch((e: unknown): R => {
+    console.error(e);
+    return { ok: false, error: "สร้างงานไม่สำเร็จ" };
+  });
+  if (result) return result;
   revalidatePath("/control-company/jobs");
   return { ok: true, redirect: "/control-company/jobs" };
 }

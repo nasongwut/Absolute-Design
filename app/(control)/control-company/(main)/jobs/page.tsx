@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { canViewControl } from "@/lib/control/session";
+import { controlPerms } from "@/lib/control/session";
 import { connection } from "next/server";
 import { listJobs, unlinkedDocumentSummary, customerSelectOptions, quotationSelectOptions } from "@/lib/control/queries";
 import { PageHead, SearchBox, fmt } from "@/components/control/ui";
@@ -18,7 +18,8 @@ const KIND_LABEL: Record<string, string> = {
 
 async function JobsPageContent({ searchParams }: { searchParams: Promise<{ q?: string; view?: string }> }) {
   await connection(); // อ่านข้อมูลจริงทุกครั้ง (Next 16 cacheComponents)
-  if (!(await canViewControl())) return null; // ไม่มีสิทธิ์ → ไม่ดึงข้อมูล (layout แสดงข้อความแจ้ง)
+  const can = await controlPerms();
+  if (!can.view) return null; // ไม่มีสิทธิ์ → ไม่ดึงข้อมูล (layout แสดงข้อความแจ้ง)
   const { q, view } = await searchParams;
   const [jobs, allJobs, unlinked, customers, quotations] = await Promise.all([
     listJobs({ q, view }), listJobs({ view: "all" }), unlinkedDocumentSummary(), customerSelectOptions(), quotationSelectOptions(),
@@ -29,9 +30,9 @@ async function JobsPageContent({ searchParams }: { searchParams: Promise<{ q?: s
   return (
     <>
       <PageHead title="งานและ PO" />
-      <div className="btn-row">
-        <FormModal trigger="เพิ่มข้อมูล" triggerClass="btn primary" title="เพิ่มงาน / PO" fields={fields} action={saveJob} initial={{ status: "WAITING_PO" }} />
-        <ViewModal trigger="แก้ไขข้อมูล" title="เลือกงานที่จะแก้ไข" className="btn" width={720}>
+      {(can.create || can.edit) && <div className="btn-row">
+        {can.create && <FormModal trigger="เพิ่มข้อมูล" triggerClass="btn primary" title="เพิ่มงาน / PO" fields={fields} action={saveJob} initial={{ status: "WAITING_PO" }} />}
+        {can.edit && <ViewModal trigger="แก้ไขข้อมูล" title="เลือกงานที่จะแก้ไข" className="btn" width={720}>
           <table className="mini">
             <thead><tr><th>งาน</th><th>PO</th><th /></tr></thead>
             <tbody>
@@ -43,8 +44,8 @@ async function JobsPageContent({ searchParams }: { searchParams: Promise<{ q?: s
               ))}
             </tbody>
           </table>
-        </ViewModal>
-      </div>
+        </ViewModal>}
+      </div>}
       <div className="panel">
         <div className="toolbar end">
           <ViewModal trigger="ผลตรวจการผูกเอกสารเก่า" title="ผลตรวจการผูกเอกสารเก่า" className="btn">
@@ -56,9 +57,11 @@ async function JobsPageContent({ searchParams }: { searchParams: Promise<{ q?: s
                 {unlinked.map((u) => <tr key={u.kind}><td>{KIND_LABEL[u.kind]}</td><td className="r">{u.count}</td><td className="r">{fmt(u.total)}</td></tr>)}
               </tbody>
             </table>
-            <div style={{ marginTop: 16 }}>
-              <ActionButton label="ผูกอัตโนมัติ (ลูกค้า + ยอดเงินตรงกับงาน)" className="btn" run={autoLinkDocuments} />
-            </div>
+            {can.edit && (
+              <div style={{ marginTop: 16 }}>
+                <ActionButton label="ผูกอัตโนมัติ (ลูกค้า + ยอดเงินตรงกับงาน)" className="btn" run={autoLinkDocuments} />
+              </div>
+            )}
           </ViewModal>
           <ViewModal trigger="เอกสารและยอดเงินตามงาน" title="เอกสารและยอดเงินตามงาน" className="btn" width={900}>
             <table className="mini">
@@ -84,16 +87,20 @@ async function JobsPageContent({ searchParams }: { searchParams: Promise<{ q?: s
                     <td>{j.title}</td>
                     {j.checks.map((c) => <td key={c.label} style={{ textAlign: "center", color: c.ok ? "var(--primary)" : "var(--muted-2)" }}>{c.ok ? "✓" : "—"}</td>)}
                     <td className="r">
-                      <ActionButton label="ปิดงาน" className="btn xs" run={closeJob.bind(null, j.id)}
-                        confirm={j.checks.every((c) => c.ok) ? `ปิดงาน "${j.title}"?` : `งานนี้ยังทำไม่ครบทุกขั้นตอน (${j.checks.filter((c) => !c.ok).map((c) => c.label).join(", ")}) ต้องการปิดงานต่อหรือไม่?`} />
+                      {can.edit && (
+                        <ActionButton label="ปิดงาน" className="btn xs" run={closeJob.bind(null, j.id)}
+                          confirm={j.checks.every((c) => c.ok) ? `ปิดงาน "${j.title}"?` : `งานนี้ยังทำไม่ครบทุกขั้นตอน (${j.checks.filter((c) => !c.ok).map((c) => c.label).join(", ")}) ต้องการปิดงานต่อหรือไม่?`} />
+                      )}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </ViewModal>
-          <ActionButton label="ล้างงาน / PO ที่ทดลอง" className="btn" danger run={purgeTrialJobs}
-            confirm="ลบงานที่ยังรอ PO, ไม่มีเลข PO และไม่มีเอกสารผูกอยู่ทั้งหมด? ลบแล้วกู้คืนไม่ได้" />
+          {can.delete && (
+            <ActionButton label="ล้างงาน / PO ที่ทดลอง" className="btn" danger run={purgeTrialJobs}
+              confirm="ลบงานที่ยังรอ PO, ไม่มีเลข PO และไม่มีเอกสารผูกอยู่ทั้งหมด? ลบแล้วกู้คืนไม่ได้" />
+          )}
         </div>
         <div className="toolbar">
           <FilterSelect param="view" width={165} options={[{ value: "", label: "งานที่ดำเนินอยู่" }, { value: "all", label: "งานทั้งหมด" }, { value: "closed", label: "ปิดงานแล้ว" }]} />
@@ -109,7 +116,11 @@ async function JobsPageContent({ searchParams }: { searchParams: Promise<{ q?: s
                   <td><span className="link">{j.title}</span><span className="sub">{j.customer}</span></td>
                   <td>{j.po}<span className="sub">{j.qt}</span></td>
                   <td>{j.ship}<span className="sub">{j.deliver}</span></td>
-                  <td style={{ width: 270 }}><StatusSelect value={j.status} options={JOB_STATUS_OPTIONS} onChange={updateJobStatus.bind(null, j.id)} /></td>
+                  <td style={{ width: 270 }}>
+                    {can.edit
+                      ? <StatusSelect value={j.status} options={JOB_STATUS_OPTIONS} onChange={updateJobStatus.bind(null, j.id)} />
+                      : JOB_STATUS_OPTIONS.find((o) => o.value === j.status)?.label ?? j.status}
+                  </td>
                   <td style={{ width: 110 }}>
                     <ViewModal trigger="รายละเอียด" title={j.title} style={{ height: 38 }} width={820}>
                       <dl className="kv">
@@ -128,10 +139,12 @@ async function JobsPageContent({ searchParams }: { searchParams: Promise<{ q?: s
                           {j.docs.map((x) => <tr key={x.id}><td>{KIND_LABEL[x.kind]}</td><td>{x.number}</td><td>{x.date}</td><td className="r">{fmt(x.total)}</td><td>{x.status}</td></tr>)}
                         </tbody>
                       </table>
-                      <div style={{ display: "flex", gap: 10, marginTop: 18 }}>
-                        <FormModal trigger="แก้ไขงาน" triggerClass="btn" title="แก้ไขงาน" fields={fields} action={saveJob} hidden={{ id: j.id }} initial={j.raw} />
-                        <ActionButton label="ลบงาน" className="btn danger" danger run={deleteJob.bind(null, j.id)} confirm={`ลบงาน "${j.title}"? ลบแล้วกู้คืนไม่ได้`} />
-                      </div>
+                      {(can.edit || can.delete) && (
+                        <div style={{ display: "flex", gap: 10, marginTop: 18 }}>
+                          {can.edit && <FormModal trigger="แก้ไขงาน" triggerClass="btn" title="แก้ไขงาน" fields={fields} action={saveJob} hidden={{ id: j.id }} initial={j.raw} />}
+                          {can.delete && <ActionButton label="ลบงาน" className="btn danger" danger run={deleteJob.bind(null, j.id)} confirm={`ลบงาน "${j.title}"? ลบแล้วกู้คืนไม่ได้`} />}
+                        </div>
+                      )}
                     </ViewModal>
                   </td>
                 </tr>

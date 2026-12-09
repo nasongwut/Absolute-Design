@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { canViewControl } from "@/lib/control/session";
+import { controlPerms } from "@/lib/control/session";
 import { connection } from "next/server";
 import { listQuotations } from "@/lib/control/queries";
 import { PageHead, Pager, SearchBox, fmt } from "@/components/control/ui";
@@ -11,7 +11,8 @@ export const metadata = { title: "รายการใบเสนอราค�
 
 async function RegisterPageContent({ searchParams }: { searchParams: Promise<{ q?: string; page?: string; year?: string; month?: string; status?: string; sort?: string }> }) {
   await connection(); // อ่านข้อมูลจริงทุกครั้ง (Next 16 cacheComponents)
-  if (!(await canViewControl())) return null; // ไม่มีสิทธิ์ → ไม่ดึงข้อมูล (layout แสดงข้อความแจ้ง)
+  const can = await controlPerms();
+  if (!can.view) return null; // ไม่มีสิทธิ์ → ไม่ดึงข้อมูล (layout แสดงข้อความแจ้ง)
   const sp = await searchParams;
   const now = new Date();
   // ค่าเริ่มต้น: ปีและเดือนปัจจุบัน (ค้นหาแล้วจะค้นทุกเดือน / ทุกปี)
@@ -23,8 +24,9 @@ async function RegisterPageContent({ searchParams }: { searchParams: Promise<{ q
     <>
       <PageHead title="รายการใบเสนอราคา" year={false} />
       <div className="panel">
+        {/* สำรอง (ส่งออก) ต้องมีสิทธิ์แก้ไขระบบควบคุมบริษัท */}
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- ดาวน์โหลดไฟล์จาก API ไม่ใช่หน้าเว็บ */}
-        <div className="toolbar end"><a className="btn primary" style={{ height: 46 }} href="/api/control-company/export/quotations">สำรองใบเสนอราคาทั้งหมด</a></div>
+        {can.edit && <div className="toolbar end"><a className="btn primary" style={{ height: 46 }} href="/api/control-company/export/quotations">สำรองใบเสนอราคาทั้งหมด</a></div>}
         <div className="toolbar" style={{ marginTop: 16 }}>
           <SearchBox q={sp.q} style={{ flex: 1.15 }} placeholder="ค้นหาเลข QT ลูกค้า หรือรายละเอียดงาน ทุกเดือน / ทุกปี" />
           <FilterSelect param="year" centered width={170} value={year} options={[{ value: "", label: "ทุกปี" }, ...[0, 1, 2].map((i) => ({ value: String(by - i), label: `${by - i} / ${by - i - 543}` }))]} />
@@ -50,11 +52,11 @@ async function RegisterPageContent({ searchParams }: { searchParams: Promise<{ q
                   <td className="num">{fmt(q.beforeVat)}</td><td className="num">{fmt(q.total)}</td><td className="num">{fmt(q.wht)}</td><td className="num">{fmt(q.net)}</td>
                   <td>
                     <ActionMenu items={[
-                      { label: "เปิด / แก้ไข", href: `/control-company/quotations?id=${q.id}` },
+                      { label: can.edit ? "เปิด / แก้ไข" : "เปิดดู", href: `/control-company/quotations?id=${q.id}` },
                       { label: "พิมพ์ / PDF", href: `/control-company/print/quotations/${q.id}`, newTab: true },
-                      { label: "ทำ Revise ใหม่", run: reviseQuotation.bind(null, q.id), confirm: `สร้าง Revise ใหม่จาก ${q.number}?` },
-                      ...(q.hasJob ? [] : [{ label: "สร้างงาน / PO", run: createJobFromQuotation.bind(null, q.id), confirm: `สร้างงานจาก ${q.number}?` }]),
-                      { label: "ลบ", run: deleteQuotation.bind(null, q.id), confirm: `ลบใบเสนอราคา ${q.number}? ลบแล้วกู้คืนไม่ได้`, danger: true },
+                      ...(can.create ? [{ label: "ทำ Revise ใหม่", run: reviseQuotation.bind(null, q.id), confirm: `สร้าง Revise ใหม่จาก ${q.number}?` }] : []),
+                      ...(q.hasJob || !(can.create && can.edit) ? [] : [{ label: "สร้างงาน / PO", run: createJobFromQuotation.bind(null, q.id), confirm: `สร้างงานจาก ${q.number}?` }]),
+                      ...(can.delete ? [{ label: "ลบ", run: deleteQuotation.bind(null, q.id), confirm: `ลบใบเสนอราคา ${q.number}? ลบแล้วกู้คืนไม่ได้`, danger: true }] : []),
                     ]} />
                   </td>
                 </tr>

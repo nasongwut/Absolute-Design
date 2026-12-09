@@ -1,5 +1,5 @@
 "use server";
-import { requireControl } from "@/lib/control/session";
+import { controlUser } from "@/lib/control/session";
 import type { DocKind } from "@/lib/control/db";
 import { prisma } from "@/lib/control/db";
 import { customerFolder } from "@/lib/control/graph";
@@ -21,12 +21,15 @@ const LIMIT = 50;
 
 /** ข้อมูลลูกค้าแบบละเอียด: ตัวเลขสรุป + ใบเสนอราคา งาน Service Report และเอกสารทั้งหมดที่ผูกกับลูกค้า */
 export async function getCustomerDetail(id: string) {
-  await requireControl("view");
+  // ไม่มีสิทธิ์ / id ผิดรูปแบบ → null (หน้าจอแสดง "ไม่พบข้อมูล") — ไม่ throw เพราะไม่มี error boundary รับ error ของ action
+  if (!(await controlUser("view"))) return null;
+  if (typeof id !== "string" || !/^[\w-]{1,64}$/.test(id)) return null;
   const c = await prisma.customer.findUnique({ where: { id } });
   if (!c) return null;
   const today = new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z");
   const live = { customerId: id, status: { not: "CANCELLED" as const } };
 
+  const logo = c.logoDriveItemId ? await prisma.file.findUnique({ where: { driveItemId: c.logoDriveItemId }, select: { name: true } }) : null;
   const [qtCount, qtSum, qts, jobCount, jobs, srCount, srs, docCount, docs, sales, received, outstanding, overdue, lastQt, lastDoc] = await Promise.all([
     prisma.quotation.count({ where: { customerId: id } }),
     prisma.quotation.aggregate({ where: { customerId: id, status: { not: "CANCELLED" } }, _sum: { total: true } }),
@@ -63,7 +66,7 @@ export async function getCustomerDetail(id: string) {
   return {
     meta: {
       createdAt: iso(c.createdAt), updatedAt: iso(c.updatedAt), lastActivity: iso(lastActivity),
-      logoFile: c.logoDriveItemId ? `${await customerFolder()}/${c.code}.jpg` : c.logoUrl ? "ลิงก์ภายนอก" : null,
+      logoFile: c.logoDriveItemId ? `${await customerFolder()}/${logo?.name ?? "(ไม่พบชื่อไฟล์)"}` : c.logoUrl ? "ลิงก์ภายนอก" : null,
     },
     stats: {
       quotations: qtCount, quotationTotal: num(qtSum._sum.total),

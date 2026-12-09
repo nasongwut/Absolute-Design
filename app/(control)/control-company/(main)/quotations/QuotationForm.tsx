@@ -19,7 +19,11 @@ const newItem = (key = 1): Item => ({ key, detail: "", workType: "", qty: "", un
 const n = (s: string) => Number(String(s).replace(/,/g, "")) || 0;
 const str = (v: number | string | null | undefined) => (v == null ? "" : String(v));
 
-export default function QuotationForm({ customers, nextSeq, edit }: { customers: Customer[]; nextSeq: number; edit: QuotationEdit | null }) {
+export default function QuotationForm({ customers, nextSeq, edit, can = { create: true, edit: true } }: {
+  customers: Customer[]; nextSeq: number; edit: QuotationEdit | null;
+  /** สิทธิ์ของผู้ใช้ (ปิดปุ่มที่ใช้ไม่ได้ — server action ตรวจซ้ำเสมอ) */
+  can?: { create: boolean; edit: boolean };
+}) {
   const router = useRouter();
   const today = new Date();
   const [id, setId] = useState<string | null>(edit?.id ?? null);
@@ -75,8 +79,12 @@ export default function QuotationForm({ customers, nextSeq, edit }: { customers:
     router.replace("/control-company/quotations");
   };
 
+  // ใบเดิม = ต้องมีสิทธิ์แก้ไข · ใบใหม่ = ต้องมีสิทธิ์เพิ่ม
+  const canSave = id ? can.edit : can.create;
+
   /** บันทึก แล้ว (ถ้าระบุ) เปิดหน้าพิมพ์ในแท็บใหม่ */
   const submit = (mode: "preview" | "print") => {
+    if (!canSave) return;
     const win = window.open("about:blank", "_blank");
     const input: QuotationInput = {
       id, date, yearBE: n(yearBE), month: n(month), seq: seq ? n(seq) : null, revise: n(revise),
@@ -163,7 +171,7 @@ export default function QuotationForm({ customers, nextSeq, edit }: { customers:
                     </select>
                   </div>
                 </div>
-                <button className="btn" style={{ marginTop: 2, color: "var(--muted)" }} type="button" disabled={!customer || pending}
+                <button className="btn" style={{ marginTop: 2, color: "var(--muted)" }} type="button" disabled={!customer || pending || !can.edit}
                   onClick={() => customer && start(async () => { await togglePinCustomer(customer.id); router.refresh(); })}>
                   {customer?.pinned ? "★ เลิกปักหมุดลูกค้านี้" : "☆ ปักหมุดลูกค้าที่ใช้บ่อย"}
                 </button>
@@ -242,13 +250,28 @@ export default function QuotationForm({ customers, nextSeq, edit }: { customers:
             </select>
           </div>
           {msg && <div className="small" role="status" style={{ marginTop: 14, color: msg.ok ? "var(--primary-700)" : "var(--danger)" }}>{msg.text}</div>}
-          <button className="btn" style={{ width: "100%", marginTop: 20, fontWeight: 700 }} disabled={pending} onClick={() => submit("preview")}>
-            {pending ? "กำลังบันทึก..." : "ดูใบเสนอราคา"}
-          </button>
-          <button className="btn primary" style={{ width: "100%", marginTop: 12, height: 48 }} disabled={pending} onClick={() => submit("print")}>
-            พิมพ์ / บันทึก PDF
-          </button>
-          <div className="small muted" style={{ textAlign: "center", marginTop: 10 }}>ทั้งสองปุ่มบันทึกลงฐานข้อมูลก่อนเปิดเอกสาร</div>
+          {canSave ? (
+            <>
+              <button className="btn" style={{ width: "100%", marginTop: 20, fontWeight: 700 }} disabled={pending} onClick={() => submit("preview")}>
+                {pending ? "กำลังบันทึก..." : "ดูใบเสนอราคา"}
+              </button>
+              <button className="btn primary" style={{ width: "100%", marginTop: 12, height: 48 }} disabled={pending} onClick={() => submit("print")}>
+                พิมพ์ / บันทึก PDF
+              </button>
+              <div className="small muted" style={{ textAlign: "center", marginTop: 10 }}>ทั้งสองปุ่มบันทึกลงฐานข้อมูลก่อนเปิดเอกสาร</div>
+            </>
+          ) : (
+            <>
+              {id && (
+                <a className="btn" style={{ width: "100%", marginTop: 20, fontWeight: 700 }} href={`/control-company/print/quotations/${id}?preview=1`} target="_blank" rel="noreferrer">
+                  ดูใบเสนอราคา (ฉบับที่บันทึกไว้)
+                </a>
+              )}
+              <div className="small muted" style={{ textAlign: "center", marginTop: 10 }}>
+                {id ? "ไม่มีสิทธิ์แก้ไขใบเสนอราคา — ดูได้อย่างเดียว" : "ไม่มีสิทธิ์เพิ่มใบเสนอราคา"}
+              </div>
+            </>
+          )}
         </aside>
       </div>
       <div className="footer-note" style={{ margin: "30px -32px 0", padding: "20px 0 20px" }}>Absolute Design and Service Co., Ltd.</div>

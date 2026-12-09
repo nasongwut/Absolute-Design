@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { NextRequest } from "next/server";
 import { SESSION_COOKIE } from "@/lib/admin-auth";
-import { controlApiDenied, requireControl } from "@/lib/control/session";
+import { controlApiDenied, controlUser } from "@/lib/control/session";
 import { archivePrintPdf } from "@/lib/control/print-archive";
 import { publicError } from "@/lib/control/errors";
 
@@ -14,9 +14,10 @@ export async function POST(req: NextRequest) {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return Response.json({ ok: false, message: "Unauthorized" }, { status: 401 });
 
+  const me = await controlUser("create");
+  if (!me) return Response.json({ ok: false, message: "Forbidden" }, { status: 403 });
   const body = (await req.json().catch(() => ({}))) as { kind?: unknown; id?: unknown };
   try {
-    const me = await requireControl("create");
     const saved = await archivePrintPdf(String(body.kind ?? ""), String(body.id ?? ""), token, me.id, me.email);
     return Response.json({ ok: true, ...saved });
   } catch (e) {

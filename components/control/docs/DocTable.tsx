@@ -12,6 +12,7 @@ export type DocRow = {
 export default function DocTable({
   title, crumb, kind, rows, partyLabel = "ชื่อลูกค้า / โปรเจ็ค", dueLabel = "ครบกำหนด", statuses,
   count, page, pages, sum, query, fields, save, setStatus, extraMenu = () => [], remove, duplicate,
+  can = { create: true, edit: true, delete: true },
 }: {
   title: string; crumb: string; kind: string; rows: DocRow[]; partyLabel?: string; dueLabel?: string;
   statuses: { value: string; label: string }[];
@@ -22,6 +23,8 @@ export default function DocTable({
   remove: (id: string) => Promise<ActionResult>;
   duplicate: (id: string) => Promise<ActionResult>;
   extraMenu?: (r: DocRow) => MenuItem[];
+  /** สิทธิ์ของผู้ใช้ (ซ่อนปุ่มที่ใช้ไม่ได้ — server action / API ตรวจซ้ำเสมอ) · ส่งออก CSV ต้องมีสิทธิ์แก้ไข */
+  can?: { create: boolean; edit: boolean; delete: boolean };
 }) {
   const from = count ? (page - 1) * 20 + 1 : 0;
   const to = (page - 1) * 20 + rows.length;
@@ -35,8 +38,10 @@ export default function DocTable({
           <h1>{title}</h1>
           <div className="crumb">{crumb} › {title} › {query.status ? statuses.find((s) => s.value === query.status)?.label : "แสดงทั้งหมด"}</div>
         </div>
-        <FormModal trigger="＋ สร้างใหม่" triggerClass="btn create" title={`สร้าง${title}`} fields={fields} action={save}
-          initial={{ date: today, status: statuses[0]?.value, vatRate: "7" }} />
+        {can.create && (
+          <FormModal trigger="＋ สร้างใหม่" triggerClass="btn create" title={`สร้าง${title}`} fields={fields} action={save}
+            initial={{ date: today, status: statuses[0]?.value, vatRate: "7" }} />
+        )}
       </div>
 
       <div className="docs-filters">
@@ -47,7 +52,7 @@ export default function DocTable({
           <input name="q" defaultValue={query.q ?? ""} placeholder="ค้นหาเลขที่เอกสาร / ผู้ติดต่อ" style={{ width: 210 }} />
         </form>
         <a className="btn" href="?">ล้าง</a>
-        <button className="btn" type="submit" form={formId}>ส่งออก CSV</button>
+        {can.edit && <button className="btn" type="submit" form={formId}>ส่งออก CSV</button>}
       </div>
 
       <form id={formId} method="get" action="/api/control-company/export/documents" target="_blank">
@@ -76,14 +81,21 @@ export default function DocTable({
                   <td>{r.party}</td>
                   <td>{r.due}</td>
                   <td className="num right">{fmt(r.total)}</td>
-                  <td><StatusSelect compact width={180} value={r.status} options={statuses.some((s) => s.value === r.status) ? statuses : [{ value: r.status, label: r.statusLabel }, ...statuses]} onChange={setStatus.bind(null, r.id)} /></td>
+                  <td>
+                    {can.edit
+                      ? <StatusSelect compact width={180} value={r.status} options={statuses.some((s) => s.value === r.status) ? statuses : [{ value: r.status, label: r.statusLabel }, ...statuses]} onChange={setStatus.bind(null, r.id)} />
+                      : r.statusLabel}
+                  </td>
                   <td className="right">
-                    <ActionMenu label="···" className="btn icon" items={[
-                      { label: "เปิด / แก้ไข", form: { title: `${title} ${r.no}`, fields, action: save, hidden: { id: r.id }, initial: r.raw } },
-                      ...extraMenu(r),
-                      { label: "คัดลอกเป็นเอกสารใหม่", run: duplicate.bind(null, r.id) },
-                      { label: "ลบ", run: remove.bind(null, r.id), confirm: `ลบ ${r.no}? ลบแล้วกู้คืนไม่ได้ (ถ้าต้องการเก็บประวัติ ให้เปลี่ยนสถานะเป็นยกเลิกแทน)`, danger: true },
-                    ]} />
+                    {(() => {
+                      const items: MenuItem[] = [
+                        ...(can.edit ? [{ label: "เปิด / แก้ไข", form: { title: `${title} ${r.no}`, fields, action: save, hidden: { id: r.id }, initial: r.raw } }] : []),
+                        ...extraMenu(r),
+                        ...(can.create ? [{ label: "คัดลอกเป็นเอกสารใหม่", run: duplicate.bind(null, r.id) }] : []),
+                        ...(can.delete ? [{ label: "ลบ", run: remove.bind(null, r.id), confirm: `ลบ ${r.no}? ลบแล้วกู้คืนไม่ได้ (ถ้าต้องการเก็บประวัติ ให้เปลี่ยนสถานะเป็นยกเลิกแทน)`, danger: true }] : []),
+                      ];
+                      return items.length ? <ActionMenu label="···" className="btn icon" items={items} /> : null;
+                    })()}
                   </td>
                 </tr>
               ))}
@@ -109,7 +121,7 @@ export default function DocTable({
         <span className="sp" />
         <div className="dsum">ยอดรวมรายการที่แสดง <b className="num">{fmt(sum)}</b><small>รวมรายการยกเลิกตามตัวกรอง</small></div>
       </div>
-      <div className="dfoot">{count} รายการ · ส่งออก CSV: ติ๊กเลือกเฉพาะบางรายการได้ ถ้าไม่ติ๊กจะส่งออกทั้งหมด</div>
+      <div className="dfoot">{count} รายการ{can.edit && " · ส่งออก CSV: ติ๊กเลือกเฉพาะบางรายการได้ ถ้าไม่ติ๊กจะส่งออกทั้งหมด"}</div>
     </>
   );
 }

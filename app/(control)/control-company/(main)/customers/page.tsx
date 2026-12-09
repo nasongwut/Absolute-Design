@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { canControl, canViewControl } from "@/lib/control/session";
+import { controlPerms } from "@/lib/control/session";
 import { connection } from "next/server";
 import { listCustomers } from "@/lib/control/queries";
 import { PageHead, SearchBox } from "@/components/control/ui";
@@ -13,19 +13,22 @@ export const metadata = { title: "ลูกค้า" };
 
 async function CustomersPageContent({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   await connection(); // อ่านข้อมูลจริงทุกครั้ง (Next 16 cacheComponents)
-  if (!(await canViewControl())) return null; // ไม่มีสิทธิ์ → ไม่ดึงข้อมูล (layout แสดงข้อความแจ้ง)
+  const can = await controlPerms();
+  if (!can.view) return null; // ไม่มีสิทธิ์ → ไม่ดึงข้อมูล (layout แสดงข้อความแจ้ง)
   const { q } = await searchParams;
   // รหัสลูกค้าถัดไปใช้เฉพาะฟอร์ม "เพิ่มข้อมูล" → คำนวณเมื่อมีสิทธิ์เพิ่มเท่านั้น (ผู้มีสิทธิ์ดูอย่างเดียวยังเปิดหน้านี้ได้)
   const [customers, nextCode] = await Promise.all([
     listCustomers(q),
-    canControl("create").then((can) => (can ? nextCustomerCode() : "")),
+    can.create ? nextCustomerCode() : "",
   ]);
   return (
     <>
       <PageHead title="ลูกค้า" />
       <div className="btn-row">
-        <FormModal trigger="เพิ่มข้อมูล" triggerClass="btn primary" title="ลูกค้า · เพิ่มข้อมูล" fields={customerFields} action={saveCustomer} initial={{ code: nextCode }} />
-        <span className="muted" style={{ alignSelf: "center" }}>คลิกแถวลูกค้าเพื่อเปิดดูรายละเอียด แล้วกด “แก้ไขข้อมูล” ในกล่อง</span>
+        {can.create && <FormModal trigger="เพิ่มข้อมูล" triggerClass="btn primary" title="ลูกค้า · เพิ่มข้อมูล" fields={customerFields} action={saveCustomer} initial={{ code: nextCode }} />}
+        <span className="muted" style={{ alignSelf: "center" }}>
+          {can.edit ? "คลิกแถวลูกค้าเพื่อเปิดดูรายละเอียด แล้วกด “แก้ไขข้อมูล” ในกล่อง" : "คลิกแถวลูกค้าเพื่อเปิดดูรายละเอียด"}
+        </span>
       </div>
       <div className="card" style={{ padding: 24, borderRadius: 18 }}>
         <div className="toolbar" style={{ marginBottom: 16 }}>
@@ -40,6 +43,7 @@ async function CustomersPageContent({ searchParams }: { searchParams: Promise<{ 
           }))}
           fields={customerFields}
           save={saveCustomer} remove={deleteCustomer} togglePin={togglePinCustomer} loadDetail={getCustomerDetail}
+          can={{ edit: can.edit, delete: can.delete }}
         />
       </div>
     </>

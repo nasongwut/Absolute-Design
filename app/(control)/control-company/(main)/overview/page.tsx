@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { canViewControl } from "@/lib/control/session";
+import { controlPerms } from "@/lib/control/session";
 import Link from "next/link";
 import { connection } from "next/server";
 import { getOverview, PERIODS, type OverviewPeriods } from "@/lib/control/queries";
@@ -75,7 +75,10 @@ function DueList({ title, label, total, range, rows, param, value, href }: { tit
 
 async function OverviewPageContent({ searchParams }: { searchParams: Promise<OverviewPeriods> }) {
   await connection(); // อ่านข้อมูลจริงทุกครั้ง (Next 16 cacheComponents)
-  if (!(await canViewControl())) return null; // ไม่มีสิทธิ์ → ไม่ดึงข้อมูล (layout แสดงข้อความแจ้ง)
+  const can = await controlPerms();
+  if (!can.view) return null; // ไม่มีสิทธิ์ → ไม่ดึงข้อมูล (layout แสดงข้อความแจ้ง)
+  // ส่งออก CSV ต้องมีสิทธิ์แก้ไข (ตรงกับ /api/control-company/export)
+  const csv = (kind: string): MenuItem[] => (can.edit ? [{ label: "ส่งออก CSV", href: `/api/control-company/export/documents?kind=${kind}` }] : []);
   const p = await searchParams;
   const d = await getOverview(p);
   return (
@@ -90,7 +93,7 @@ async function OverviewPageContent({ searchParams }: { searchParams: Promise<Ove
 
       <div className="ov-grid">
         <div className="ov-card">
-          <CardHead title="ยอดขายตามสินค้า" menu project links={[{ label: "ดูใบกำกับภาษี", href: "/control-company/docs/sales/tax-invoice" }, { label: "ส่งออก CSV", href: "/api/control-company/export/documents?kind=TAX_INVOICE" }]} />
+          <CardHead title="ยอดขายตามสินค้า" menu project links={[{ label: "ดูใบกำกับภาษี", href: "/control-company/docs/sales/tax-invoice" }, ...csv("TAX_INVOICE")]} />
           <div className="ov-card-body">
             <Period param="sales" value={p.sales ?? "3"} range={d.salesByProduct.range} />
             <Legend items={[["ยอดขาย", d.salesByProduct.total, "#008b91"]]} />
@@ -108,7 +111,7 @@ async function OverviewPageContent({ searchParams }: { searchParams: Promise<Ove
         </div>
 
         <div className="ov-card">
-          <CardHead title="ค่าใช้จ่ายตามหมวดหมู่" menu project links={[{ label: "ดูค่าใช้จ่าย", href: "/control-company/docs/expenses/expenses" }, { label: "ส่งออก CSV", href: "/api/control-company/export/documents?kind=EXPENSE" }]} />
+          <CardHead title="ค่าใช้จ่ายตามหมวดหมู่" menu project links={[{ label: "ดูค่าใช้จ่าย", href: "/control-company/docs/expenses/expenses" }, ...csv("EXPENSE")]} />
           <div className="ov-card-body">
             <Period param="expense" value={p.expense ?? "3"} range={d.expenseByCat.range} />
             <Legend items={[["ค่าใช้จ่ายรวม", d.expenseByCat.total, "#008b91"]]} />

@@ -56,25 +56,62 @@ function release() {
   else sem.active--;
 }
 
-async function getBrowser(): Promise<Browser> {
-  const current = g.__ccPdfBrowser && (await g.__ccPdfBrowser.catch(() => null));
-  if (current?.connected) return current;
-  // --no-sandbox จำเป็นเฉพาะเมื่อ process รันเป็น root (Chrome ไม่ยอมเปิด sandbox ใต้ root)
-  // ถ้ารันด้วยผู้ใช้สิทธิ์ต่ำ (แนะนำ) ให้ Chrome ใช้ sandbox ตามปกติ
+let sandboxWarned = false;
+const SANDBOX_HELP =
+  "Chrome sandbox ใช้งานไม่ได้บนเซิร์ฟเวอร์ (No usable sandbox) — ผู้ดูแลระบบ: เพิ่ม AppArmor profile ให้ Chrome ของ Puppeteer " +
+  "(Ubuntu 23.10+ บล็อก unprivileged user namespaces) หรือตั้ง env PUPPETEER_DISABLE_SANDBOX=1 แล้ว restart " +
+  "/ Chrome sandbox unavailable: add an AppArmor profile for the Puppeteer Chrome binary or set PUPPETEER_DISABLE_SANDBOX=1";
+
+/** เปิด Chrome หนึ่งครั้ง (ผู้เรียกพร้อมกันใช้ promise เดียวกัน — ไม่เปิด Chrome ซ้อนกัน) */
+async function launchBrowser(): Promise<Browser> {
+  // ค่าเริ่มต้น: ใช้ Chrome sandbox · --no-sandbox เฉพาะเมื่อรันเป็น root (Chrome ไม่ยอมเปิด sandbox ใต้ root)
+  // หรือผู้ดูแลระบบตั้ง PUPPETEER_DISABLE_SANDBOX=1 เอง (เช่น Ubuntu 23.10+ ที่ AppArmor บล็อก user namespace)
   const runningAsRoot = process.getuid?.() === 0;
-  g.__ccPdfBrowser = puppeteer.launch({
-    headless: true,
-    args: [...(runningAsRoot ? ["--no-sandbox"] : []), "--disable-dev-shm-usage", "--font-render-hinting=none"],
-  });
+  const optOut = process.env.PUPPETEER_DISABLE_SANDBOX === "1";
+  if (optOut && !sandboxWarned) {
+    sandboxWarned = true;
+    console.warn("[control:pdf] PUPPETEER_DISABLE_SANDBOX=1 — Chrome runs WITHOUT sandbox (prefer an AppArmor profile instead)");
+  }
+  const noSandbox = runningAsRoot || optOut;
   try {
-    return await g.__ccPdfBrowser;
+    return await puppeteer.launch({
+      headless: true,
+      args: [...(noSandbox ? ["--no-sandbox", "--disable-setuid-sandbox"] : []), "--disable-dev-shm-usage", "--font-render-hinting=none"],
+    });
   } catch (e) {
-    g.__ccPdfBrowser = undefined;
-    const msg = (e as Error).message;
+    const msg = (e as Error)?.message ?? "";
     if (/Could not find Chrome|Browser was not found/i.test(msg))
       throw new UserFacingError("ยังไม่ได้ติดตั้ง Chrome สำหรับสร้าง PDF บนเซิร์ฟเวอร์ — แจ้งผู้ดูแลระบบ", 503);
     const ref = logInternal("pdf.launch", e);
+    if (!noSandbox && /No usable sandbox|sandbox/i.test(msg)) {
+      console.error(`[control:pdf] ref=${ref} ${SANDBOX_HELP}`);
+      throw new UserFacingError(`${SANDBOX_HELP} (รหัสอ้างอิง ${ref})`, 503);
+    }
     throw new UserFacingError(`เปิด Chrome สำหรับสร้าง PDF ไม่ได้ (รหัสอ้างอิง ${ref})`, 503);
+  }
+}
+
+async function getBrowser(): Promise<Browser> {
+  // มีการเปิดอยู่/เปิดแล้ว → ใช้ promise เดิม (กัน race ที่ผู้ใช้หลายคนเปิด Chrome พร้อมกันหลายตัว)
+  const pending = g.__ccPdfBrowser;
+  if (pending) {
+    const current = await pending.catch(() => null);
+    if (current?.connected) return current;
+    // เปิดไม่สำเร็จ/หลุดไปแล้ว: ล้างเฉพาะถ้ายังเป็น promise เดิม (ผู้เรียกคนอื่นอาจเริ่มเปิดใหม่ไปแล้ว)
+    if (g.__ccPdfBrowser === pending) g.__ccPdfBrowser = undefined;
+    else if (g.__ccPdfBrowser) return getBrowser();
+  }
+  const launching = launchBrowser();
+  g.__ccPdfBrowser = launching;
+  try {
+    const browser = await launching;
+    browser.once("disconnected", () => {
+      if (g.__ccPdfBrowser === launching) g.__ccPdfBrowser = undefined;
+    });
+    return browser;
+  } catch (e) {
+    if (g.__ccPdfBrowser === launching) g.__ccPdfBrowser = undefined;
+    throw e;
   }
 }
 

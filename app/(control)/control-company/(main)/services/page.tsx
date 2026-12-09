@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { canViewControl } from "@/lib/control/session";
+import { controlPerms } from "@/lib/control/session";
 import { connection } from "next/server";
 import { listServiceReports, customerSelectOptions, quotationSelectOptions } from "@/lib/control/queries";
 import { PageHead, SearchBox } from "@/components/control/ui";
@@ -13,7 +13,8 @@ export const metadata = { title: "Service Report" };
 
 async function ServicesPageContent({ searchParams }: { searchParams: Promise<{ q?: string; customer?: string; warranty?: string; year?: string }> }) {
   await connection(); // อ่านข้อมูลจริงทุกครั้ง (Next 16 cacheComponents)
-  if (!(await canViewControl())) return null; // ไม่มีสิทธิ์ → ไม่ดึงข้อมูล (layout แสดงข้อความแจ้ง)
+  const can = await controlPerms();
+  if (!can.view) return null; // ไม่มีสิทธิ์ → ไม่ดึงข้อมูล (layout แสดงข้อความแจ้ง)
   const sp = await searchParams;
   const [groups, customers, quotations] = await Promise.all([listServiceReports(sp), customerSelectOptions(), quotationSelectOptions()]);
   const fields = serviceFields(customers, quotations);
@@ -23,15 +24,22 @@ async function ServicesPageContent({ searchParams }: { searchParams: Promise<{ q
       <PageHead title="Service Report" />
       <div className="panel">
         <div className="toolbar" style={{ justifyContent: "space-between" }}>
-          <FormModal trigger="เพิ่ม Service Report" triggerClass="btn primary" triggerStyle={{ height: 46 }} title="เพิ่ม Service Report"
-            fields={fields} action={saveServiceReport} initial={{ date: new Date().toISOString().slice(0, 10), warranty: "UNKNOWN" }} />
-          <div style={{ display: "flex", gap: 10 }}>
-            {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- ดาวน์โหลดไฟล์จาก API ไม่ใช่หน้าเว็บ */}
-            <a className="btn" href="/api/control-company/export/services">สำรองรายงานและไฟล์แนบ</a>
-            <FormModal trigger="นำเข้าสำรอง" title="นำเข้าไฟล์สำรอง Service Report" submitLabel="นำเข้า" width={520}
-              fields={[{ name: "file", label: "ไฟล์สำรอง (.json)", type: "file", accept: "application/json,.json", span: 3, hint: "ใช้ไฟล์จากปุ่ม “สำรองรายงานและไฟล์แนบ” · เลขซ้ำจะอัปเดตทับ" }]}
-              action={importServiceReports} />
-          </div>
+          {can.create ? (
+            <FormModal trigger="เพิ่ม Service Report" triggerClass="btn primary" triggerStyle={{ height: 46 }} title="เพิ่ม Service Report"
+              fields={fields} action={saveServiceReport} initial={{ date: new Date().toISOString().slice(0, 10), warranty: "UNKNOWN" }} />
+          ) : <span />}
+          {/* สำรอง (ส่งออก) ต้องมีสิทธิ์แก้ไข · นำเข้า = เพิ่ม + แก้ไข */}
+          {can.edit && (
+            <div style={{ display: "flex", gap: 10 }}>
+              {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- ดาวน์โหลดไฟล์จาก API ไม่ใช่หน้าเว็บ */}
+              <a className="btn" href="/api/control-company/export/services">สำรองรายงานและไฟล์แนบ</a>
+              {can.create && (
+                <FormModal trigger="นำเข้าสำรอง" title="นำเข้าไฟล์สำรอง Service Report" submitLabel="นำเข้า" width={520}
+                  fields={[{ name: "file", label: "ไฟล์สำรอง (.json)", type: "file", accept: "application/json,.json", span: 3, hint: "ใช้ไฟล์จากปุ่ม “สำรองรายงานและไฟล์แนบ” · เลขซ้ำจะอัปเดตทับ · ข้อมูลผิดแถวเดียวจะไม่นำเข้าเลย" }]}
+                  action={importServiceReports} />
+              )}
+            </div>
+          )}
         </div>
         <div className="toolbar" style={{ marginTop: 18 }}>
           <SearchBox q={sp.q} style={{ flex: 1.6 }} placeholder="ค้นหารายงาน เครื่อง Serial No. หรือปัญหา" />
@@ -63,12 +71,16 @@ async function ServicesPageContent({ searchParams }: { searchParams: Promise<{ q
                       <td>{s.warranty}{s.wdate && <span className="sub">{s.wdate}</span>}</td>
                       <td>
                         <div className="actions">
-                          <FormModal trigger="เปิด / แก้ไข" triggerClass="btn sm" triggerStyle={{ height: 38 }} title={`Service Report ${s.number}`}
-                            fields={fields} action={saveServiceReport} hidden={{ id: s.id }} initial={s.raw} />
+                          {can.edit && (
+                            <FormModal trigger="เปิด / แก้ไข" triggerClass="btn sm" triggerStyle={{ height: 38 }} title={`Service Report ${s.number}`}
+                              fields={fields} action={saveServiceReport} hidden={{ id: s.id }} initial={s.raw} />
+                          )}
                           <div style={{ display: "flex", gap: 8 }}>
                             <a className="btn sm" style={{ height: 38 }} href={`/control-company/print/services/${s.id}`} target="_blank">PDF</a>
-                            <ActionButton label="ลบ" className="btn sm danger" style={{ height: 38 }} danger run={deleteServiceReport.bind(null, s.id)}
-                              confirm={`ลบ Service Report ${s.number}? ลบแล้วกู้คืนไม่ได้ (ไฟล์ใน SharePoint ไม่ถูกลบ)`} />
+                            {can.delete && (
+                              <ActionButton label="ลบ" className="btn sm danger" style={{ height: 38 }} danger run={deleteServiceReport.bind(null, s.id)}
+                                confirm={`ลบ Service Report ${s.number}? ลบแล้วกู้คืนไม่ได้ (ไฟล์ใน SharePoint ไม่ถูกลบ)`} />
+                            )}
                           </div>
                           <details style={{ fontSize: 13 }}>
                             <summary style={{ cursor: "pointer" }}>ไฟล์แนบ ({s.files.length})</summary>

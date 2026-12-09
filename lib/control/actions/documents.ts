@@ -1,5 +1,5 @@
 "use server";
-import { requireControl } from "@/lib/control/session";
+import { controlUser, deniedMessage } from "@/lib/control/session";
 import { revalidatePath } from "next/cache";
 import type { ControlDb, DocKind, DocStatus } from "@/lib/control/db";
 import { prisma } from "@/lib/control/db";
@@ -32,10 +32,24 @@ async function nextNumber(kind: DocKind, date: Date, db: Pick<ControlDb, "docume
 
 const today = () => new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z");
 const userError = (e: unknown) => (e instanceof UserFacingError ? fail(e.message) : null);
+const denied = (a: "view" | "create" | "edit" | "delete") => fail(deniedMessage(a));
+
+/** สถานะของใบกำกับภาษีที่ออกใบเสร็จแล้ว — เปลี่ยนออกจากสถานะนี้ได้เมื่อยกเลิกใบเสร็จที่อ้างถึงก่อนเท่านั้น */
+const RECEIPT_LOCKED: DocStatus[] = ["RECEIPT_ISSUED", "PAID"];
+const RECEIPT_LOCK_MSG = "ใบกำกับภาษีนี้ออกใบเสร็จแล้ว — เปลี่ยนสถานะหรือเลขที่ไม่ได้ ต้องยกเลิกใบเสร็จรับเงินที่อ้างถึงใบนี้ก่อน (ตั้งสถานะใบเสร็จเป็น \"ยกเลิก\")";
+
+/** ใบเสร็จรับเงิน (ที่ยังไม่ยกเลิก) ที่อ้างถึงใบกำกับภาษีเลขนี้ — issueReceipt เก็บ refs = เลขใบกำกับภาษี */
+function liveReceiptCount(invoiceNumber: string, db: Pick<ControlDb, "document"> = prisma) {
+  return db.document.count({ where: { kind: "RECEIPT", status: { not: "CANCELLED" }, refs: { contains: invoiceNumber } } });
+}
 
 export async function saveDocument(kind: DocKind, fd: FormData) {
-  const id = optId(field(fd, "id"));
-  await requireControl(id ? "edit" : "create");
+  // ตรวจสิทธิ์ก่อนตรวจข้อมูล (id ผิดรูปแบบ → ถือเป็นการแก้ไข แล้วไปตกที่การตรวจ id ด้านล่าง)
+  const rawId = field(fd, "id");
+  const level = rawId ? "edit" : "create";
+  if (!(await controlUser(level))) return denied(level);
+  let id: string | null;
+  try { id = optId(rawId); } catch (e) { return userError(e) ?? fail("ไม่พบเอกสารนี้"); }
   if (!isKind(kind)) return fail("ชนิดเอกสารไม่ถูกต้อง");
   const isSales = SALES.includes(kind);
 
@@ -68,12 +82,17 @@ export async function saveDocument(kind: DocKind, fd: FormData) {
   if (dueDate && dueDate < date) return fail("วันครบกำหนดต้องไม่ก่อนวันที่เอกสาร");
 
   // แก้ไข: ต้องเป็นเอกสารชนิดเดียวกัน (เปลี่ยน kind ระหว่างแก้ไขไม่ได้)
-  const current = id ? await prisma.document.findFirst({ where: { id, kind }, select: { status: true, category: true } }) : null;
+  const current = id ? await prisma.document.findFirst({ where: { id, kind }, select: { status: true, category: true, number: true } }) : null;
   if (id && !current) return fail("ไม่พบเอกสารนี้แล้ว อาจถูกลบไปก่อนหน้า");
 
   // สถานะต้องเป็นตัวเลือกของหมวดเอกสารนี้ (หรือคงสถานะเดิมของเอกสารที่แก้ไข)
   const status = input.status as DocStatus;
   if (!STATUSES.includes(status) || !(statusesFor(kind).includes(status) || status === current?.status)) return fail("สถานะไม่ถูกต้อง");
+  // ใบกำกับภาษีที่ออกใบเสร็จแล้ว: ห้ามเปลี่ยนสถานะ/เลขที่ (กันออกใบเสร็จซ้ำ) จนกว่าจะยกเลิกใบเสร็จ
+  if (kind === "TAX_INVOICE" && current && RECEIPT_LOCKED.includes(current.status)) {
+    const changesNumber = !!input.number && input.number !== current.number;
+    if ((status !== current.status || changesNumber) && (await liveReceiptCount(current.number)) > 0) return fail(RECEIPT_LOCK_MSG);
+  }
   if (kind === "EXPENSE") {
     if (!category) return fail("กรุณาเลือกหมวดหมู่ค่าใช้จ่าย");
     if (!EXPENSE_CATEGORIES.includes(category) && category !== current?.category) return fail("หมวดหมู่ค่าใช้จ่ายไม่ถูกต้อง");
@@ -116,18 +135,21 @@ export async function saveDocument(kind: DocKind, fd: FormData) {
 }
 
 export async function setDocumentStatus(id: string, status: string) {
-  await requireControl("edit");
+  if (!(await controlUser("edit"))) return denied("edit");
   if (typeof id !== "string" || !/^[\w-]{1,64}$/.test(id)) return fail("ไม่พบเอกสาร");
-  const doc = await prisma.document.findUnique({ where: { id }, select: { kind: true, paidAt: true } });
+  const doc = await prisma.document.findUnique({ where: { id }, select: { kind: true, paidAt: true, status: true, number: true } });
   if (!doc) return fail("ไม่พบเอกสาร");
-  if (!statusesFor(doc.kind).includes(status as DocStatus)) return fail("สถานะไม่ถูกต้อง");
+  if (typeof status !== "string" || !statusesFor(doc.kind).includes(status as DocStatus)) return fail("สถานะไม่ถูกต้อง");
+  if (doc.kind === "TAX_INVOICE" && RECEIPT_LOCKED.includes(doc.status) && status !== doc.status && (await liveReceiptCount(doc.number)) > 0)
+    return fail(RECEIPT_LOCK_MSG);
   await prisma.document.update({ where: { id }, data: { status: status as DocStatus, paidAt: status === "PAID" ? doc.paidAt ?? new Date() : null } });
   refresh();
   return ok();
 }
 
 export async function deleteDocument(id: string) {
-  const me = await requireControl("delete");
+  const me = await controlUser("delete");
+  if (!me) return denied("delete");
   try {
     const doc = await prisma.document.delete({ where: { id: idOf(id) }, select: { number: true, kind: true } });
     await audit("control.document.delete", { actor: { id: me.id, email: me.email }, target: id, detail: { number: doc.number, kind: doc.kind } });
@@ -138,7 +160,7 @@ export async function deleteDocument(id: string) {
 
 /** คัดลอกเป็นเอกสารใหม่ (เลขใหม่ วันที่วันนี้ สถานะเริ่มต้น) */
 export async function duplicateDocument(id: string) {
-  await requireControl("create");
+  if (!(await controlUser("create"))) return denied("create");
   if (typeof id !== "string" || !/^[\w-]{1,64}$/.test(id)) return fail("ไม่พบเอกสาร");
   const src = await prisma.document.findUnique({ where: { id }, include: { items: true } });
   if (!src) return fail("ไม่พบเอกสาร");
@@ -166,8 +188,8 @@ export async function duplicateDocument(id: string) {
  * ต้องได้ count = 1 เท่านั้นจึงสร้างใบเสร็จ (คำขอที่สองจะรอแถวถูกล็อกแล้วได้ count = 0)
  */
 export async function issueReceipt(id: string) {
-  await requireControl("create");
-  await requireControl("edit"); // เปลี่ยนสถานะใบกำกับภาษีเดิมด้วย
+  if (!(await controlUser("create"))) return denied("create");
+  if (!(await controlUser("edit"))) return denied("edit"); // เปลี่ยนสถานะใบกำกับภาษีเดิมด้วย
   if (typeof id !== "string" || !/^[\w-]{1,64}$/.test(id)) return fail("ออกใบเสร็จได้จากใบกำกับภาษีเท่านั้น");
   const date = today();
   let number: string;
@@ -184,6 +206,8 @@ export async function issueReceipt(id: string) {
         throw new UserFacingError("ใบกำกับภาษีนี้ออกใบเสร็จแล้ว");
       }
       const inv = await tx.document.findUniqueOrThrow({ where: { id } });
+      // มีใบเสร็จ (ที่ยังไม่ยกเลิก) อ้างถึงใบกำกับภาษีนี้อยู่แล้ว → ไม่ออกซ้ำ (throw = rollback การเปลี่ยนสถานะด้านบน)
+      if ((await liveReceiptCount(inv.number, tx)) > 0) throw new UserFacingError("ใบกำกับภาษีนี้มีใบเสร็จรับเงินอยู่แล้ว — ออกใบเสร็จซ้ำไม่ได้");
       const no = await nextNumber("RECEIPT", date, tx);
       await tx.document.create({
         data: {

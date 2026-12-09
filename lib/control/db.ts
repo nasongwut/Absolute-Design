@@ -26,10 +26,16 @@ function delegates(c: Client) {
 }
 export type ControlDb = ReturnType<typeof delegates>;
 
-function $transaction<T>(fn: (tx: ControlDb) => Promise<T>): Promise<T>;
+/** client ภายใน interactive transaction: ตารางเดิม + $executeRaw (เช่น pg_advisory_xact_lock) */
+export type ControlTx = ControlDb & { $executeRaw: Prisma.TransactionClient["$executeRaw"] };
+type TxOptions = { maxWait?: number; timeout?: number };
+
+function $transaction<T>(fn: (tx: ControlTx) => Promise<T>, opts?: TxOptions): Promise<T>;
 function $transaction(ops: Prisma.PrismaPromise<unknown>[]): Promise<unknown[]>;
-function $transaction(arg: ((tx: ControlDb) => Promise<unknown>) | Prisma.PrismaPromise<unknown>[]) {
-  return typeof arg === "function" ? base.$transaction((tx) => arg(delegates(tx))) : base.$transaction(arg);
+function $transaction(arg: ((tx: ControlTx) => Promise<unknown>) | Prisma.PrismaPromise<unknown>[], opts?: TxOptions) {
+  return typeof arg === "function"
+    ? base.$transaction((tx) => arg({ ...delegates(tx), $executeRaw: tx.$executeRaw.bind(tx) }), opts)
+    : base.$transaction(arg);
 }
 
 export const prisma = {

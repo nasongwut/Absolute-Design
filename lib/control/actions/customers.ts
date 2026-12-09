@@ -1,5 +1,6 @@
 "use server";
-import { requireControl } from "@/lib/control/session";
+import { controlUser, deniedMessage } from "@/lib/control/session";
+import { WHT_RATES } from "@/lib/control/validate";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/control/db";
 import { customerFolder, uploadToPath, deleteById } from "@/lib/control/graph";
@@ -17,7 +18,7 @@ const isId = (v: unknown): v is string => typeof v === "string" && /^[\w-]{1,64}
 
 export async function saveCustomer(fd: FormData) {
   const id = s(fd, "id");
-  await requireControl(id ? "edit" : "create");
+  if (!(await controlUser(id ? "edit" : "create"))) return fail(deniedMessage(id ? "edit" : "create"));
   if (id && !isId(id)) return fail("ไม่พบลูกค้านี้");
   const name = s(fd, "name");
   if (!name) return fail("กรุณากรอกชื่อลูกค้า");
@@ -49,13 +50,15 @@ export async function saveCustomer(fd: FormData) {
   const creditDays = n(fd, "creditDays");
   const whtRate = n(fd, "whtRate");
   if (Number.isNaN(creditDays) || Number.isNaN(whtRate)) return fail("Credit Term และ WHT ต้องเป็นตัวเลข");
+  if (creditDays != null && (!Number.isInteger(creditDays) || creditDays < 0 || creditDays > 365)) return fail("Credit Term ต้องเป็นจำนวนวันเต็ม 0–365");
+  if (whtRate != null && !(WHT_RATES as readonly number[]).includes(whtRate)) return fail(`WHT ต้องเป็น ${WHT_RATES.join(", ")} %`);
   const email = s(fd, "email");
   if (email && !/^\S+@\S+\.\S+$/.test(email)) return fail("รูปแบบอีเมลไม่ถูกต้อง");
 
   const code = s(fd, "code") ?? (await computeNextCustomerCode());
   if (code.length > 30) return fail("Customer ID ยาวเกิน 30 ตัวอักษร");
   const data = {
-    code, name, taxId, address: s(fd, "address"), creditDays: creditDays == null ? null : Math.round(creditDays),
+    code, name, taxId, address: s(fd, "address"), creditDays,
     billingCycle: s(fd, "billingCycle"), chequeCycle: s(fd, "chequeCycle"), whtRate,
     contactName: s(fd, "contactName"), phone: s(fd, "phone"), email, pinned: b(fd, "pinned"),
     postalCode, note: s(fd, "note"), branch: s(fd, "branch"),
@@ -69,12 +72,12 @@ export async function saveCustomer(fd: FormData) {
     return prismaError(e, `รหัสลูกค้า ${code} มีอยู่แล้ว`);
   }
 
-  // ---------- โลโก้ → ไฟล์ใน SharePoint/OneDrive (<Root path>/<path โลโก้ลูกค้า>/{code}.jpg) ----------
+  // ---------- โลโก้ → ไฟล์ใน SharePoint/OneDrive (<Root path>/<path โลโก้ลูกค้า>/customer-{id}.{ext}) ----------
+  // ตั้งชื่อจาก id ลูกค้า (ไม่ซ้ำ ไม่เปลี่ยน) — รหัสลูกค้าที่ทำความสะอาดแล้วอาจซ้ำกัน (เช่น "A/1" กับ "A_1") จนเขียนทับไฟล์ของลูกค้าอื่น
   try {
     if (logo) {
       const { mime, ext, buf } = logo;
-      const safeCode = code.replace(/[^\w.-]/g, "_");
-      const item = await uploadToPath(`${await customerFolder()}/${safeCode}.${ext}`, buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer, mime);
+      const item = await uploadToPath(`${await customerFolder()}/customer-${saved.id}.${ext}`, buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer, mime);
       if (saved.logoDriveItemId && saved.logoDriveItemId !== item.id) await deleteById(saved.logoDriveItemId).catch(() => {});
       await prisma.file.upsert({
         where: { driveItemId: item.id },
@@ -102,7 +105,7 @@ export async function saveCustomer(fd: FormData) {
 
 /** รหัสลูกค้าถัดไป (แสดงเป็นค่าเริ่มต้นในฟอร์มเพิ่มลูกค้า) — ต้องมีสิทธิ์ "เพิ่ม" */
 export async function nextCustomerCode() {
-  await requireControl("create");
+  if (!(await controlUser("create"))) return "";
   return computeNextCustomerCode();
 }
 
@@ -113,7 +116,8 @@ async function computeNextCustomerCode() {
 }
 
 export async function deleteCustomer(id: string) {
-  const me = await requireControl("delete");
+  const me = await controlUser("delete");
+  if (!me) return fail(deniedMessage("delete"));
   if (!isId(id)) return fail("ไม่พบลูกค้านี้");
   const [q, j, sr, doc] = await Promise.all([
     prisma.quotation.count({ where: { customerId: id } }), prisma.job.count({ where: { customerId: id } }),
@@ -133,7 +137,7 @@ export async function deleteCustomer(id: string) {
 }
 
 export async function togglePinCustomer(id: string) {
-  await requireControl("edit");
+  if (!(await controlUser("edit"))) return fail(deniedMessage("edit"));
   if (!isId(id)) return fail("ไม่พบลูกค้า");
   const c = await prisma.customer.findUnique({ where: { id }, select: { pinned: true } });
   if (!c) return fail("ไม่พบลูกค้า");

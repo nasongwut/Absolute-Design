@@ -22,11 +22,12 @@ async function PageContent({ params, searchParams }: { params: Promise<{ type: s
   await connection(); // อ่านข้อมูลจริงทุกครั้ง (Next 16 cacheComponents)
   if (!(await canViewControl())) return null; // ไม่มีสิทธิ์ → ไม่ดึงข้อมูล (layout แสดงข้อความแจ้ง)
   const [{ type }, { q }] = await Promise.all([params, searchParams]);
+  // Object.hasOwn: กัน type อย่าง "constructor" / "__proto__" ที่ไปเจอค่าใน prototype
+  if (!Object.hasOwn(ACCOUNTS, type)) notFound();
   const title = ACCOUNTS[type as keyof typeof ACCOUNTS];
-  if (!title) notFound();
 
   // ---------- สมุดรายวัน ----------
-  const book = JOURNAL_BOOK[type as keyof typeof JOURNAL_BOOK];
+  const book = Object.hasOwn(JOURNAL_BOOK, type) ? JOURNAL_BOOK[type as keyof typeof JOURNAL_BOOK] : undefined;
   if (book) {
     const rows = await listJournal(book, q);
     return (

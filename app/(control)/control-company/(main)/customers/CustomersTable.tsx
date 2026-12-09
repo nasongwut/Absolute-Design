@@ -43,7 +43,7 @@ function Logo({ c, size = 52 }: { c: CustomerRow; size?: number }) {
 
 /** ตารางลูกค้าแบบย่อ — คลิกแถวเพื่อเปิดดูรายละเอียดทั้งหมด แล้วกด "แก้ไขข้อมูล" ในกล่องเพื่อแก้ */
 export default function CustomersTable({
-  customers, fields, save, remove, togglePin, loadDetail,
+  customers, fields, save, remove, togglePin, loadDetail, can = { edit: true, delete: true },
 }: {
   customers: CustomerRow[];
   fields: Field[];
@@ -51,6 +51,8 @@ export default function CustomersTable({
   remove: (id: string) => Promise<ActionResult>;
   togglePin: (id: string) => Promise<ActionResult>;
   loadDetail: (id: string) => Promise<CustomerDetail | null>;
+  /** สิทธิ์ของผู้ใช้ (ซ่อนปุ่มที่ใช้ไม่ได้ — server action ตรวจซ้ำเสมอ) */
+  can?: { edit: boolean; delete: boolean };
 }) {
   const [viewId, setViewId] = useState<string | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
@@ -109,11 +111,13 @@ export default function CustomersTable({
       <Modal open={!!view} onClose={() => setViewId(null)} width={1040} title={view ? `ลูกค้า · ${view.code}` : ""}
         footer={view && (
           <>
-            <ActionButton label="ลบ" className="btn danger" danger run={remove.bind(null, view.id)}
-              confirm={`ลบลูกค้า ${view.code} ${view.name}? ลบแล้วกู้คืนไม่ได้`} />
+            {can.delete && (
+              <ActionButton label="ลบ" className="btn danger" danger run={remove.bind(null, view.id)}
+                confirm={`ลบลูกค้า ${view.code} ${view.name}? ลบแล้วกู้คืนไม่ได้`} />
+            )}
             <span style={{ flex: 1 }} />
-            <ActionButton label={view.pinned ? "เลิกปักหมุด" : "ปักหมุด"} className="btn" run={togglePin.bind(null, view.id)} />
-            <button className="btn primary" onClick={() => { setEditId(view.id); setViewId(null); }}>แก้ไขข้อมูล</button>
+            {can.edit && <ActionButton label={view.pinned ? "เลิกปักหมุด" : "ปักหมุด"} className="btn" run={togglePin.bind(null, view.id)} />}
+            {can.edit && <button className="btn primary" onClick={() => { setEditId(view.id); setViewId(null); }}>แก้ไขข้อมูล</button>}
           </>
         )}>
         {view && (
@@ -219,7 +223,7 @@ export default function CustomersTable({
       </Modal>
 
       {/* ---------- แก้ไข ---------- */}
-      {edit && (
+      {edit && can.edit && (
         <FormModal open onOpenChange={(v) => !v && setEditId(null)} title={`ลูกค้า · แก้ไขข้อมูล ${edit.code}`}
           fields={fields} action={save} hidden={{ id: edit.id }} initial={initial(edit)} />
       )}

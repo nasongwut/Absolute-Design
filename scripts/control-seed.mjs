@@ -6,6 +6,10 @@
 //   2) ต้องยืนยันว่ายอมให้ลบข้อมูล: ALLOW_DESTRUCTIVE_SEED=1 หรือ --allow-destructive (npm run db:seed:control ส่งให้ — ใช้กับ .env.dev เท่านั้น)
 //   3) ชื่อฐานข้อมูลต้องลงท้าย _dev หรือ _test (เช่น absolute_dev) — ฐานข้อมูลจริงบนเซิร์ฟเวอร์ก็เป็น 127.0.0.1 จึงเช็ก host อย่างเดียวไม่พอ
 //   4) ไม่รันกับฐานข้อมูลนอกเครื่อง (เช่น Neon) เว้นแต่ตั้ง ALLOW_SEED_REMOTE=1
+import { PrismaPg } from "@prisma/adapter-pg";
+import path from "node:path";
+import { PrismaClient } from "../generated/prisma/client";
+
 const fail = (msg) => {
   console.error(`✘ ${msg}`);
   process.exit(1);
@@ -260,7 +264,7 @@ async function main() {
     // เก็บตัวไฟล์ในตาราง media (เหมือนตอนยังไม่เชื่อมต่อ SharePoint) — id = "media_<id>"
     const existing = await prisma.file.findFirst({ where: { name: path.basename(rel), driveId: "media" } });
     if (existing) continue;
-    const m = await db.media.create({ data: { name: rel, mime: "text/plain", size: Buffer.byteLength(body), data: Buffer.from(body) } });
+    const m = await db.media.create({ data: { name: rel, isPublic: false, mime: "text/plain", size: Buffer.byteLength(body), data: Buffer.from(body) } });
     const id = `media_${m.id}`;
     const data = { driveId: "media", name: path.basename(rel), mimeType: "text/plain", size: BigInt(Buffer.byteLength(body)), spModifiedAt: new Date() };
     await prisma.file.upsert({ where: { driveItemId: id }, create: { driveItemId: id, ...data }, update: data });

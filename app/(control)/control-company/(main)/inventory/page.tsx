@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { canViewControl } from "@/lib/control/session";
+import { controlPerms } from "@/lib/control/session";
 import { connection } from "next/server";
 import { listProducts, productQuoteHistory, supplierOptions } from "@/lib/control/queries";
 import { PageHead, Pager, SearchBox, fmt } from "@/components/control/ui";
@@ -13,7 +13,8 @@ export const metadata = { title: "สินค้าและสต็อก" };
 
 async function InventoryPageContent({ searchParams }: { searchParams: Promise<{ q?: string; page?: string; stock?: string; pub?: string }> }) {
   await connection(); // อ่านข้อมูลจริงทุกครั้ง (Next 16 cacheComponents)
-  if (!(await canViewControl())) return null; // ไม่มีสิทธิ์ → ไม่ดึงข้อมูล (layout แสดงข้อความแจ้ง)
+  const can = await controlPerms();
+  if (!can.view) return null; // ไม่มีสิทธิ์ → ไม่ดึงข้อมูล (layout แสดงข้อความแจ้ง)
   const sp = await searchParams;
   const [{ rows: products, total, page, pages }, suppliers] = await Promise.all([listProducts(sp), supplierOptions()]);
   const fields = productFields(suppliers);
@@ -22,9 +23,11 @@ async function InventoryPageContent({ searchParams }: { searchParams: Promise<{ 
     <>
       <PageHead title="สินค้าและสต็อก" />
       <div className="panel">
-        <div className="toolbar">
-          <FormModal trigger="เพิ่มสินค้า" triggerClass="btn primary" triggerStyle={{ height: 46 }} title="เพิ่มสินค้า" fields={fields} action={saveProduct} />
-        </div>
+        {can.create && (
+          <div className="toolbar">
+            <FormModal trigger="เพิ่มสินค้า" triggerClass="btn primary" triggerStyle={{ height: 46 }} title="เพิ่มสินค้า" fields={fields} action={saveProduct} />
+          </div>
+        )}
         <div className="toolbar" style={{ marginTop: 18 }}>
           <SearchBox q={sp.q} placeholder="ค้นหา Part No., Serial No., รายละเอียด หรือ Supplier" />
           <FilterSelect param="stock" width={174} options={[
@@ -83,9 +86,11 @@ async function InventoryPageContent({ searchParams }: { searchParams: Promise<{ 
                           </tbody>
                         </table>
                       </ViewModal>
-                      <FormModal trigger="แก้ไขข้อมูล" triggerClass="btn sm" triggerStyle={{ height: 38 }} title={`แก้ไขสินค้า ${p.part}`}
-                        fields={fields} action={saveProduct} hidden={{ id: p.id }} initial={p.raw} />
-                      <ActionButton label="ลบ" className="btn xs danger" danger run={deleteProduct.bind(null, p.id)} confirm={`ลบสินค้า ${p.part}? ลบแล้วกู้คืนไม่ได้`} />
+                      {can.edit && (
+                        <FormModal trigger="แก้ไขข้อมูล" triggerClass="btn sm" triggerStyle={{ height: 38 }} title={`แก้ไขสินค้า ${p.part}`}
+                          fields={fields} action={saveProduct} hidden={{ id: p.id }} initial={p.raw} />
+                      )}
+                      {can.delete && <ActionButton label="ลบ" className="btn xs danger" danger run={deleteProduct.bind(null, p.id)} confirm={`ลบสินค้า ${p.part}? ลบแล้วกู้คืนไม่ได้`} />}
                     </div>
                   </td>
                 </tr>

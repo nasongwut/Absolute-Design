@@ -20,6 +20,16 @@ export type Paged<T> = { rows: T[]; total: number; page: number; pages: number }
 const pageOf = (p?: string) => Math.max(1, Number(p) || 1);
 const pagesOf = (total: number) => Math.max(1, Math.ceil(total / PAGE_SIZE));
 
+// ค่าจาก searchParams เชื่อไม่ได้ (อาจเป็น array / ค่านอกรายการ) — ค่าที่ไม่ถูกต้อง = ไม่กรอง
+/** ข้อความค้นหา: string เท่านั้น ตัดความยาว */
+const text = (v: unknown, max = 200) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined);
+/** ค่าที่อยู่ในรายการที่อนุญาตเท่านั้น */
+const pick = <T extends string>(v: unknown, allowed: readonly T[]): T | undefined => (allowed as readonly unknown[]).includes(v) ? (v as T) : undefined;
+const isId = (v: unknown): v is string => typeof v === "string" && /^[\w-]{1,64}$/.test(v);
+const DOC_STATUSES: readonly DocStatus[] = ["DRAFT", "PENDING", "AWAITING_APPROVAL", "APPROVED", "RECEIPT_ISSUED", "PAID", "RECEIVED", "ISSUED", "CANCELLED"];
+const DOC_SOURCES = ["COMPANY_CONTROL", "FLOWACCOUNT"] as const;
+const WARRANTIES: readonly WarrantyStatus[] = ["UNKNOWN", "IN_WARRANTY", "EXPIRED"];
+
 // ---------------------------------------------------------------- labels
 export const DOC_STATUS_LABEL: Record<DocStatus, string> = {
   DRAFT: "ฉบับร่าง", PENDING: "รอดำเนินการ", AWAITING_APPROVAL: "รออนุมัติ", APPROVED: "ดำเนินการแล้ว",
@@ -37,7 +47,8 @@ export const WARRANTY_LABEL: Record<WarrantyStatus, string> = {
 };
 
 // ---------------------------------------------------------------- customers
-export async function listCustomers(q?: string) {
+export async function listCustomers(qIn?: string) {
+  const q = text(qIn);
   const where: Prisma.CcCustomerWhereInput = q
     ? { OR: [{ name: { contains: q, mode: "insensitive" } }, { code: { contains: q, mode: "insensitive" } }, { taxId: { contains: q } }, { address: { contains: q, mode: "insensitive" } }] }
     : {};
@@ -53,9 +64,10 @@ export async function customerOptions() {
 }
 
 // ---------------------------------------------------------------- quotations
-export async function listQuotations({ q, page, year, month, status, sort }: { q?: string; page?: string; year?: string; month?: string; status?: string; sort?: string }): Promise<Paged<{
+export async function listQuotations({ q: qIn, page, year, month, status, sort }: { q?: string; page?: string; year?: string; month?: string; status?: string; sort?: string }): Promise<Paged<{
   id: string; number: string; firstLine: string; date: string; customer: string; beforeVat: number; total: number; wht: number; net: number; hasJob: boolean;
 }>> {
+  const q = text(qIn);
   const where: Prisma.CcQuotationWhereInput = {
     ...(q ? { OR: [{ number: { contains: q, mode: "insensitive" } }, { customer: { name: { contains: q, mode: "insensitive" } } }, { items: { some: { detail: { contains: q, mode: "insensitive" } } } }] } : {}),
     ...(Number(year) ? { yearBE: Number(year) } : {}),
@@ -84,6 +96,7 @@ export async function listQuotations({ q, page, year, month, status, sort }: { q
 }
 
 export async function getQuotationForEdit(id: string) {
+  if (!isId(id)) return null;
   const q = await prisma.quotation.findUnique({ where: { id }, include: { items: { orderBy: { lineNo: "asc" } } } });
   if (!q) return null;
   return {
@@ -101,13 +114,16 @@ export async function nextQuotationSeq(yearBE: number, month: number) {
 }
 
 // ---------------------------------------------------------------- service reports
-export async function listServiceReports({ q, customer, warranty, year }: { q?: string; customer?: string; warranty?: string; year?: string }) {
+export async function listServiceReports({ q: qIn, customer: customerIn, warranty: warrantyIn, year }: { q?: string; customer?: string; warranty?: string; year?: string }) {
+  const q = text(qIn);
+  const customer = isId(customerIn) ? customerIn : undefined;
+  const warranty = pick(warrantyIn, WARRANTIES);
   const y = Number(year);
   const where: Prisma.CcServiceReportWhereInput = {
     ...(q ? { OR: [{ number: { contains: q, mode: "insensitive" } }, { jobTitle: { contains: q, mode: "insensitive" } }, { serialNo: { contains: q, mode: "insensitive" } }, { problem: { contains: q, mode: "insensitive" } }] } : {}),
     ...(customer ? { customerId: customer } : {}),
-    ...(warranty ? { warranty: warranty as WarrantyStatus } : {}),
-    ...(y ? { date: { gte: new Date(Date.UTC(y, 0, 1)), lte: new Date(Date.UTC(y, 11, 31)) } } : {}),
+    ...(warranty ? { warranty } : {}),
+    ...(Number.isInteger(y) && y >= 1990 && y <= 2200 ? { date: { gte: new Date(Date.UTC(y, 0, 1)), lte: new Date(Date.UTC(y, 11, 31)) } } : {}),
   };
   const rows = await prisma.serviceReport.findMany({
     where, orderBy: { number: "desc" },
@@ -133,11 +149,13 @@ export async function listServiceReports({ q, customer, warranty, year }: { q?: 
 }
 
 export async function getServiceReport(id: string) {
+  if (!isId(id)) return null;
   return prisma.serviceReport.findUnique({ where: { id }, include: { customer: true, quotation: { select: { number: true } }, files: { select: { name: true } } } });
 }
 
 // ---------------------------------------------------------------- jobs
-export async function listJobs({ q, view }: { q?: string; view?: string }) {
+export async function listJobs({ q: qIn, view }: { q?: string; view?: string }) {
+  const q = text(qIn);
   const where: Prisma.CcJobWhereInput = {
     ...(view === "all" ? {} : view === "closed" ? { status: "CLOSED" } : { status: { not: "CLOSED" } }),
     ...(q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, { poNumber: { contains: q, mode: "insensitive" } }, { customer: { name: { contains: q, mode: "insensitive" } } }] } : {}),
@@ -180,7 +198,8 @@ export async function unlinkedDocumentSummary() {
 }
 
 // ---------------------------------------------------------------- products
-export async function listProducts({ q, page, stock, pub }: { q?: string; page?: string; stock?: string; pub?: string }) {
+export async function listProducts({ q: qIn, page, stock, pub }: { q?: string; page?: string; stock?: string; pub?: string }) {
+  const q = text(qIn);
   const where: Prisma.CcProductWhereInput = {
     ...(q ? { OR: [{ partNo: { contains: q, mode: "insensitive" } }, { description: { contains: q, mode: "insensitive" } }, { supplier: { name: { contains: q, mode: "insensitive" } } }] } : {}),
     ...(stock === "in" ? { stockQty: { gt: 0 } } : stock === "none" ? { stockQty: null, stockNote: null } : stock === "pending" ? { stockNote: { not: null } } : {}),
@@ -243,13 +262,16 @@ export async function jobSelectOptions() {
 }
 
 // ---------------------------------------------------------------- documents
-export async function listDocuments(kind: DocKind, { q, page, status, source, from, to }: { q?: string; page?: string; status?: string; source?: string; from?: string; to?: string }) {
-  const dateOk = (v?: string) => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v);
+export async function listDocuments(kind: DocKind, { q: qIn, page, status: statusIn, source: sourceIn, from, to }: { q?: string; page?: string; status?: string; source?: string; from?: string; to?: string }) {
+  const q = text(qIn);
+  const status = pick(statusIn, DOC_STATUSES);
+  const source = pick(sourceIn, DOC_SOURCES);
+  const dateOk = (v?: string) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(new Date(`${v}T00:00:00Z`).getTime());
   const where: Prisma.CcDocumentWhereInput = {
     kind,
     ...(q ? { OR: [{ number: { contains: q, mode: "insensitive" } }, { partyName: { contains: q, mode: "insensitive" } }, { refs: { contains: q, mode: "insensitive" } }] } : {}),
-    ...(status ? { status: status as DocStatus } : {}),
-    ...(source ? { source: source as "COMPANY_CONTROL" | "FLOWACCOUNT" } : {}),
+    ...(status ? { status } : {}),
+    ...(source ? { source } : {}),
     ...(dateOk(from) || dateOk(to) ? { date: { ...(dateOk(from) ? { gte: new Date(`${from}T00:00:00Z`) } : {}), ...(dateOk(to) ? { lte: new Date(`${to}T00:00:00Z`) } : {}) } } : {}),
   };
   const p = pageOf(page);
@@ -273,7 +295,8 @@ export async function listDocuments(kind: DocKind, { q, page, status, source, fr
   };
 }
 
-export async function listJournal(book: "GENERAL" | "PURCHASE" | "SALES" | "PAYMENT" | "RECEIPT" | null, q?: string) {
+export async function listJournal(book: "GENERAL" | "PURCHASE" | "SALES" | "PAYMENT" | "RECEIPT" | null, qIn?: string) {
+  const q = text(qIn);
   const rows = await prisma.journalEntry.findMany({
     where: { ...(book && book !== "GENERAL" ? { book } : {}), ...(q ? { OR: [{ number: { contains: q, mode: "insensitive" } }, { description: { contains: q, mode: "insensitive" } }, { reference: { contains: q, mode: "insensitive" } }, { lines: { some: { accountCode: { contains: q } } } }] } : {}) },
     orderBy: [{ date: "desc" }, { number: "desc" }], take: 200, include: { lines: true },

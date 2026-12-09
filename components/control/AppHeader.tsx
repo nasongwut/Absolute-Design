@@ -4,18 +4,28 @@ import { useState, useTransition } from "react";
 import Modal from "@/components/control/actions/Modal";
 import { getDataSummary } from "@/lib/control/actions/system";
 
-type Summary = Awaited<ReturnType<typeof getDataSummary>>;
+type Summary = NonNullable<Awaited<ReturnType<typeof getDataSummary>>>;
 
 export default function AppHeader() {
   const [lang, setLang] = useState<"th" | "en">("th");
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<Summary | null>(null);
+  const [error, setError] = useState("");
   const [pending, start] = useTransition();
   const today = new Date().toLocaleDateString("en-GB");
 
   const openBackup = () => {
     setOpen(true);
-    start(async () => setData(await getDataSummary()));
+    setError("");
+    start(async () => {
+      try {
+        const d = await getDataSummary();
+        if (!d) setError("ไม่มีสิทธิ์ดูข้อมูลระบบควบคุมบริษัท");
+        setData(d);
+      } catch {
+        setError("ตรวจข้อมูลไม่สำเร็จ — กรุณาลองใหม่");
+      }
+    });
   };
 
   return (
@@ -40,10 +50,11 @@ export default function AppHeader() {
       <Modal open={open} onClose={() => setOpen(false)} title="สำรอง / ตรวจสอบข้อมูล" width={620}
         footer={<>
           <button className="btn" onClick={() => setOpen(false)}>ปิด</button>
+          {/* ไฟล์สำรองทั้งหมด = เจ้าของระบบเท่านั้น (API ตรวจซ้ำ) */}
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- ดาวน์โหลดไฟล์จาก API ไม่ใช่หน้าเว็บ */}
-          <a className="btn primary" href="/api/control-company/export/all">ดาวน์โหลดไฟล์สำรองทั้งหมด (.json)</a>
+          {data?.canExportAll && <a className="btn primary" href="/api/control-company/export/all">ดาวน์โหลดไฟล์สำรองทั้งหมด (.json)</a>}
         </>}>
-        {pending || !data ? <p className="muted">กำลังตรวจข้อมูล...</p> : (
+        {error ? <p className="muted" role="alert">{error}</p> : pending || !data ? <p className="muted">กำลังตรวจข้อมูล...</p> : (
           <>
             <h4 style={{ margin: "0 0 8px" }}>ข้อมูลในระบบ</h4>
             <table className="mini">
@@ -55,7 +66,7 @@ export default function AppHeader() {
                 <tr key={k}><td>{k}</td><td className="r" style={{ color: v ? "#a07a14" : "var(--primary)" }}>{v ? `${v} รายการ` : "✓ ไม่มี"}</td></tr>
               ))}</tbody>
             </table>
-            <p className="small muted" style={{ marginTop: 14 }}>ไฟล์สำรองมีข้อมูลทุกตารางในฐานข้อมูล ไม่รวมตัวไฟล์ใน SharePoint</p>
+            {data.canExportAll && <p className="small muted" style={{ marginTop: 14 }}>ไฟล์สำรองมีข้อมูลทุกตารางในฐานข้อมูล ไม่รวมตัวไฟล์ใน SharePoint</p>}
           </>
         )}
       </Modal>
