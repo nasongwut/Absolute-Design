@@ -55,8 +55,9 @@ model AdminSession {
   tokenHash String   @unique // เก็บแฮชของ token ไม่เก็บ token จริง
   userAgent String?
   ip        String?
-  expiresAt DateTime
-  createdAt DateTime @default(now())
+  expiresAt  DateTime
+  lastSeenAt DateTime @default(now()) // ใช้ตัด session ที่ไม่ได้ใช้งานนาน (idle timeout)
+  createdAt  DateTime @default(now())
 
   user AdminUser @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -368,9 +369,29 @@ model Media {
   size      Int
   name      String   @default("")
   data      Bytes
+  isPublic  Boolean  @default(true) // false = ไฟล์ภายใน (เช่น ไฟล์ของระบบควบคุมบริษัท) ห้ามเสิร์ฟผ่าน /media/[id]
   createdAt DateTime @default(now())
 
   @@map("media")
+}
+
+// บันทึกเหตุการณ์ด้านความปลอดภัย (เพิ่มอย่างเดียว ห้ามแก้/ลบจากแอป) — ล็อกอิน การเปลี่ยนผู้ใช้/สิทธิ์ การลบข้อมูล
+model AdminAuditLog {
+  id         String   @id @default(cuid())
+  createdAt  DateTime @default(now())
+  action     String // เช่น login.success, login.fail, user.create, user.update, user.delete, product.delete
+  actorId    String? // ผู้ดูแลที่ทำ (null = ไม่ได้ล็อกอิน เช่น ล็อกอินไม่สำเร็จ)
+  actorEmail String   @default("")
+  target     String   @default("") // เช่น อีเมลผู้ใช้ / id ข้อมูล
+  ip         String   @default("")
+  userAgent  String   @default("")
+  detail     Json     @default("{}") // ห้ามเก็บรหัสผ่าน / token
+
+  @@index([createdAt])
+  @@index([action, createdAt])
+  @@index([target, action, createdAt])
+  @@index([ip, action, createdAt])
+  @@map("admin_audit_logs")
 }
 
 enum WorkCategory {
